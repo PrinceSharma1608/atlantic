@@ -1,11 +1,11 @@
-this repo is a divine repo
-only god knows how the code is running
-the brain of the logic is me
-but the syntax is written by Altman
-so if you find any issue 
-feel free to abuse
-I dont care !!!!!
-you useless piece scarping the web to find the repo instead of preparing 
-u think you find a way to hack the sftware 
-haha you wont
-coz..........(2)
+1. this repo is a divine repo  <br>
+2. only god knows how the code is running <br>
+3. the brain of the logic is me <br>
+4. but the syntax is written by Altman <br>
+5. so if you find any issue <br>
+6. feel free to abuse <br>
+7. I dont care !!!!! <br>
+8. you useless piece scarping the web to find the repo instead of preparing  <br>
+9. u think you find a way to hack the sftware <br>
+10. haha you wont <br>
+11. coz..........(2) <br>
