@@ -1,6 +1,6 @@
 import re
 import os
-
+from mailer import send_email
 def generate_password():
     password = ""
     while len(password) < 8:
@@ -17,4 +17,9 @@ def generate_password():
 
 def validate_email(email):
     pattern = r"[a-zA-Z]+\.[0-9]{10}@muj\.manipal\.edu"
-    return re.fullmatch(pattern, email) is not None
+    return 0 if re.fullmatch(pattern, email) else 1
+
+def send_pw():
+   send_email()
+
+def reset_pw():

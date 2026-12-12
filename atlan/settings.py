@@ -1,5 +1,3 @@
-
-
 from pathlib import Path
 import os
 from dotenv import load_dotenv
@@ -14,7 +12,6 @@ DEBUG = True
 
 ALLOWED_HOSTS = []
 
-
 # Application definition
 
 INSTALLED_APPS = [
@@ -28,7 +25,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'drf_spectacular',
     #myapps
-   'accounts'
+   'accounts',
+    'database'
 ]
 
 MIDDLEWARE = [
@@ -75,10 +73,6 @@ DATABASES = {
     }
 }
 
-
-
-
-
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
@@ -92,7 +86,6 @@ MAILERS = {
         },
     },
 }
-
 DEFAULT_FROM_EMAIL = os.getenv("EMAIL_HOST_USER")
 
 # Password validation
