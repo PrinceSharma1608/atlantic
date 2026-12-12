@@ -34,6 +34,8 @@ staticfiles/
 
 # Logs
 *.log
+# custom executables
+.bat
 
 # Operating system files
 .DS_Store
