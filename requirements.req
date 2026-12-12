@@ -2,3 +2,4 @@ django
 psycopg-binary //postgres
 djangorestframework // REstapis
 djangorestframework drf-spectacular //swagger documentation
+djangorestframework-simplejwt //JWT
