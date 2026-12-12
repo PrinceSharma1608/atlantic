@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
+import { interactiveTap, spring } from "@/components/motion/variants";
+import { cn } from "@/lib/utils/cn";
+import { STUDENT_BOTTOM_NAV_KEYS, STUDENT_PRIMARY_NAV } from "./nav-items";
+
+export interface BottomNavProps {
+  unreadCount?: number;
+}
+
+/** Mobile (< md) sticky bottom tab bar with safe-area padding and 44px+ targets. */
+export function BottomNav({ unreadCount = 0 }: BottomNavProps) {
+  const pathname = usePathname();
+  const items = STUDENT_BOTTOM_NAV_KEYS.map((key) =>
+    STUDENT_PRIMARY_NAV.find((item) => item.key === key),
+  ).filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-md md:hidden"
+    >
+      <ul className="grid grid-cols-5 items-stretch">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const showBadge = item.key === "notifications" && unreadCount > 0;
+          const label = item.mobileLabel ?? item.label;
+
+          return (
+            <li key={item.key} className="flex">
+              <motion.div whileTap={interactiveTap} className="flex flex-1">
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={item.label}
+                  className={cn(
+                    "relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors",
+                    active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="bottomnav-indicator"
+                      transition={spring}
+                      className="absolute top-0 h-0.5 w-8 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="relative">
+                    <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    {showBadge ? (
+                      <span className="absolute -top-1.5 -right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="truncate">{label}</span>
+                </Link>
+              </motion.div>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
