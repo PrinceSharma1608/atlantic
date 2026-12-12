@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.utils import timezone
-from database.models import Students, email_otps
+from database.models import Students,EmailOtps
 from .service import check, generate_password, reset_pw, send_pw, validate_email, validate_otp
 from .Auth import generate_token
 from rest_framework.decorators import api_view, permission_classes
@@ -54,7 +54,7 @@ class Login(APIView):
         password = request.data.get("password")
         if (Students.objects.filter(email=mail).exists() and Students.objects.get(email=mail).password == password):
             user = Students.objects.get(email=mail)
-            token = generate_token(user.id, "student")
+            token = generate_token(user.reg_no, "student")
             return Response({"token": token}, status=status.HTTP_200_OK)
         return Response({"message": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
     

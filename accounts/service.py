@@ -4,7 +4,7 @@ import logging
 import secrets
 from .mailer import send_email
 from rest_framework import status
-from database.models import email_otps as OTP
+from database.models import EmailOtps as OTP
 from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
@@ -59,8 +59,14 @@ Team Atlantic
 # Reset password
 def reset_pw(email):
     otp=secrets.randbelow(9000000) + 1000000
-    OTP.model.email = email,
-    OTP.model.otp = otp,
+    OTP.objects.update_or_create(
+        email=email,
+        defaults={
+            "otp": str(otp),
+            "attempts": 0,
+            "created_at": timezone.now()
+        }
+    )
     message = f"""Your OTP for password reset is: {otp}
 
                 You only have three attempts for this OTP
@@ -81,7 +87,7 @@ def reset_pw(email):
 @transaction.atomic
 def validate_otp(email, otp):
 
-    record = EmailOtps.objects.select_for_update().filter(
+    record = OTP.objects.select_for_update().filter(
         email=email
     ).order_by("-created_at", "-id").first()
     # 1. Check whether email exists in OTP table
@@ -110,7 +116,7 @@ def validate_otp(email, otp):
     return False
 
 def check(email, otp):
-    deleted_count, _ = EmailOtps.objects.filter(
+    deleted_count, _ = OTP.objects.filter(
         email=email,
         otp=str(otp)
     ).delete()
