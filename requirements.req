@@ -1,3 +1,4 @@
 django
-psycopg-binary
-rest_framework
+psycopg-binary //postgres
+djangorestframework // REstapis
+djangorestframework drf-spectacular //swagger documentation
