@@ -6,7 +6,7 @@ Base URL
 Local development: http://127.0.0.1:8000
 
 Authentication endpoints are mounted under:
-  /api/accounts/
+   /accounts/
 
 Requests with a JSON body should use:
   Content-Type: application/json
@@ -16,7 +16,7 @@ ACCOUNT API
 
 1. Sign up
 ----------
-Endpoint: POST /api/accounts/signup/
+Endpoint: POST /accounts/signup/
 Description: Registers a student and emails a generated temporary password.
 
 Required JSON parameters:
@@ -44,7 +44,7 @@ Notes:
 
 2. Log in
 ---------
-Endpoint: POST /api/accounts/logon/
+Endpoint: POST  /accounts/logon/
 Description: Checks the student's email and password and returns an access token.
 
 Required JSON parameters:
@@ -61,7 +61,7 @@ Failure response:
 
 3. Request password reset
 -------------------------
-Endpoint: POST /api/accounts/resetpw/
+Endpoint: POST  /accounts/resetpw/
 Description: Intended to send a password-reset OTP to a registered student's
 email address.
 
@@ -80,7 +80,7 @@ Implementation caveat:
 
 4. Validate password-reset OTP
 ------------------------------
-Endpoint: POST /api/accounts/validate/
+Endpoint: POST  /accounts/validate/
 Description: Checks an OTP associated with an email address.
 
 Required JSON parameters:
@@ -99,7 +99,7 @@ OTP behavior in the service:
 
 5. Change password
 ------------------
-Endpoint: POST /api/accounts/newpw/
+Endpoint: POST  /accounts/newpw/
 Description: Changes the password after checking the email and OTP.
 
 Required JSON parameters:
@@ -120,7 +120,7 @@ API DOCUMENTATION UI
 ====================
 
 OpenAPI schema:
-  GET /api/schema/
+  GET  /schema/
 
 Swagger UI:
   GET /swagger/
@@ -143,7 +143,7 @@ Base URL
 Local development: http://127.0.0.1:8000
 
 Authentication endpoints are mounted under:
-  /api/accounts/
+   /accounts/
 
 Requests with a JSON body should use:
   Content-Type: application/json
@@ -153,7 +153,7 @@ ACCOUNT API
 
 1. Sign up
 ----------
-Endpoint: POST /api/accounts/signup/
+Endpoint: POST  /accounts/signup/
 Description: Registers a student and emails a generated temporary password.
 
 Required JSON parameters:
@@ -181,7 +181,7 @@ Notes:
 
 2. Log in
 ---------
-Endpoint: POST /api/accounts/logon/
+Endpoint: POST  /accounts/logon/
 Description: Checks the student's email and password and returns an access token.
 
 Required JSON parameters:
@@ -198,7 +198,7 @@ Failure response:
 
 3. Request password reset
 -------------------------
-Endpoint: POST /api/accounts/resetpw/
+Endpoint: POST  /accounts/resetpw/
 Description: Intended to send a password-reset OTP to a registered student's
 email address.
 
@@ -217,7 +217,7 @@ Implementation caveat:
 
 4. Validate password-reset OTP
 ------------------------------
-Endpoint: POST /api/accounts/validate/
+Endpoint: POST  /accounts/validate/
 Description: Checks an OTP associated with an email address.
 
 Required JSON parameters:
@@ -236,7 +236,7 @@ OTP behavior in the service:
 
 5. Change password
 ------------------
-Endpoint: POST /api/accounts/newpw/
+Endpoint: POST  /accounts/newpw/
 Description: Changes the password after checking the email and OTP.
 
 Required JSON parameters:
@@ -257,7 +257,7 @@ API DOCUMENTATION UI
 ====================
 
 OpenAPI schema:
-  GET /api/schema/
+  GET  /schema/
 
 Swagger UI:
   GET /swagger/
