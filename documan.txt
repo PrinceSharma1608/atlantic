@@ -6,10 +6,11 @@ Base URL
 Local development: http://127.0.0.1:8000
 
 Authentication endpoints are mounted under:
-   /accounts/
+  /accounts/
 
 Requests with a JSON body should use:
   Content-Type: application/json
+
 
 ACCOUNT API
 ===========
@@ -42,163 +43,103 @@ Notes:
   The generated password is emailed to the supplied address. The current view
   creates the student record before attempting to send the email.
 
+
 2. Log in
 ---------
-Endpoint: POST  /accounts/logon/
-Description: Checks the student's email and password and returns an access token.
+Endpoint: POST /accounts/logon/
+Description: Authenticates students and TPOs using their university email
+address and password, and returns a JWT access token.
 
 Required JSON parameters:
   email (string)
   password (string)
 
+Authentication: Not required.
+
+Role determination:
+  The backend determines the user's role based on the email domain.
+
+  muj.manipal.edu
+    Database table: students
+    JWT user_id: reg_no
+    JWT role: student
+
+  jaipur.manipal.edu
+    Database table: tpo
+    JWT user_id: tpo_id
+    JWT role: tpo
+
+  Any other domain:
+    The request is rejected with HTTP 400 Bad Request.
+
+Student login request example:
+  {
+    "email": "student.2412345678@muj.manipal.edu",
+    "password": "<student-password>"
+  }
+
+TPO login request example:
+  {
+    "email": "example@jaipur.manipal.edu",
+    "password": "<tpo-password>"
+  }
+
 Success response:
   200 OK
   {"token": "<JWT access token>"}
 
-Failure response:
+Failure responses:
+  400 Bad Request
+  {"message": "Invalid university email domain"}
+
   401 Unauthorized
   {"message": "Invalid credentials"}
 
-3. Request password reset
--------------------------
-Endpoint: POST  /accounts/resetpw/
-Description: Intended to send a password-reset OTP to a registered student's
-email address.
+JWT claims:
+  user_id
+    Contains the student's registration number or the TPO's unique ID.
 
-Required JSON parameters:
-  email (string)
+  role
+    Contains either "student" or "tpo".
 
-Intended responses:
-  200 OK when the reset email is sent.
-  503 Service Unavailable when sending the email fails.
+  exp
+    Specifies the token expiration timestamp.
 
-Implementation caveat:
-  The current view returns no response when the email is not registered.
-  The reset service also does not correctly create or save an OTP record, and
-  returns an integer status code instead of a DRF Response. As written, this
-  endpoint may fail rather than return the intended response.
+  iat
+    Specifies the token issuance timestamp.
 
-4. Validate password-reset OTP
-------------------------------
-Endpoint: POST  /accounts/validate/
-Description: Checks an OTP associated with an email address.
+  jti
+    Specifies the unique token identifier.
 
-Required JSON parameters:
-  email (string)
-  otp (string or number)
+  token_type
+    Specifies the token type as "access".
 
-Responses:
-  200 OK
-  {"message": "OTP validated successfully"}
-  400 Bad Request
-  {"message": "Invalid OTP"}
+JWT validity:
+  The access token is valid for one hour.
 
-OTP behavior in the service:
-  OTPs expire after five minutes. Incorrect attempts are counted and the OTP
-  record is deleted after the attempt limit is reached.
+Using the access token:
+  Protected API requests must include the following HTTP header:
 
-5. Change password
-------------------
-Endpoint: POST  /accounts/newpw/
-Description: Changes the password after checking the email and OTP.
-
-Required JSON parameters:
-  email (string)
-  otp (string or number)
-  new_password (string)
-
-Success response:
-  200 OK
-  {"message": "Password changed successfully"}
-
-Implementation caveat:
-  The current view does not return a response when the OTP is invalid. The
-  password-change check deletes a matching OTP, but does not apply the expiry
-  or attempt-limit checks used by the OTP validation service.
-
-API DOCUMENTATION UI
-====================
-
-OpenAPI schema:
-  GET  /schema/
-
-Swagger UI:
-  GET /swagger/
-
-ReDoc:
-  GET /redoc/
-
-The schema and documentation UI are configured in atlan/urls.py.
-
-ROUTES NOT INCLUDED
-===================
-
-Only the accounts URL configuration was provided. No database API routes
-were present in the supplied URL configuration, so this document does not
-describe database endpoints.MUJ Atlantic API Reference
-==========================
-
-Base URL
---------
-Local development: http://127.0.0.1:8000
-
-Authentication endpoints are mounted under:
-   /accounts/
-
-Requests with a JSON body should use:
-  Content-Type: application/json
-
-ACCOUNT API
-===========
-
-1. Sign up
-----------
-Endpoint: POST  /accounts/signup/
-Description: Registers a student and emails a generated temporary password.
-
-Required JSON parameters:
-  email (string)
-    Must match the pattern:
-    <letters>.<student-number>@muj.manipal.edu
-    The student number must begin with "24" and have eight additional digits.
-    Example: student.2412345678@muj.manipal.edu
-
-Success response:
-  200 OK
-  {"message": "Password sent successfully"}
-
-Other documented responses:
-  400 Bad Request
-    Email is missing or does not match the required format.
-  409 Conflict
-    {"message": "Already registered"}
-  503 Service Unavailable
-    {"message": "Failed to send password"}
+  Authorization: Bearer <JWT access token>
 
 Notes:
-  The generated password is emailed to the supplied address. The current view
-  creates the student record before attempting to send the email.
+  The role is determined exclusively by the backend.
+  The client is not required to provide a role or user ID.
+  Both students and TPOs authenticate through the same endpoint.
+  The corresponding database table is selected based on the email domain.
+  A JWT is generated only after successful credential verification.
+  Role-based permissions must be enforced on protected endpoints.
 
-2. Log in
----------
-Endpoint: POST  /accounts/logon/
-Description: Checks the student's email and password and returns an access token.
+Implementation caveat:
 
-Required JSON parameters:
-  email (string)
-  password (string)
 
-Success response:
-  200 OK
-  {"token": "<JWT access token>"}
+  Missing fields and malformed input types are not explicitly handled
+  by the current login implementation.
 
-Failure response:
-  401 Unauthorized
-  {"message": "Invalid credentials"}
 
 3. Request password reset
 -------------------------
-Endpoint: POST  /accounts/resetpw/
+Endpoint: POST /accounts/resetpw/
 Description: Intended to send a password-reset OTP to a registered student's
 email address.
 
@@ -215,9 +156,10 @@ Implementation caveat:
   returns an integer status code instead of a DRF Response. As written, this
   endpoint may fail rather than return the intended response.
 
+
 4. Validate password-reset OTP
 ------------------------------
-Endpoint: POST  /accounts/validate/
+Endpoint: POST /accounts/validate/
 Description: Checks an OTP associated with an email address.
 
 Required JSON parameters:
@@ -227,6 +169,7 @@ Required JSON parameters:
 Responses:
   200 OK
   {"message": "OTP validated successfully"}
+
   400 Bad Request
   {"message": "Invalid OTP"}
 
@@ -234,9 +177,10 @@ OTP behavior in the service:
   OTPs expire after five minutes. Incorrect attempts are counted and the OTP
   record is deleted after the attempt limit is reached.
 
+
 5. Change password
 ------------------
-Endpoint: POST  /accounts/newpw/
+Endpoint: POST /accounts/newpw/
 Description: Changes the password after checking the email and OTP.
 
 Required JSON parameters:
@@ -253,11 +197,12 @@ Implementation caveat:
   password-change check deletes a matching OTP, but does not apply the expiry
   or attempt-limit checks used by the OTP validation service.
 
+
 API DOCUMENTATION UI
 ====================
 
 OpenAPI schema:
-  GET  /schema/
+  GET /schema/
 
 Swagger UI:
   GET /swagger/
@@ -266,6 +211,7 @@ ReDoc:
   GET /redoc/
 
 The schema and documentation UI are configured in atlan/urls.py.
+
 
 ROUTES NOT INCLUDED
 ===================
