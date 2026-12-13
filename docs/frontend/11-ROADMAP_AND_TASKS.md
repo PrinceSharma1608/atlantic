@@ -15,14 +15,14 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | F0.8 | CI workflow, Playwright projects, axe setup | CI green on empty shell | ✅ Done |
 
 ## Phase 1: Authentication and onboarding
-| ID | Task | AC |
-|---|---|---|
-| F1.1 | `/signup` with email validation and all response states | Both layouts; 200/400/409/503 handled; resend cooldown |
-| F1.2 | `/login` + session cookie via BFF + post-login routing | Generic error; 429 countdown; `next` safe redirect |
-| F1.3 | Forgot password 3-step flow | OTP box UX; 5-min countdown; no secrets in URL |
-| F1.4 | First-login set password | Strength meter; routes to onboarding |
-| F1.5 | Onboarding wizard (3 steps, resumable) | Both layouts; sticky actions; per-step save |
-| F1.6 | Logout, session-expired modal, route guards | e2e: expiry returns to original page |
+| ID | Task | AC | Status |
+|---|---|---|---|
+| F1.1 | `/signup` with email validation and all response states | Both layouts; 200/400/409/503 handled; resend cooldown | ✅ Done |
+| F1.2 | `/login` + session cookie via BFF + post-login routing | Generic error; 429 countdown; `next` safe redirect | ✅ Done |
+| F1.3 | Forgot password 3-step flow | OTP box UX; 5-min countdown; no secrets in URL | ✅ Done |
+| F1.4 | First-login set password | Strength meter; routes to onboarding | ✅ Done |
+| F1.5 | Onboarding wizard (3 steps, resumable) | Both layouts; sticky actions; per-step save | ✅ Done |
+| F1.6 | Logout, session-expired modal, route guards | e2e: expiry returns to original page | ✅ Done |
 
 ## Phase 2: Student core
 | ID | Task | AC |
