@@ -65,7 +65,7 @@ export function LoginForm() {
           });
           return;
         }
-        if (error.status === 401) {
+        if (error.status === 400 || error.status === 401) {
           setAuthError({ message: "Invalid email or password" });
           return;
         }
@@ -127,7 +127,7 @@ export function LoginForm() {
               type="email"
               inputMode="email"
               autoComplete="username"
-              placeholder="name.2412345678@muj.manipal.edu"
+              placeholder="name.2412345678@muj.manipal.edu or @jaipur.manipal.edu"
               aria-invalid={errors.email ? "true" : undefined}
               aria-describedby={errors.email ? "login-email-error" : undefined}
               className="pl-10"

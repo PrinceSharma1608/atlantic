@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { Stepper } from "@/components/ui/Stepper";
 import { useCountdown } from "@/hooks/use-countdown";
-import { OTP_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from "@/lib/config/constants";
+import { OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from "@/lib/config/constants";
 import { formatCountdown } from "@/lib/utils/date";
 import { otpSchema } from "@/lib/validation/password";
 import {
@@ -68,7 +68,7 @@ export function ForgotPasswordVerifyForm() {
 
     const parsed = otpSchema.safeParse(otp);
     if (!parsed.success) {
-      setErrorMsg(parsed.error.issues[0]?.message ?? "Enter the 6-digit code");
+      setErrorMsg(parsed.error.issues[0]?.message ?? "Enter the 7-digit code");
       return;
     }
 
@@ -98,10 +98,12 @@ export function ForgotPasswordVerifyForm() {
       expiryTimer.reset(OTP_TTL_SECONDS);
       resendCooldown.reset(RESEND_COOLDOWN_SECONDS);
       setOtp("");
-      toast.info("New code sent", "Check your MUJ inbox for the fresh 6-digit code.");
+      toast.info("New code sent", "Check your MUJ inbox for the fresh 7-digit code.");
     } catch (error) {
       setErrorMsg(
-        isApiError(error) ? error.message : "Could not resend verification code.",
+        isApiError(error) && error.status !== 500
+          ? error.message
+          : "Something went wrong, try again.",
       );
     }
   };
@@ -113,8 +115,9 @@ export function ForgotPasswordVerifyForm() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Enter verification code</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Enter the 6-digit code sent to{" "}
-          <span className="font-semibold text-foreground">{email}</span>.
+          Enter the 7-digit code sent to{" "}
+          <span className="font-semibold text-foreground">{email}</span>. You have{" "}
+          {OTP_MAX_ATTEMPTS} attempts.
         </p>
       </div>
 
@@ -140,7 +143,7 @@ export function ForgotPasswordVerifyForm() {
 
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <div className="space-y-2">
-          <Label htmlFor="reset-otp">6-digit code</Label>
+          <Label htmlFor="reset-otp">7-digit code</Label>
           <OtpInput
             id="reset-otp"
             value={otp}
@@ -157,7 +160,7 @@ export function ForgotPasswordVerifyForm() {
             type="submit"
             size="lg"
             loading={validateOtp.isPending}
-            disabled={otp.length < 6 || !expiryTimer.isActive}
+            disabled={otp.length < OTP_LENGTH || !expiryTimer.isActive}
             className="w-full"
           >
             Verify code

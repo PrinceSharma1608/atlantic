@@ -23,41 +23,40 @@ Email pattern: `<letters>.<student-number>@muj.manipal.edu`; number starts with 
 - 503 `{ "message": "Failed to send password" }`
 
 ### ✅ POST `/accounts/logon/`
-Body: `{ "email": string, "password": string }`
-- 200 `{ "token": string }` (JWT access token)
-- 401 `{ "message": "Invalid credentials" }`
+Body: `{ "email": string, "password": string }` (accepts `@muj.manipal.edu` and `@jaipur.manipal.edu`)
+- 200 `{ "token": string }` (1-hour JWT access token with claims `{ user_id, role: "student" | "tpo", exp }`; no refresh token)
+- 400 / 401 `{ "message": "Invalid credentials" }` (frontend shows generic invalid-credentials message)
 
 ### ✅ POST `/accounts/resetpw/`
-Body: `{ "email": string }` → sends reset OTP.
+Body: `{ "email": string }` → sends 7-digit reset OTP.
 - 200 on success, 503 on email failure.
+- Note: treat 500 as a retryable `"Something went wrong, try again"` error (never success).
 
 ### ✅ POST `/accounts/validate/`
 Body: `{ "email": string, "otp": string|number }`
 - 200 `{ "message": "OTP validated successfully" }`
 - 400 `{ "message": "Invalid OTP" }`
-OTP lifetime: 5 minutes; attempts are limited.
+OTP is 7 digits, lifetime 5 minutes, max 5 attempts.
 
 ### ✅ POST `/accounts/newpw/`
 Body: `{ "email": string, "otp": string|number, "new_password": string }`
 - 200 `{ "message": "Password changed successfully" }`
+- Note: treat 500 as a retryable `"Something went wrong, try again"` error (never success).
 
 ### ✅ Docs endpoints
-`GET /schema/` (OpenAPI), `GET /swagger/`, `GET /redoc/`.
+`GET /api/schema/` (OpenAPI), `GET /swagger/`, `GET /redoc/`.
 
 ### 🟡 GET `/accounts/me/`
-Response:
+Used **only** for display name and onboarding state (`role` and `user_id` come from the JWT claims):
 ```json
 {
-  "id": 1,
-  "email": "name.2412345678@muj.manipal.edu",
-  "role": "student",
   "full_name": "Prince Sharma",
   "must_change_password": false,
   "onboarding_step": 0,
   "onboarding_complete": true
 }
 ```
-Until this exists, the frontend derives the user from the JWT claims if present and defaults `must_change_password=false`, `onboarding_complete=false` from the profile endpoint.
+Until this exists, the frontend reads `id` and `role` from JWT claims and defaults `full_name=""`, `must_change_password=false`, `onboarding_complete=false`.
 
 ### 🟡 POST `/accounts/change-password/`
 Body: `{ "current_password": string, "new_password": string }` → 200 `{ "message": string }`. Used by first-login and settings.
@@ -70,44 +69,69 @@ Optional. The BFF clears the cookie regardless.
 ## B. Student profile
 
 ### 🟡 GET `/students/me/`
+Aligned with `database/models.py` (`Student`, `Degree`, `Qualification`); fields without a backing table are marked `(proposed)`:
 ```json
 {
-  "id": 1,
+  "reg_no": "2427030565",
   "full_name": "Prince Sharma",
   "gender": "male",
+  "date_of_birth": "2006-05-14",
   "muj_email": "prince.2427030565@muj.manipal.edu",
-  "personal_email": "name@gmail.com",
   "phone": "9876543210",
-  "registration_number": "2427030565",
-  "program": "BTECH",
+  "whatsapp_number": "9876543210",
+  "degree": { "code": "BTECH", "name": "Bachelor of Technology", "level": "UG" },
   "specialization": "CSE",
+  "mode": "Regular",
   "current_semester": 4,
-  "passout_year": 2028,
-  "tenth_percentage": 93.6,
-  "twelfth_percentage": 81.75,
+  "admission_year": 2024,
+  "graduation_year": 2028,
+  "lateral_entry": false,
+  "education_gap_years": 0,
+  "profile_verified": true,
+  "verified_at": "2026-12-01T10:00:00Z",
+  "qualifications": [
+    {
+      "id": 1,
+      "type": "10th",
+      "institution": "Delhi Public School Jaipur",
+      "board": "CBSE",
+      "percentage": 93.6,
+      "cgpa": null,
+      "scale": null,
+      "verified": true
+    }
+  ],
+  "personal_email": "name@gmail.com",
   "linkedin_url": "",
   "github_url": "",
   "portfolio_url": "",
-  "flag": { "is_flagged": false, "comment": "" },
-  "profile_status": "pending"
+  "flag": { "is_flagged": false, "comment": "" }
 }
 ```
+Proposed fields (no backing table yet): `personal_email`, `linkedin_url`, `github_url`, `portfolio_url`, `flag`. `profile_status` derives in the frontend from `profile_verified` (+ `flag`).
 ### 🟡 PATCH `/students/me/`
-Editable: `gender`, `personal_email`, `phone`, `linkedin_url`, `github_url`, `portfolio_url`, `full_name` (until verified). Academic and program fields are read-only (server ignores or 400s them).
+Editable: `full_name` (until verified), `gender`, `phone`, `whatsapp_number`, `date_of_birth`, and proposed optional fields (`personal_email`, `linkedin_url`, `github_url`, `portfolio_url`). Academic and degree fields are read-only (server ignores or 400s them).
 
 ### 🟡 GET `/students/me/academics/`
 ```json
 {
   "cgpa": 8.7,
-  "ongoing_backlogs": 0,
+  "active_backlogs": 0,
   "total_backlogs": 0,
+  "lateral_entry": false,
+  "education_gap_years": 0,
+  "admission_year": 2024,
+  "graduation_year": 2028,
+  "profile_verified": true,
+  "verified_at": "2026-12-01T10:00:00Z",
   "updated_for_semester": 4,
   "updated_at": "2026-12-01T10:00:00Z",
   "semesters": [
-    { "semester": 1, "sgpa": 9.33, "ongoing_kts": 0, "total_kts": 0 }
+    { "semester": 1, "sgpa": 9.33 }
   ]
 }
 ```
+Proposed metadata (no backing column yet): `updated_for_semester`, `updated_at`.
 ### 🟡 GET `/students/me/completeness/`
 ```json
 {
@@ -231,5 +255,5 @@ Status enum: `applied | shortlisted | in_process | selected | rejected | withdra
 
 ## Contract change protocol
 1. Backend dev changes an endpoint → updates `/schema/`.
-2. Frontend runs `pnpm gen:api`, fixes type errors.
+2. Frontend runs `pnpm gen:api` against `/api/schema/`, fixes type errors.
 3. A proposed endpoint that ships is marked ✅ in this file in the same PR that removes its hand-written type.

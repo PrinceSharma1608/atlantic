@@ -82,7 +82,9 @@ export function ForgotPasswordNewForm() {
       router.replace("/login");
     } catch (error) {
       setServerError(
-        isApiError(error) ? error.message : "Could not update password. Please try again.",
+        isApiError(error) && error.status !== 500
+          ? error.message
+          : "Something went wrong, try again.",
       );
     }
   };

@@ -56,16 +56,19 @@ export function ForgotPasswordEmailForm() {
       router.push("/forgot-password/verify");
     } catch (error) {
       if (isApiError(error)) {
-        setServerError({
-          message:
-            error.status === 503
+        const message =
+          error.status === 500
+            ? "Something went wrong, try again."
+            : error.status === 503
               ? "We couldn't send the reset email. Try again."
-              : error.message,
+              : error.message;
+        setServerError({
+          message,
           requestId: error.requestId,
         });
         return;
       }
-      setServerError({ message: "Unable to request reset code. Please try again." });
+      setServerError({ message: "Something went wrong, try again." });
     }
   };
 
@@ -76,7 +79,7 @@ export function ForgotPasswordEmailForm() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Reset your password</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Enter the email registered with MUJ Kite. We&apos;ll send a 6-digit verification code.
+          Enter the email registered with MUJ Kite. We&apos;ll send a 7-digit verification code.
         </p>
       </div>
 

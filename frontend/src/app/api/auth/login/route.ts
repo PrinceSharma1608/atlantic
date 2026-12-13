@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!loginRes.ok) {
-      if (loginRes.status === 401) {
+      if (loginRes.status === 400 || loginRes.status === 401) {
         return errorJsonResponse(401, {
           message: "Invalid email or password",
           code: "invalid_credentials",
@@ -51,9 +51,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Fetch /accounts/me/ or derive fallback user from JWT claims until backend ships /me/
+    const claims = decodeJwtPayload(token);
+    const jwtUser = claims ? userFromJwtClaims(claims) : null;
+
+    // Fetch /accounts/me/ solely for full_name and onboarding flags; role & user_id come from JWT.
     const { backendUrl } = getServerEnv();
-    let userPayload: MeResponseDto | null = null;
+    let meDto: MeResponseDto | null = null;
 
     try {
       const meRes = await fetch(`${backendUrl}/accounts/me/`, {
@@ -67,29 +70,26 @@ export async function POST(request: NextRequest) {
         signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
       });
       if (meRes.ok) {
-        userPayload = (await meRes.json()) as MeResponseDto;
+        meDto = (await meRes.json()) as MeResponseDto;
       }
     } catch {
-      // Fallback to JWT claims below
+      // Fallback to JWT defaults below
     }
 
-    const claims = decodeJwtPayload(token);
-    const fallbackUser = claims ? userFromJwtClaims(claims) : null;
-    const responseBody = userPayload
-      ? { user: userPayload }
-      : {
-          user: {
-            id: fallbackUser?.id ?? 0,
-            email: fallbackUser?.email ?? "",
-            role: fallbackUser?.role ?? "student",
-            full_name: fallbackUser?.fullName ?? "Student",
-            must_change_password: fallbackUser?.mustChangePassword ?? false,
-            onboarding_step: fallbackUser?.onboardingStep ?? 0,
-            onboarding_complete: fallbackUser?.onboardingComplete ?? false,
-          },
-        };
-
-    const response = NextResponse.json(responseBody, { status: 200 });
+    const response = NextResponse.json(
+      {
+        user: {
+          id: jwtUser?.id ?? "",
+          email: meDto?.email ?? jwtUser?.email ?? "",
+          role: jwtUser?.role ?? "student",
+          full_name: meDto?.full_name ?? jwtUser?.fullName ?? "",
+          must_change_password: meDto?.must_change_password ?? jwtUser?.mustChangePassword ?? false,
+          onboarding_step: meDto?.onboarding_step ?? jwtUser?.onboardingStep ?? 0,
+          onboarding_complete: meDto?.onboarding_complete ?? jwtUser?.onboardingComplete ?? false,
+        },
+      },
+      { status: 200 },
+    );
     response.headers.set("X-Request-Id", requestId);
     setSessionCookie(request, response, token);
     return response;

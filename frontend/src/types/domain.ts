@@ -1,7 +1,7 @@
-export type Role = "student" | "admin";
+export type Role = "student" | "tpo";
 
 export interface User {
-  id: number;
+  id: string | number;
   email: string;
   role: Role;
   fullName: string;
@@ -99,20 +99,44 @@ export interface Paginated<T> {
   results: T[];
 }
 
-export interface StudentProfile {
+export interface DegreeInfo {
+  code: string;
+  name: string;
+  level: string;
+}
+
+export interface Qualification {
   id: number;
+  type: "10th" | "12th" | "diploma";
+  institution: string;
+  board: string;
+  percentage: number | null;
+  cgpa: number | null;
+  scale: number | null;
+  verified: boolean;
+}
+
+export interface StudentProfile {
+  regNo: string;
   fullName: string;
   gender: string;
+  dateOfBirth: string;
   mujEmail: string;
-  personalEmail: string;
   phone: string;
-  registrationNumber: string;
-  program: string;
+  whatsappNumber: string;
+  degree: DegreeInfo;
   specialization: string;
+  mode: string;
   currentSemester: number;
-  passoutYear: number;
-  tenthPercentage: number;
-  twelfthPercentage: number;
+  admissionYear: number;
+  graduationYear: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  profileVerified: boolean;
+  verifiedAt: string | null;
+  qualifications: Qualification[];
+  // Proposed fields without a backing table in database/models.py yet
+  personalEmail: string;
   linkedinUrl: string;
   githubUrl: string;
   portfolioUrl: string;
@@ -120,20 +144,33 @@ export interface StudentProfile {
     isFlagged: boolean;
     comment: string;
   };
-  profileStatus: "pending" | "verified" | "flagged";
+}
+
+/** Derive UI profile status badge from backend `profileVerified` + optional flag. */
+export function deriveProfileStatus(
+  profile: Pick<StudentProfile, "profileVerified" | "flag">,
+): "verified" | "flagged" | "pending" {
+  if (profile.profileVerified) return "verified";
+  if (profile.flag.isFlagged) return "flagged";
+  return "pending";
 }
 
 export interface SemesterRecord {
   semester: number;
   sgpa: number;
-  ongoingKts: number;
-  totalKts: number;
 }
 
 export interface StudentAcademics {
   cgpa: number;
-  ongoingBacklogs: number;
+  activeBacklogs: number;
   totalBacklogs: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  admissionYear: number;
+  graduationYear: number;
+  profileVerified: boolean;
+  verifiedAt: string | null;
+  // Proposed display metadata (not yet in database/models.py)
   updatedForSemester: number;
   updatedAt: string;
   semesters: SemesterRecord[];

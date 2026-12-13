@@ -1,10 +1,10 @@
 import { DEMO_ACCOUNT } from "@/lib/config/constants";
 
 export interface MockAccount {
-  id: number;
+  id: string;
   email: string;
   password: string;
-  role: "student" | "admin";
+  role: "student" | "tpo";
   full_name: string;
   must_change_password: boolean;
   onboarding_step: number;
@@ -387,7 +387,7 @@ function createInitialDb() {
 
   const accounts: MockAccount[] = [
     {
-      id: 1,
+      id: "2400000001",
       email: DEMO_ACCOUNT.email,
       password: DEMO_ACCOUNT.password,
       role: "student",
@@ -397,31 +397,31 @@ function createInitialDb() {
       onboarding_complete: true,
     },
     {
-      id: 2,
+      id: "2400000002",
       email: "firstlogin.2400000002@muj.manipal.edu",
       password: "TempPass@1",
       role: "student",
-      full_name: "Aarav Verma",
+      full_name: "",
       must_change_password: true,
       onboarding_step: 0,
       onboarding_complete: false,
     },
     {
-      id: 3,
+      id: "2400000003",
       email: "onboarding.2400000003@muj.manipal.edu",
       password: "Pass@12345",
       role: "student",
-      full_name: "Diya Mehta",
+      full_name: "",
       must_change_password: false,
       onboarding_step: 0,
       onboarding_complete: false,
     },
     {
-      id: 99,
-      email: "admin@muj.manipal.edu",
+      id: "TPO0000001",
+      email: "tpo@jaipur.manipal.edu",
       password: "Admin@12345",
-      role: "admin",
-      full_name: "Placement Cell Admin",
+      role: "tpo",
+      full_name: "Placement Cell TPO",
       must_change_password: false,
       onboarding_step: 3,
       onboarding_complete: true,
@@ -430,28 +430,42 @@ function createInitialDb() {
 
   return {
     accounts,
-    pendingOtps: new Map<string, { otp: string; expiresAt: number }>(),
+    pendingOtps: new Map<string, { otp: string; expiresAt: number; attemptsLeft: number }>(),
     idempotencyCache: new Map<string, MockApplication>(),
     scopedStateByEmail: new Map<string, {
       profile: {
-        id: number;
+        reg_no: string;
         full_name: string;
         gender: string;
+        date_of_birth: string;
         muj_email: string;
-        personal_email: string;
         phone: string;
-        registration_number: string;
-        program: string;
+        whatsapp_number: string;
+        degree: { code: string; name: string; level: string };
         specialization: string;
+        mode: string;
         current_semester: number;
-        passout_year: number;
-        tenth_percentage: number;
-        twelfth_percentage: number;
+        admission_year: number;
+        graduation_year: number;
+        lateral_entry: boolean;
+        education_gap_years: number;
+        profile_verified: boolean;
+        verified_at: string | null;
+        qualifications: Array<{
+          id: number;
+          type: "10th" | "12th" | "diploma";
+          institution: string;
+          board: string;
+          percentage: number | null;
+          cgpa: number | null;
+          scale: number | null;
+          verified: boolean;
+        }>;
+        personal_email: string;
         linkedin_url: string;
         github_url: string;
         portfolio_url: string;
         flag: { is_flagged: boolean; comment: string };
-        profile_status: "pending" | "verified" | "flagged";
       };
       appliedJobIds: Set<number>;
       applications: MockApplication[];
@@ -459,61 +473,73 @@ function createInitialDb() {
       notifications: MockNotification[];
       offers: MockOffer[];
     }>(),
-    profilesByEmail: new Map<string, {
-      id: number;
-      full_name: string;
-      gender: string;
-      muj_email: string;
-      personal_email: string;
-      phone: string;
-      registration_number: string;
-      program: string;
-      specialization: string;
-      current_semester: number;
-      passout_year: number;
-      tenth_percentage: number;
-      twelfth_percentage: number;
-      linkedin_url: string;
-      github_url: string;
-      portfolio_url: string;
-      flag: { is_flagged: boolean; comment: string };
-      profile_status: "pending" | "verified" | "flagged";
-    }>(),
     profile: {
-      id: 1,
+      reg_no: "2400000001",
       full_name: "Prince Sharma",
       gender: "male",
+      date_of_birth: "2006-05-14",
       muj_email: DEMO_ACCOUNT.email,
-      personal_email: "prince.sharma@gmail.com",
       phone: "9876543210",
-      registration_number: "2400000001",
-      program: "BTECH",
+      whatsapp_number: "9876543210",
+      degree: { code: "BTECH", name: "Bachelor of Technology", level: "UG" },
       specialization: "CSE",
+      mode: "Regular",
       current_semester: 4,
-      passout_year: 2028,
-      tenth_percentage: 93.6,
-      twelfth_percentage: 86.4,
+      admission_year: 2024,
+      graduation_year: 2028,
+      lateral_entry: false,
+      education_gap_years: 0,
+      profile_verified: true,
+      verified_at: "2026-12-01T10:00:00Z",
+      qualifications: [
+        {
+          id: 1,
+          type: "10th" as const,
+          institution: "Delhi Public School Jaipur",
+          board: "CBSE",
+          percentage: 93.6,
+          cgpa: null,
+          scale: null,
+          verified: true,
+        },
+        {
+          id: 2,
+          type: "12th" as const,
+          institution: "Delhi Public School Jaipur",
+          board: "CBSE",
+          percentage: 86.4,
+          cgpa: null,
+          scale: null,
+          verified: true,
+        },
+      ],
+      personal_email: "prince.sharma@gmail.com",
       linkedin_url: "https://linkedin.com/in/prince-sharma-muj",
       github_url: "https://github.com/prince-muj",
       portfolio_url: "",
       flag: { is_flagged: false, comment: "" },
-      profile_status: "verified" as const,
     },
     academics: {
       cgpa: 8.7,
-      ongoing_backlogs: 0,
+      active_backlogs: 0,
       total_backlogs: 0,
+      lateral_entry: false,
+      education_gap_years: 0,
+      admission_year: 2024,
+      graduation_year: 2028,
+      profile_verified: true,
+      verified_at: "2026-12-01T10:00:00Z",
       updated_for_semester: 4,
       updated_at: "2026-12-01T10:00:00Z",
       semesters: [
-        { semester: 1, sgpa: 9.12, ongoing_kts: 0, total_kts: 0 },
-        { semester: 2, sgpa: 8.65, ongoing_kts: 0, total_kts: 0 },
-        { semester: 3, sgpa: 8.48, ongoing_kts: 0, total_kts: 0 },
-        { semester: 4, sgpa: 8.55, ongoing_kts: 0, total_kts: 0 },
-        { semester: 5, sgpa: 0, ongoing_kts: 0, total_kts: 0 },
-        { semester: 6, sgpa: 0, ongoing_kts: 0, total_kts: 0 },
-        { semester: 7, sgpa: 0, ongoing_kts: 0, total_kts: 0 },
-        { semester: 8, sgpa: 0, ongoing_kts: 0, total_kts: 0 },
+        { semester: 1, sgpa: 9.12 },
+        { semester: 2, sgpa: 8.65 },
+        { semester: 3, sgpa: 8.48 },
+        { semester: 4, sgpa: 8.55 },
+        { semester: 5, sgpa: 0 },
+        { semester: 6, sgpa: 0 },
+        { semester: 7, sgpa: 0 },
+        { semester: 8, sgpa: 0 },
       ],
     },
     cycles: [

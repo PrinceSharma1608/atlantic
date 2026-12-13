@@ -80,7 +80,11 @@ export function OtpInput({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2" role="group" aria-label="6-digit verification code">
+      <div
+        className="flex items-center justify-between gap-1.5 sm:gap-2"
+        role="group"
+        aria-label={`${length}-digit verification code`}
+      >
         {digits.map((digit, idx) => (
           <input
             key={idx}

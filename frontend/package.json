@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "gen:api": "openapi-typescript ${BACKEND_URL:-http://127.0.0.1:8000}/schema/ -o src/lib/api/generated/schema.d.ts"
+    "gen:api": "openapi-typescript ${BACKEND_URL:-http://127.0.0.1:8000}/api/schema/ -o src/lib/api/generated/schema.d.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.13",

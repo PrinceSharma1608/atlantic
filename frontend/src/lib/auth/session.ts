@@ -10,21 +10,9 @@ export interface ServerSession {
   user: User;
 }
 
-function mapMeDtoToUser(dto: MeResponseDto): User {
-  return {
-    id: dto.id,
-    email: dto.email,
-    role: dto.role,
-    fullName: dto.full_name,
-    mustChangePassword: dto.must_change_password,
-    onboardingStep: dto.onboarding_step,
-    onboardingComplete: dto.onboarding_complete,
-  };
-}
-
 /**
  * Fetch the authenticated user for Server Components via the `kite_session` cookie.
- * Returns null if unauthenticated or expired.
+ * `id` and `role` always derive from JWT claims; `/accounts/me/` provides name & onboarding state.
  */
 export async function getSession(): Promise<ServerSession | null> {
   const { backendUrl, sessionCookieName } = getServerEnv();
@@ -36,6 +24,8 @@ export async function getSession(): Promise<ServerSession | null> {
   }
 
   const claims = decodeJwtPayload(token);
+  if (!claims) return null;
+  const jwtUser = userFromJwtClaims(claims);
 
   try {
     const response = await fetch(`${backendUrl}/accounts/me/`, {
@@ -54,12 +44,21 @@ export async function getSession(): Promise<ServerSession | null> {
 
     if (response.ok) {
       const dto = (await response.json()) as MeResponseDto;
-      return { token, user: mapMeDtoToUser(dto) };
+      return {
+        token,
+        user: {
+          ...jwtUser,
+          email: dto.email ?? jwtUser.email,
+          fullName: dto.full_name ?? jwtUser.fullName,
+          mustChangePassword: dto.must_change_password,
+          onboardingStep: dto.onboarding_step,
+          onboardingComplete: dto.onboarding_complete,
+        },
+      };
     }
   } catch {
-    // Fall back to JWT claims if /accounts/me/ is not yet implemented or temporarily unreachable.
+    // Fall back to JWT claims if /accounts/me/ is unavailable.
   }
 
-  if (!claims) return null;
-  return { token, user: userFromJwtClaims(claims) };
+  return { token, user: jwtUser };
 }

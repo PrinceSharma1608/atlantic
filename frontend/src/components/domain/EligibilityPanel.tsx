@@ -18,6 +18,19 @@ interface RuleCheckRow {
   passed: boolean | null;
 }
 
+function getQualificationPercentage(
+  profile: StudentProfile | undefined,
+  qualType: "10th" | "12th",
+): number | null {
+  const qual = profile?.qualifications.find((q) => q.type === qualType);
+  if (!qual) return null;
+  if (qual.percentage !== null) return qual.percentage;
+  if (qual.cgpa !== null && qual.scale) {
+    return Number(((qual.cgpa / qual.scale) * 100).toFixed(1));
+  }
+  return null;
+}
+
 /** Per-rule eligibility breakdown comparing drive criteria against the student's academic record. */
 export function EligibilityPanel({
   eligibility,
@@ -40,8 +53,8 @@ export function EligibilityPanel({
     rows.push({
       label: "Active backlogs",
       requirement: `≤ ${rules.maxBacklogs}`,
-      actual: academics ? String(academics.ongoingBacklogs) : "—",
-      passed: academics ? academics.ongoingBacklogs <= rules.maxBacklogs : null,
+      actual: academics ? String(academics.activeBacklogs) : "—",
+      passed: academics ? academics.activeBacklogs <= rules.maxBacklogs : null,
     });
   }
 
@@ -56,28 +69,30 @@ export function EligibilityPanel({
 
   if (rules.batches.length > 0) {
     rows.push({
-      label: "Passout batch",
+      label: "Graduation batch",
       requirement: rules.batches.join(", "),
-      actual: profile ? String(profile.passoutYear) : "—",
-      passed: profile ? rules.batches.includes(profile.passoutYear) : null,
+      actual: profile ? String(profile.graduationYear) : "—",
+      passed: profile ? rules.batches.includes(profile.graduationYear) : null,
     });
   }
 
   if (rules.min10th !== null) {
+    const tenthPct = getQualificationPercentage(profile, "10th");
     rows.push({
       label: "10th percentage",
       requirement: `≥ ${rules.min10th}%`,
-      actual: profile ? `${profile.tenthPercentage}%` : "—",
-      passed: profile ? profile.tenthPercentage >= rules.min10th : null,
+      actual: tenthPct !== null ? `${tenthPct}%` : "—",
+      passed: tenthPct !== null ? tenthPct >= rules.min10th : null,
     });
   }
 
   if (rules.min12th !== null) {
+    const twelfthPct = getQualificationPercentage(profile, "12th");
     rows.push({
       label: "12th percentage",
       requirement: `≥ ${rules.min12th}%`,
-      actual: profile ? `${profile.twelfthPercentage}%` : "—",
-      passed: profile ? profile.twelfthPercentage >= rules.min12th : null,
+      actual: twelfthPct !== null ? `${twelfthPct}%` : "—",
+      passed: twelfthPct !== null ? twelfthPct >= rules.min12th : null,
     });
   }
 

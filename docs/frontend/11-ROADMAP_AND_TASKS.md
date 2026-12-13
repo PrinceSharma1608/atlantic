@@ -64,7 +64,7 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | F5.5 | Deployment, monitoring, runbook | Staging + production live |
 
 ## Dependencies on the backend developer
-- `/schema/` kept current (needed from F0.6).
+- `/api/schema/` kept current (needed from F0.6).
 - `GET /accounts/me/` (needed by F1.2), `POST /accounts/change-password/` (F1.4).
 - Domain endpoints in `04-API_CONTRACT.md` sections B–H in the order the phases need them.
 - Hosting decision before F5.5; cookie/CORS decision is unnecessary thanks to the BFF.

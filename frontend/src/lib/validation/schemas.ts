@@ -17,16 +17,27 @@ const optionalHttpsUrl = z
     { message: "Enter a valid https:// URL" },
   );
 
+const phoneRegex = /^[6-9]\d{9}$/;
+
 export const personalDetailsSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name"),
   gender: z.enum(["male", "female", "other", "prefer_not_to_say"], {
     message: "Select your gender",
   }),
-  phone: z
+  phone: z.string().trim().regex(phoneRegex, "Enter a valid 10-digit Indian mobile number"),
+  whatsappNumber: z
     .string()
     .trim()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
-  personalEmail: z.string().trim().email("Enter a valid personal email"),
+    .regex(phoneRegex, "Enter a valid 10-digit WhatsApp number"),
+  dateOfBirth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth")
+    .refine((val) => {
+      const parsed = new Date(val);
+      return !Number.isNaN(parsed.getTime()) && parsed < new Date();
+    }, "Date of birth must be in the past"),
+  personalEmail: z.string().trim().email("Enter a valid personal email").optional().or(z.literal("")),
 });
 
 export const linksSchema = z.object({
