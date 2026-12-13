@@ -46,7 +46,7 @@ export function MoreSheet({ open, onOpenChange, onLogout }: MoreSheetProps) {
             initial="hidden"
             animate="show"
             exit="exit"
-            className="pb-safe fixed inset-x-0 bottom-0 z-50 rounded-t-lg border-t border-border bg-surface px-4 pt-3 pb-5 shadow-elevated"
+            className="pb-safe fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-lg border-t border-border bg-surface px-4 pt-3 pb-5 shadow-elevated"
           >
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" aria-hidden="true" />
             <div className="mb-3 flex items-center justify-between">

@@ -115,31 +115,34 @@ test.describe("Phase 2: Student Core", () => {
       [],
     );
 
-    // Filter by Eligible only (via inline control on desktop or Filters sheet on mobile)
-    const eligibleToggle = page.getByRole("button", { name: "Eligible only" });
-    if (await eligibleToggle.isVisible()) {
-      await eligibleToggle.click();
+    // Filter by Eligible only (via inline control on >= 768px or Filters sheet on < 768px)
+    const isTabletOrDesktop = (page.viewportSize()?.width ?? 1280) >= 768;
+    if (isTabletOrDesktop) {
+      await page.getByRole("button", { name: "Eligible only" }).click();
     } else {
       await page.getByRole("button", { name: /Filters/i }).click();
       await page.getByRole("button", { name: "Eligible only" }).click();
       await page.getByRole("button", { name: "Show results" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await expect(page).toHaveURL(/eligible=true/);
 
     // Filter by Open status so an open unapplied drive is visible
-    if (testInfo.project.name.startsWith("desktop")) {
+    if (isTabletOrDesktop) {
       await page.getByLabel("Filter by drive status").selectOption("open");
     } else {
       await page.getByRole("button", { name: /Filters/i }).click();
       await page.getByLabel("Filter by drive status").selectOption("open");
       await page.getByRole("button", { name: "Show results" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await expect(page).toHaveURL(/status=open/);
     await expect(page.getByText("Nimbus Data").first()).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Select an unapplied open eligible drive (job #7: Nimbus Data)
-    if (testInfo.project.name.startsWith("desktop")) {
+    const isMasterDetail = (page.viewportSize()?.width ?? 1280) >= 1024;
+    if (isMasterDetail) {
       await page.getByRole("button", { name: /Nimbus Data/i }).first().click();
       await expect(page.getByRole("heading", { level: 2, name: "SDE Intern" })).toBeVisible();
       if (process.env.PW_SCREENSHOT_DIR) {
@@ -269,7 +272,7 @@ test.describe("Phase 2: Student Core", () => {
     await expect(page.getByRole("heading", { level: 1, name: "My Applications" })).toBeVisible();
     await expect(page.getByText("Acme Systems").first()).toBeVisible();
 
-    if (testInfo.project.name.startsWith("desktop")) {
+    if ((page.viewportSize()?.width ?? 1280) >= 768) {
       await page.getByRole("button", { name: "Withdraw" }).first().click();
     } else {
       await page.getByText("Acme Systems").first().click();

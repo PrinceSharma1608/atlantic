@@ -197,8 +197,8 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
 
       {completenessCard ? <div className="hidden lg:block">{completenessCard}</div> : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader className="flex-row items-center justify-between gap-2">
             <div>
               <CardTitle>Up next</CardTitle>
@@ -241,8 +241,8 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          <Card>
+        <div className="min-w-0 space-y-6">
+          <Card className="min-w-0">
             <CardHeader className="flex-row items-center justify-between gap-2">
               <div>
                 <CardTitle>Application status</CardTitle>

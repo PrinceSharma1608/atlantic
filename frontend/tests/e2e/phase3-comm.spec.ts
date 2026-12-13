@@ -158,7 +158,7 @@ test.describe("Phase 3: Communication, Calendar, Offers & Help", () => {
     ).toBeVisible();
     await expect(page.getByText("KiteLabs · Online Assessment")).toBeVisible();
 
-    if (testInfo.project.name.startsWith("desktop")) {
+    if ((page.viewportSize()?.width ?? 1280) >= 768) {
       await expect(page.getByRole("button", { name: "Previous month" })).toBeVisible();
     } else {
       await expect(page.getByRole("button", { name: "Previous week" })).toBeVisible();
