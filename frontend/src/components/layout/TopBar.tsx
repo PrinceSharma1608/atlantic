@@ -18,6 +18,10 @@ import { useSupportsHover } from "@/hooks/use-media-query";
 export interface TopBarProps {
   userName?: string;
   unreadCount?: number;
+  homeHref?: string;
+  profileHref?: string | null;
+  portalLabel?: string;
+  hideNotifications?: boolean;
   onOpenMore?: () => void;
   onLogout?: () => void;
 }
@@ -33,6 +37,10 @@ function getInitials(name: string): string {
 export function TopBar({
   userName = "Student",
   unreadCount = 0,
+  homeHref = "/home",
+  profileHref = "/profile",
+  portalLabel = "Manipal University Jaipur · Placement Portal",
+  hideNotifications = false,
   onOpenMore,
   onLogout,
 }: TopBarProps) {
@@ -43,7 +51,7 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur-md md:px-6 lg:px-8">
       <div className="flex items-center gap-3 md:hidden">
-        <Link href="/home" className="flex min-h-11 items-center gap-2.5 font-semibold">
+        <Link href={homeHref} className="flex min-h-11 items-center gap-2.5 font-semibold">
           <span className="flex h-8 w-8 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
             K
           </span>
@@ -53,7 +61,7 @@ export function TopBar({
 
       <div className="hidden items-center gap-2 md:flex">
         <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Manipal University Jaipur · Placement Portal
+          {portalLabel}
         </span>
       </div>
 
@@ -82,40 +90,44 @@ export function TopBar({
           </TooltipContent>
         </Tooltip>
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <motion.div
-              whileHover={supportsHover ? interactiveHover : undefined}
-              whileTap={interactiveTap}
-            >
-              <Link
-                href="/notifications"
-                aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-                className="relative inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+        {!hideNotifications ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <motion.div
+                whileHover={supportsHover ? interactiveHover : undefined}
+                whileTap={interactiveTap}
               >
-                <Bell className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                {unreadCount > 0 ? (
-                  <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                ) : null}
-              </Link>
-            </motion.div>
-          </TooltipTrigger>
-          <TooltipContent className="z-50 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-card">
-            Notifications
-          </TooltipContent>
-        </Tooltip>
+                <Link
+                  href="/notifications"
+                  aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+                  className="relative inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+                >
+                  <Bell className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  {unreadCount > 0 ? (
+                    <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  ) : null}
+                </Link>
+              </motion.div>
+            </TooltipTrigger>
+            <TooltipContent className="z-50 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-card">
+              Notifications
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
 
-        <Link
-          href="/profile"
-          aria-label="My Profile"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-pill md:hidden"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-primary-soft text-xs font-bold text-primary-soft-foreground">
-            {initials}
-          </span>
-        </Link>
+        {profileHref ? (
+          <Link
+            href={profileHref}
+            aria-label="My Profile"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-pill md:hidden"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-primary-soft text-xs font-bold text-primary-soft-foreground">
+              {initials}
+            </span>
+          </Link>
+        ) : null}
 
         <button
           type="button"
@@ -146,16 +158,20 @@ export function TopBar({
             sideOffset={8}
             className="z-50 min-w-48 rounded-md border border-border bg-surface p-1.5 shadow-elevated"
           >
-            <DropdownMenuItem asChild>
-              <Link
-                href="/profile"
-                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-surface-muted focus:bg-surface-muted"
-              >
-                <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>My Profile</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="my-1 h-px bg-border" />
+            {profileHref ? (
+              <>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={profileHref}
+                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-surface-muted focus:bg-surface-muted"
+                  >
+                    <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <span>My Profile</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="my-1 h-px bg-border" />
+              </>
+            ) : null}
             <DropdownMenuItem
               onSelect={() => onLogout?.()}
               className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-danger outline-none hover:bg-danger-soft focus:bg-danger-soft"

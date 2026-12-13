@@ -1,5 +1,6 @@
 export const PAGE_SIZE = 20;
 export const MAX_RESUME_BYTES = 2 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export const MAX_JSON_BODY_BYTES = 100 * 1024;
 export const BFF_JSON_TIMEOUT_MS = 10_000;
 export const BFF_UPLOAD_TIMEOUT_MS = 30_000;

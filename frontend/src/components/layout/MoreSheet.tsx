@@ -7,22 +7,30 @@ import { LogOut, Moon, Sun, X } from "lucide-react";
 import { slideUp, staggerContainer, fadeUp, interactiveTap } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils/cn";
-import { STUDENT_MORE_SHEET_KEYS, STUDENT_PRIMARY_NAV } from "./nav-items";
+import { STUDENT_MORE_SHEET_KEYS, STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
 
 export interface MoreSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onLogout?: () => void;
+  navItems?: NavItem[];
+  moreKeys?: readonly string[];
 }
 
 /** Mobile bottom sheet holding secondary navigation, theme switch, and logout. */
-export function MoreSheet({ open, onOpenChange, onLogout }: MoreSheetProps) {
+export function MoreSheet({
+  open,
+  onOpenChange,
+  onLogout,
+  navItems = STUDENT_PRIMARY_NAV,
+  moreKeys = STUDENT_MORE_SHEET_KEYS,
+}: MoreSheetProps) {
   const pathname = usePathname();
   const { resolvedTheme, toggleTheme } = useTheme();
 
-  const secondaryItems = STUDENT_MORE_SHEET_KEYS.map((key) =>
-    STUDENT_PRIMARY_NAV.find((item) => item.key === key),
-  ).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const secondaryItems = moreKeys
+    .map((key) => navItems.find((item) => item.key === key))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   return (
     <AnimatePresence>

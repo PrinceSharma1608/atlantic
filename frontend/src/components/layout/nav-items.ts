@@ -5,10 +5,13 @@ import {
   Briefcase,
   Calendar,
   FileCheck2,
+  FileSpreadsheet,
   HelpCircle,
   Home,
+  LayoutDashboard,
   Megaphone,
   User,
+  Users,
 } from "lucide-react";
 
 export interface NavItem {
@@ -56,4 +59,22 @@ export const STUDENT_MORE_SHEET_KEYS = [
   "offers",
   "calendar",
   "help",
+] as const;
+
+export const ADMIN_PRIMARY_NAV: NavItem[] = [
+  { key: "admin-dashboard", label: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
+  {
+    key: "admin-imports",
+    label: "Excel Import",
+    mobileLabel: "Import",
+    href: "/admin/imports",
+    icon: FileSpreadsheet,
+  },
+  { key: "admin-students", label: "Students", href: "/admin/students", icon: Users },
+];
+
+export const ADMIN_BOTTOM_NAV_KEYS = [
+  "admin-dashboard",
+  "admin-imports",
+  "admin-students",
 ] as const;

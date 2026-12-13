@@ -4,6 +4,7 @@ import {
   ALLOWED_PROXY_PREFIXES,
   BFF_JSON_TIMEOUT_MS,
   BFF_UPLOAD_TIMEOUT_MS,
+  MAX_IMPORT_BYTES,
   MAX_JSON_BODY_BYTES,
   MAX_RESUME_BYTES,
 } from "@/lib/config/constants";
@@ -143,7 +144,10 @@ export async function readBoundedBody(
 
   const contentType = request.headers.get("content-type");
   const isMultipart = allowMultipart && (contentType ?? "").toLowerCase().includes("multipart/form-data");
-  const maxBytes = isMultipart ? MAX_RESUME_BYTES + 64 * 1024 : MAX_JSON_BODY_BYTES;
+  const isImportUpload = request.nextUrl.pathname.includes("/admin/imports");
+  const maxBytes = isMultipart
+    ? (isImportUpload ? MAX_IMPORT_BYTES : MAX_RESUME_BYTES) + 64 * 1024
+    : MAX_JSON_BODY_BYTES;
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (contentLength > maxBytes) {
