@@ -344,7 +344,9 @@ function createInitialDb() {
         "<p>CGPA and backlog records up to <strong>Semester 4</strong> have been uploaded by the Placement Cell. Please review your profile and submit a correction request if you spot any discrepancy.</p>",
       posted_at: "2026-12-01T10:30:00Z",
       pinned: true,
-      attachments: [],
+      attachments: [
+        { name: "Placement_Policy_2028.pdf", url: "https://example.invalid/policy-2028.pdf" },
+      ],
     },
     {
       id: 2,
@@ -356,6 +358,16 @@ function createInitialDb() {
       pinned: false,
       attachments: [],
     },
+    {
+      id: 3,
+      cycle_id: 1,
+      title: "Resume Verification & One-Offer Policy Reminder",
+      body_html_safe:
+        "<p>Ensure your primary PDF resume is up to date before applying. Review guidelines on the <a href=\"https://muj.manipal.edu\">MUJ Placement Portal</a>.</p>",
+      posted_at: "2026-12-12T11:00:00Z",
+      pinned: false,
+      attachments: [],
+    },
   ];
 
   const calendarEvents: MockCalendarEvent[] = [
@@ -363,25 +375,33 @@ function createInitialDb() {
       id: 1,
       type: "test",
       title: "KiteLabs · Online Assessment",
-      starts_at: "2026-12-14T16:00:00Z",
-      ends_at: "2026-12-14T17:30:00Z",
+      starts_at: "2026-12-14T10:30:00Z",
+      ends_at: "2026-12-14T12:00:00Z",
       job_id: 2,
     },
     {
       id: 2,
       type: "interview",
       title: "Acme Systems · Technical Interview",
-      starts_at: "2026-12-16T11:00:00Z",
-      ends_at: "2026-12-16T12:00:00Z",
+      starts_at: "2026-12-16T05:30:00Z",
+      ends_at: "2026-12-16T06:30:00Z",
       job_id: 1,
     },
     {
       id: 3,
       type: "deadline",
       title: "Northstar AI · Application Deadline",
-      starts_at: jobs[2]!.deadline,
+      starts_at: "2026-12-18T12:30:00Z",
       ends_at: null,
       job_id: 3,
+    },
+    {
+      id: 4,
+      type: "event",
+      title: "Placement Cell Resume Clinic",
+      starts_at: "2026-12-13T11:00:00Z",
+      ends_at: "2026-12-13T12:30:00Z",
+      job_id: null,
     },
   ];
 

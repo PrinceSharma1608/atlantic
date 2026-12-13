@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -77,6 +78,16 @@ export function CorrectionRequestDialog({
       description="Academic records are synced directly from university exam data. Describe what needs review."
       footer={
         <>
+          <Button type="button" variant="ghost" asChild>
+            <Link
+              href={`/help?category=academic_correction&subject=${encodeURIComponent(
+                `Correction request: ${fieldLabel}`
+              )}`}
+              onClick={() => onOpenChange(false)}
+            >
+              Open in Help center
+            </Link>
+          </Button>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

@@ -477,7 +477,20 @@ export function createStudentHandlers(baseUrl: string) {
       if (!findAccountFromAuthHeader(request)) {
         return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       }
-      return HttpResponse.json(getMockDb().calendarEvents);
+      const url = new URL(request.url);
+      const from = url.searchParams.get("from");
+      const to = url.searchParams.get("to");
+      let events = [...getMockDb().calendarEvents];
+      if (from) {
+        const fromMs = new Date(`${from}T00:00:00Z`).getTime();
+        events = events.filter((e) => new Date(e.starts_at).getTime() >= fromMs);
+      }
+      if (to) {
+        const toMs = new Date(`${to}T23:59:59Z`).getTime();
+        events = events.filter((e) => new Date(e.starts_at).getTime() <= toMs);
+      }
+      events.sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
+      return HttpResponse.json(events);
     }),
 
     http.post(`${baseUrl}/support/requests/`, async ({ request }) => {
