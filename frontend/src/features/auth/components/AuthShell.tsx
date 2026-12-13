@@ -68,7 +68,7 @@ export function AuthShell({
       {/* Desktop Left Split Hero */}
       <div className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10">
         <Image
-          src="/images/muj-campus.webp"
+          src="/images/muj-dome.webp"
           alt="Manipal University Jaipur central dome building at dusk"
           fill
           priority
@@ -107,7 +107,7 @@ export function AuthShell({
       {/* Mobile Blurred Background Image */}
       <div className="fixed inset-0 -z-0 overflow-hidden lg:hidden" aria-hidden="true">
         <Image
-          src="/images/muj-campus-mobile.webp"
+          src="/images/muj-dome-mobile.webp"
           alt=""
           fill
           priority
