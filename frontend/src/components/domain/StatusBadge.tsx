@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { CheckCircle2, Clock, Info, MinusCircle, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Info, MinusCircle, XCircle } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 
 export type KnownStatus =
@@ -9,6 +9,7 @@ export type KnownStatus =
   | "done"
   | "accepted"
   | "verified"
+  | "flagged"
   | "eligible"
   | "upcoming"
   | "in_process"
@@ -48,6 +49,7 @@ const STATUS_MAP: Record<KnownStatus, StatusConfig> = {
   closed: { variant: "danger", icon: XCircle, label: "Closed" },
   rejected: { variant: "danger", icon: XCircle, label: "Rejected" },
   failed: { variant: "danger", icon: XCircle, label: "Failed" },
+  flagged: { variant: "danger", icon: AlertTriangle, label: "Flagged" },
   not_eligible: { variant: "danger", icon: XCircle, label: "Not eligible" },
 
   shortlisted: { variant: "info", icon: Info, label: "Shortlisted" },

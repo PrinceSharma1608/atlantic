@@ -25,15 +25,15 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | F1.6 | Logout, session-expired modal, route guards | e2e: expiry returns to original page | ✅ Done |
 
 ## Phase 2: Student core
-| ID | Task | AC |
-|---|---|---|
-| F2.1 | `/home` dashboard (single dashboard query) | Counts equal list counts (e2e); completeness checklist |
-| F2.2 | `/profile` read + edit + academics read-only + correction CTA | Locked fields explained; semester table → cards on mobile |
-| F2.3 | Resumes: upload, preview, primary, delete, warnings | Type/size validation; accessible menu |
-| F2.4 | `/jobs` list + filters in URL | Two-pane ≥lg; sheet filters <lg; skeletons |
-| F2.5 | `/jobs/[id]` detail + eligibility explained | Per-rule ✓/✗; sticky Apply on mobile |
-| F2.6 | Apply flow with idempotency key | Double click → one request; success state |
-| F2.7 | `/applications` + StageTimeline + withdraw | Horizontal/vertical timeline |
+| ID | Task | AC | Status |
+|---|---|---|---|
+| F2.1 | `/home` dashboard (single dashboard query) | Counts equal list counts (e2e); completeness checklist | ✅ Done |
+| F2.2 | `/profile` read + edit + academics read-only + correction CTA | Locked fields explained; semester table → cards on mobile | ✅ Done |
+| F2.3 | Resumes: upload, preview, primary, delete, warnings | Type/size validation; accessible menu | ✅ Done |
+| F2.4 | `/jobs` list + filters in URL | Two-pane ≥lg; sheet filters <lg; skeletons | ✅ Done |
+| F2.5 | `/jobs/[id]` detail + eligibility explained | Per-rule ✓/✗; sticky Apply on mobile | ✅ Done |
+| F2.6 | Apply flow with idempotency key | Double click → one request; success state | ✅ Done |
+| F2.7 | `/applications` + StageTimeline + withdraw | Horizontal/vertical timeline | ✅ Done |
 
 ## Phase 3: Communication and offers
 | ID | Task | AC |
