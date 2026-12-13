@@ -29,7 +29,7 @@ function buildUrl(
   path: string,
   params?: ApiFetchOptions["params"],
 ): string {
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const cleanPath = (path.startsWith("/") ? path : `/${path}`).replace(/\/+$/, "");
   const url = new URL(`${basePrefix}${cleanPath}`, "http://localhost");
   if (params) {
     for (const [key, val] of Object.entries(params)) {

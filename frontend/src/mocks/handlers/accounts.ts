@@ -51,7 +51,7 @@ export function createAccountHandlers(baseUrl: string) {
       const body = (await request.json().catch(() => ({}))) as { email?: string };
       const email = (body.email ?? "").trim().toLowerCase();
 
-      if (email.startsWith("fail503.")) {
+      if (email.startsWith("fail.")) {
         return HttpResponse.json({ message: "Failed to send password" }, { status: 503 });
       }
       if (!email || !STUDENT_EMAIL_REGEX.test(email)) {

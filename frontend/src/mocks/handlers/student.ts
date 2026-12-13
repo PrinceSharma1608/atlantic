@@ -39,7 +39,17 @@ export function createStudentHandlers(baseUrl: string) {
       if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       const err = checkMockError(new URL(request.url));
       if (err) return err;
-      return HttpResponse.json(getMockDb().profile);
+      const db = getMockDb();
+      const existing = db.profilesByEmail.get(account.email);
+      if (existing) {
+        return HttpResponse.json(existing);
+      }
+      return HttpResponse.json({
+        ...db.profile,
+        id: account.id,
+        full_name: account.full_name,
+        muj_email: account.email,
+      });
     }),
 
     http.patch(`${baseUrl}/students/me/`, async ({ request }) => {
@@ -48,6 +58,12 @@ export function createStudentHandlers(baseUrl: string) {
       if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const db = getMockDb();
+      const currentProfile = db.profilesByEmail.get(account.email) ?? {
+        ...db.profile,
+        id: account.id,
+        full_name: account.full_name,
+        muj_email: account.email,
+      };
 
       const editableKeys = [
         "gender",
@@ -61,12 +77,13 @@ export function createStudentHandlers(baseUrl: string) {
 
       for (const key of editableKeys) {
         if (typeof body[key] === "string") {
-          (db.profile as Record<string, unknown>)[key] = body[key];
+          (currentProfile as Record<string, unknown>)[key] = body[key];
           if (key === "full_name") {
             account.full_name = body[key] as string;
           }
         }
       }
+      db.profilesByEmail.set(account.email, currentProfile);
       if (typeof body.onboarding_step === "number") {
         account.onboarding_step = body.onboarding_step;
       }
@@ -74,7 +91,7 @@ export function createStudentHandlers(baseUrl: string) {
         account.onboarding_complete = body.onboarding_complete;
       }
 
-      return HttpResponse.json(db.profile);
+      return HttpResponse.json(currentProfile);
     }),
 
     http.get(`${baseUrl}/students/me/academics/`, async ({ request }) => {

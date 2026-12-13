@@ -17,15 +17,18 @@ import {
 
 async function handleProxy(request: NextRequest) {
   const requestId = generateRequestId();
-  const targetPath = request.nextUrl.pathname.replace(/^\/api\/proxy/, "") || "/";
+  const rawTargetPath = request.nextUrl.pathname.replace(/^\/api\/proxy/, "") || "/";
 
-  if (!isAllowedProxyPath(targetPath)) {
+  if (!isAllowedProxyPath(rawTargetPath)) {
     return errorJsonResponse(404, {
       message: "Endpoint not found",
       code: "not_found",
       requestId,
     });
   }
+
+  // Django REST routes expect trailing slashes while Next.js strips them on /api/proxy/*.
+  const targetPath = rawTargetPath.endsWith("/") ? rawTargetPath : `${rawTargetPath}/`;
 
   const allowMultipart = isUploadRoute(targetPath);
   const csrfError = validateBffMutation(request, requestId, { allowMultipart });
