@@ -151,11 +151,27 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page).toHaveURL(/\/forgot-password\/new$/);
     expect(page.url()).not.toContain("1234567");
 
+    await page.getByLabel("New password", { exact: true }).fill("Trigger500Error!");
+    await page.getByLabel("Confirm password", { exact: true }).fill("Trigger500Error!");
+    await page.getByRole("button", { name: /Save new password/i }).click();
+    await expect(page.getByText("Something went wrong, try again.")).toBeVisible();
+    await expect(page).toHaveURL(/\/forgot-password\/new$/);
+
     await page.getByLabel("New password", { exact: true }).fill("NewStrong@2026");
     await page.getByLabel("Confirm password", { exact: true }).fill("NewStrong@2026");
     await page.getByRole("button", { name: /Save new password/i }).click();
 
     await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("tpo login with @jaipur.manipal.edu routes away from student /home to /admin/dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email", { exact: true }).fill("tpo@jaipur.manipal.edu");
+    await page.getByLabel("Password", { exact: true }).fill("Admin@12345");
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/admin\/dashboard$/);
   });
 
   test("first login set-password -> empty-name onboarding (phone/WA/DOB) -> home + friendly session expiry", async ({

@@ -142,6 +142,63 @@ describe("Phase 1 auth forms (realigned)", () => {
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/admin/dashboard"));
   });
 
+  it("keeps Verify button disabled for 6-digit OTP and submits on 7 digits", async () => {
+    const user = userEvent.setup();
+    useResetPasswordStore.getState().setEmail("demo.2400000001@muj.manipal.edu");
+    mockServer.use(
+      http.post("/api/auth/validate", async () => {
+        return HttpResponse.json({ message: "OTP validated successfully" });
+      }),
+    );
+
+    renderAuth(<ForgotPasswordVerifyForm />);
+    await user.click(screen.getByLabelText("Digit 1 of 7"));
+    await user.paste("123456");
+    expect(screen.getByRole("button", { name: "Verify code" })).toBeDisabled();
+
+    await user.type(screen.getByLabelText("Digit 7 of 7"), "7");
+    expect(screen.getByRole("button", { name: "Verify code" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Verify code" }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/forgot-password/new"));
+  });
+
+  it("treats 500 on resetpw and newpw as retryable errors on the same step", async () => {
+    const user = userEvent.setup();
+    let resetAttempts = 0;
+    mockServer.use(
+      http.post("/api/auth/resetpw", async () => {
+        resetAttempts += 1;
+        if (resetAttempts === 1) {
+          return HttpResponse.json({ message: "Server error" }, { status: 500 });
+        }
+        return HttpResponse.json({ message: "OTP sent" }, { status: 200 });
+      }),
+      http.post("/api/auth/newpw", async () => {
+        return HttpResponse.json({ message: "Server error" }, { status: 500 });
+      }),
+    );
+
+    const step1 = renderAuth(<ForgotPasswordEmailForm />);
+    await user.type(screen.getByLabelText("MUJ Email"), "demo.2400000001@muj.manipal.edu");
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+    expect(await screen.findByText("Something went wrong, try again.")).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Retry succeeds cleanly
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/forgot-password/verify"));
+    step1.unmount();
+
+    useResetPasswordStore.getState().setEmail("demo.2400000001@muj.manipal.edu");
+    useResetPasswordStore.getState().setOtp("1234567");
+    renderAuth(<ForgotPasswordNewForm />);
+    await user.type(screen.getByLabelText("New password"), "StrongPass@2026");
+    await user.type(screen.getByLabelText("Confirm password"), "StrongPass@2026");
+    await user.click(screen.getByRole("button", { name: /Save new password/i }));
+    expect(await screen.findByText("Something went wrong, try again.")).toBeInTheDocument();
+    expect(replaceMock).not.toHaveBeenCalledWith("/login");
+  });
+
   it("validates 7-digit OTP and treats resetpw/newpw 500 as retryable error", async () => {
     const user = userEvent.setup();
     mockServer.use(

@@ -30,10 +30,22 @@ describe("password & 7-digit OTP validation", () => {
     expect(passwordSchema.safeParse("NoDigitsHereAtAll").success).toBe(false);
   });
 
-  it("validates 7-digit numeric OTP", () => {
+  it("accepts 7-digit numeric OTP and rejects 6-digit OTP", () => {
     expect(otpSchema.safeParse("1234567").success).toBe(true);
     expect(otpSchema.safeParse("123456").success).toBe(false);
     expect(otpSchema.safeParse("123456a").success).toBe(false);
+  });
+
+  it("rejects empty full name during onboarding step 1", () => {
+    expect(
+      personalDetailsSchema.safeParse({
+        fullName: "",
+        gender: "male",
+        phone: "9876543210",
+        whatsappNumber: "9876543210",
+        dateOfBirth: "2006-05-14",
+      }).success,
+    ).toBe(false);
   });
 });
 

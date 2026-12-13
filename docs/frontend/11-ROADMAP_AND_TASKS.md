@@ -36,13 +36,13 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | F2.7 | `/applications` + StageTimeline + withdraw | Horizontal/vertical timeline | ✅ Done |
 
 ## Phase 3: Communication and offers
-| ID | Task | AC |
-|---|---|---|
-| F3.1 | Notifications page + bell + unread count polling (30–60 s, pause when hidden) | Bell == dashboard == list count |
-| F3.2 | Announcements (auto cycle, pinned, sanitized body) | XSS test passes |
-| F3.3 | Calendar + .ics export | Month/agenda desktop; strip/agenda mobile |
-| F3.4 | Offers accept/decline | Confirmation dialog/sheet |
-| F3.5 | Help / correction request | Pre-filled from profile field |
+| ID | Task | AC | Status |
+|---|---|---|---|
+| F3.1 | Notifications page + bell + unread count polling (30–60 s, pause when hidden) | Bell == dashboard == list count | ✅ Done |
+| F3.2 | Announcements (auto cycle, pinned, sanitized body) | XSS test passes | ✅ Done |
+| F3.3 | Calendar + .ics export | Month/agenda desktop; strip/agenda mobile | ✅ Done |
+| F3.4 | Offers accept/decline | Confirmation dialog/sheet | ✅ Done |
+| F3.5 | Help / correction request | Pre-filled from profile field | ✅ Done |
 
 ## Phase 4: Admin
 | ID | Task | AC |
