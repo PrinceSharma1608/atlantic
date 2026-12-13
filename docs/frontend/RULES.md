@@ -4,6 +4,7 @@ Binding rules for every contributor, human or AI agent, working on the MUJ Kite 
 
 ## 1. Git and repository
 1. **Never commit or push to `main`.** All work happens on a `frontend/*` branch (e.g. `frontend/auth-login`).
+   Push to explicit `frontend/*` refspecs; `main` is updated only by a reviewed merge.
 2. One logical change per commit; conventional commits: `feat(auth): …`, `fix(jobs): …`, `docs: …`, `chore: …`, `test: …`, `refactor: …`.
 3. Do not modify backend code (any Django/Python files) or anything outside `frontend/` and `docs/frontend/` unless explicitly told to.
 4. Never commit secrets, `.env*` (except `.env.example`), build output, or `node_modules`.
