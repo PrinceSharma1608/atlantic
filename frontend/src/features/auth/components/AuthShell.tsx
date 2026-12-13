@@ -69,14 +69,14 @@ export function AuthShell({
       <div className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10">
         <Image
           src="/images/muj-campus.webp"
-          alt="Manipal University Jaipur campus courtyard at golden hour"
+          alt="Manipal University Jaipur central dome building at dusk"
           fill
           priority
           sizes="(min-width: 1024px) 50vw, 1px"
-          className="object-cover"
+          className="object-cover object-center"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/45"
+          className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/40"
           aria-hidden="true"
         />
 
