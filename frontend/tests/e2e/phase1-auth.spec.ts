@@ -126,6 +126,15 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page).toHaveURL(/\/forgot-password\/verify$/);
     expect(page.url()).not.toContain(encodeURIComponent(email));
 
+    // Refreshing /forgot-password/verify clears in-memory state and returns cleanly to step 1
+    await page.reload();
+    await expect(page).toHaveURL(/\/forgot-password$/);
+
+    // Re-submit step 1 to proceed through OTP validation
+    await page.getByLabel("MUJ Email", { exact: true }).fill(email);
+    await page.getByRole("button", { name: /Send verification code/i }).click();
+    await expect(page).toHaveURL(/\/forgot-password\/verify$/);
+
     // Invalid OTP first
     const otpBoxes = [0, 1, 2, 3, 4, 5].map((i) => page.getByLabel(`Digit ${i + 1} of 6`));
     for (const box of otpBoxes) {

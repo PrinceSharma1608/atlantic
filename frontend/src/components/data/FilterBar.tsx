@@ -5,6 +5,7 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils/cn";
 
 export interface FilterBarProps {
@@ -33,6 +34,7 @@ export function FilterBar({
   className,
 }: FilterBarProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const isDesktop = useMediaQuery("(min-width: 768px)", true);
 
   return (
     <div className={cn("flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center", className)}>
@@ -81,8 +83,8 @@ export function FilterBar({
         ) : null}
       </div>
 
-      {children ? (
-        <div className="hidden flex-wrap items-center gap-2 md:flex">
+      {children && isDesktop ? (
+        <div className="flex flex-wrap items-center gap-2">
           {children}
           {activeFilterCount > 0 && onClearFilters ? (
             <Button type="button" variant="ghost" size="sm" onClick={onClearFilters}>
@@ -92,7 +94,7 @@ export function FilterBar({
         </div>
       ) : null}
 
-      {children ? (
+      {children && !isDesktop ? (
         <ResponsiveDialog
           open={sheetOpen}
           onOpenChange={setSheetOpen}

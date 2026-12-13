@@ -115,7 +115,7 @@ describe("Phase 1 auth forms", () => {
     const { unmount } = renderAuth(<LoginForm />);
 
     await user.type(screen.getByLabelText("Email"), "demo.2400000001@muj.manipal.edu");
-    await user.type(screen.getByLabelText("Password"), "WrongPass");
+    await user.type(screen.getByLabelText("Password"), "abc");
     await user.click(screen.getByRole("button", { name: "Log in" }));
     expect(await screen.findByText("Invalid email or password")).toBeInTheDocument();
 

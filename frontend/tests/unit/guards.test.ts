@@ -32,12 +32,18 @@ describe("jwt helpers & route guards", () => {
     const now = 1_700_000_000;
     const activeToken = makeJwt({ role: "student", exp: now + 3600 });
     const expiredToken = makeJwt({ role: "student", exp: now - 10 });
+    const noExpToken = makeJwt({ role: "student", email: "student.2400000001@muj.manipal.edu" });
 
     expect(decodeJwtPayload(activeToken)?.role).toBe("student");
     expect(isJwtExpired(activeToken, now)).toBe(false);
     expect(isJwtExpired(expiredToken, now)).toBe(true);
     expect(isJwtExpired("malformed", now)).toBe(true);
     expect(getCookieMaxAgeFromJwt(activeToken, now)).toBe(3600);
+
+    // JWT without exp claim falls back to 8h (28800s) and is allowed by the route guard
+    expect(isJwtExpired(noExpToken, now)).toBe(false);
+    expect(getCookieMaxAgeFromJwt(noExpToken, now)).toBe(8 * 60 * 60);
+    expect(evaluateRouteGuard("/home", "", noExpToken, now)).toEqual({ action: "allow" });
   });
 
   it("routes post-login users by flags and safe next", () => {

@@ -432,6 +432,33 @@ function createInitialDb() {
     accounts,
     pendingOtps: new Map<string, { otp: string; expiresAt: number }>(),
     idempotencyCache: new Map<string, MockApplication>(),
+    scopedStateByEmail: new Map<string, {
+      profile: {
+        id: number;
+        full_name: string;
+        gender: string;
+        muj_email: string;
+        personal_email: string;
+        phone: string;
+        registration_number: string;
+        program: string;
+        specialization: string;
+        current_semester: number;
+        passout_year: number;
+        tenth_percentage: number;
+        twelfth_percentage: number;
+        linkedin_url: string;
+        github_url: string;
+        portfolio_url: string;
+        flag: { is_flagged: boolean; comment: string };
+        profile_status: "pending" | "verified" | "flagged";
+      };
+      appliedJobIds: Set<number>;
+      applications: MockApplication[];
+      resumes: MockResume[];
+      notifications: MockNotification[];
+      offers: MockOffer[];
+    }>(),
     profilesByEmail: new Map<string, {
       id: number;
       full_name: string;
