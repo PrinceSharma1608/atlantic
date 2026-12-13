@@ -1,4 +1,5 @@
 import { delay, HttpResponse, http } from "msw";
+import { OTP_MAX_ATTEMPTS } from "@/lib/config/constants";
 import { decodeJwtPayload } from "@/lib/auth/jwt";
 import { STUDENT_EMAIL_REGEX } from "@/lib/validation/email";
 import { getMockDb, type MockAccount } from "@/mocks/data/seed";
@@ -13,26 +14,22 @@ function encodeBase64Url(obj: object): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** Generate a 1-hour JWT matching the real backend claims (`user_id`, `role`, `exp`). */
 export function createMockJwt(account: MockAccount): string {
   const header = encodeBase64Url({ alg: "HS256", typ: "JWT" });
   const now = Math.floor(Date.now() / 1000);
   const payload = encodeBase64Url({
     user_id: account.id,
-    email: account.email,
     role: account.role,
-    full_name: account.full_name,
-    must_change_password: account.must_change_password,
-    onboarding_step: account.onboarding_step,
-    onboarding_complete: account.onboarding_complete,
     iat: now,
-    exp: now + 8 * 3600,
+    exp: now + 3600,
   });
   return `${header}.${payload}.mock-signature`;
 }
 
 async function mockDelay() {
   if (process.env.NODE_ENV === "test") return;
-  await delay(200);
+  await delay(180);
 }
 
 export function findAccountFromAuthHeader(request: Request): MockAccount | null {
@@ -40,8 +37,13 @@ export function findAccountFromAuthHeader(request: Request): MockAccount | null 
   const match = /^Bearer\s+(.+)$/i.exec(authHeader);
   if (!match?.[1]) return null;
   const claims = decodeJwtPayload(match[1]);
-  if (!claims?.email) return null;
-  return getMockDb().accounts.find((a) => a.email === claims.email) ?? null;
+  if (!claims?.user_id) return null;
+  return getMockDb().accounts.find((a) => a.id === String(claims.user_id)) ?? null;
+}
+
+function extractRegNoFromEmail(email: string): string {
+  const match = /\.(24\d{8})@/i.exec(email);
+  return match?.[1] ?? `24${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}`;
 }
 
 export function createAccountHandlers(baseUrl: string) {
@@ -64,11 +66,11 @@ export function createAccountHandlers(baseUrl: string) {
       }
 
       db.accounts.push({
-        id: db.accounts.length + 10,
+        id: extractRegNoFromEmail(email),
         email,
         password: "TempPassword@1",
         role: "student",
-        full_name: email.split(".")[0] ?? "Student",
+        full_name: "",
         must_change_password: true,
         onboarding_step: 0,
         onboarding_complete: false,
@@ -86,11 +88,14 @@ export function createAccountHandlers(baseUrl: string) {
       const email = (body.email ?? "").trim().toLowerCase();
       const password = body.password ?? "";
 
-      if (email === "ratelimit@muj.manipal.edu") {
+      if (email === "ratelimit@muj.manipal.edu" || email === "ratelimit@jaipur.manipal.edu") {
         return HttpResponse.json(
           { message: "Too many login attempts" },
           { status: 429, headers: { "Retry-After": "30" } },
         );
+      }
+      if (email === "badreq@muj.manipal.edu") {
+        return HttpResponse.json({ message: "Missing credentials" }, { status: 400 });
       }
 
       const db = getMockDb();
@@ -107,14 +112,18 @@ export function createAccountHandlers(baseUrl: string) {
       const body = (await request.json().catch(() => ({}))) as { email?: string };
       const email = (body.email ?? "").trim().toLowerCase();
 
-      if (email.startsWith("fail503.")) {
+      if (email.startsWith("err500.")) {
+        return HttpResponse.json({ message: "Internal error" }, { status: 500 });
+      }
+      if (email.startsWith("fail.")) {
         return HttpResponse.json({ message: "Failed to send reset email" }, { status: 503 });
       }
 
       const db = getMockDb();
       db.pendingOtps.set(email, {
-        otp: "123456",
+        otp: "1234567",
         expiresAt: Date.now() + 5 * 60 * 1000,
+        attemptsLeft: OTP_MAX_ATTEMPTS,
       });
       return HttpResponse.json({ message: "OTP sent successfully" }, { status: 200 });
     }),
@@ -129,7 +138,12 @@ export function createAccountHandlers(baseUrl: string) {
       const otp = String(body.otp ?? "");
       const record = getMockDb().pendingOtps.get(email);
 
-      if (!record || record.expiresAt < Date.now() || record.otp !== otp) {
+      if (!record || record.expiresAt < Date.now() || record.attemptsLeft <= 0) {
+        return HttpResponse.json({ message: "Invalid or expired OTP" }, { status: 400 });
+      }
+
+      if (record.otp !== otp) {
+        record.attemptsLeft -= 1;
         return HttpResponse.json({ message: "Invalid OTP" }, { status: 400 });
       }
 
@@ -146,6 +160,10 @@ export function createAccountHandlers(baseUrl: string) {
       const email = (body.email ?? "").trim().toLowerCase();
       const otp = String(body.otp ?? "");
       const newPassword = body.new_password ?? "";
+
+      if (email.startsWith("errnewpw500.") || newPassword === "Trigger500Error!") {
+        return HttpResponse.json({ message: "Internal error" }, { status: 500 });
+      }
 
       const db = getMockDb();
       const record = db.pendingOtps.get(email);
@@ -168,9 +186,7 @@ export function createAccountHandlers(baseUrl: string) {
         return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       }
       return HttpResponse.json({
-        id: account.id,
         email: account.email,
-        role: account.role,
         full_name: account.full_name,
         must_change_password: account.must_change_password,
         onboarding_step: account.onboarding_step,

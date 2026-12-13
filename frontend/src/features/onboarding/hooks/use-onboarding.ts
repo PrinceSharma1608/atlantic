@@ -17,6 +17,8 @@ export interface SaveOnboardingPayload {
   fullName?: string;
   gender?: string;
   phone?: string;
+  whatsappNumber?: string;
+  dateOfBirth?: string;
   personalEmail?: string;
   linkedinUrl?: string;
   githubUrl?: string;

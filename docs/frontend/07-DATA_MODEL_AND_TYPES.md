@@ -5,10 +5,10 @@ TypeScript types mirror section B–H of `04-API_CONTRACT.md`. Documented accoun
 ## Domain types (`src/types/domain.ts`)
 
 ```ts
-export type Role = "student" | "admin";
+export type Role = "student" | "tpo";
 
 export interface User {
-  id: number;
+  id: string | number;
   email: string;
   role: Role;
   fullName: string;
@@ -84,11 +84,11 @@ export const passwordSchema = z.string()
   .regex(/[A-Z]/, "Add an uppercase letter")
   .regex(/\d/, "Add a number");
 
-export const otpSchema = z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
+export const otpSchema = z.string().regex(/^\d{7}$/, "Enter the 7-digit code");
 ```
-The email regex is intentionally isolated so the batch prefix can change without touching components. The backend remains authoritative for all validation; the frontend validation is for UX.
+The email regex is intentionally isolated so the batch prefix can change without touching components; it applies strictly to `/signup`, while `/login` accepts `@muj.manipal.edu` and `@jaipur.manipal.edu`. The backend remains authoritative for all validation; the frontend validation is for UX.
 
-Other schemas: `personalDetailsSchema`, `linksSchema` (optional URLs, https only), `resumeFileSchema` (type `application/pdf`, ≤ 2 MB), `applySchema` (resume required, answers per question type), `supportRequestSchema`.
+Other schemas: `personalDetailsSchema` (`fullName`, `phone`, `whatsappNumber`, `dateOfBirth`, `gender`, optional `personalEmail`), `linksSchema` (optional URLs, https only, pending backend support), `resumeFileSchema` (type `application/pdf`, ≤ 2 MB), `applySchema` (resume required, answers per question type), `supportRequestSchema`.
 
 ## Query keys (`src/lib/api/queryKeys.ts`)
 ```ts

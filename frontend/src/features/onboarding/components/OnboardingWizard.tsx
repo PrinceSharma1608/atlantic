@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { AlertTriangle, LogOut, Moon, Sun } from "lucide-react";
 import { motion } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
 import { toast } from "@/components/feedback/toaster";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -27,8 +28,8 @@ import { linksSchema, personalDetailsSchema } from "@/lib/validation/schemas";
 import type { User } from "@/types/domain";
 
 const ONBOARDING_STEPS = [
-  { id: "personal", title: "Personal details", description: "Identity & contact info" },
-  { id: "links", title: "Profiles & links", description: "LinkedIn, GitHub, portfolio" },
+  { id: "personal", title: "Personal details", description: "Name, phone, WhatsApp, DOB" },
+  { id: "links", title: "Profiles & links", description: "Optional · pending backend" },
   { id: "resume", title: "Resume", description: "PDF upload (max 2 MB)" },
 ];
 
@@ -39,7 +40,7 @@ export interface OnboardingWizardProps {
   initialUser: User;
 }
 
-/** Resumable 3-step onboarding wizard with desktop vertical stepper and mobile sticky actions. */
+/** Resumable 3-step onboarding wizard aligned with backend Student profile fields. */
 export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const router = useRouter();
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -49,6 +50,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const uploadResume = useUploadOnboardingResumeMutation();
 
   const [step, setStep] = useState(() => Math.min(2, Math.max(0, initialUser.onboardingStep)));
+  const [sameAsPhone, setSameAsPhone] = useState(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [setAsPrimary, setSetAsPrimary] = useState(true);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
@@ -60,6 +62,8 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
       fullName: initialUser.fullName || "",
       gender: "male",
       phone: "",
+      whatsappNumber: "",
+      dateOfBirth: "",
       personalEmail: "",
     },
   });
@@ -74,11 +78,21 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     },
   });
 
+  const phoneValue = useWatch({ control: personalForm.control, name: "phone" });
+
+  useEffect(() => {
+    if (sameAsPhone) {
+      personalForm.setValue("whatsappNumber", phoneValue ?? "", {
+        shouldValidate: Boolean(phoneValue),
+      });
+    }
+  }, [sameAsPhone, phoneValue, personalForm]);
+
   useEffect(() => {
     if (!profile) return;
     if (!personalForm.formState.isDirty) {
       personalForm.reset({
-        fullName: profile.fullName || initialUser.fullName,
+        fullName: profile.fullName || initialUser.fullName || "",
         gender:
           profile.gender === "female" ||
           profile.gender === "other" ||
@@ -86,6 +100,8 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
             ? profile.gender
             : "male",
         phone: profile.phone ?? "",
+        whatsappNumber: profile.whatsappNumber ?? "",
+        dateOfBirth: profile.dateOfBirth ?? "",
         personalEmail: profile.personalEmail ?? "",
       });
     }
@@ -133,6 +149,18 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
       setStep(2);
     } catch (error) {
       toast.error("Could not save links", {
+        description: isApiError(error) ? error.message : undefined,
+        requestId: isApiError(error) ? error.requestId : undefined,
+      });
+    }
+  };
+
+  const handleSkipLinks = async () => {
+    try {
+      await saveStep.mutateAsync({ onboardingStep: 2 });
+      setStep(2);
+    } catch (error) {
+      toast.error("Could not advance", {
         description: isApiError(error) ? error.message : undefined,
         requestId: isApiError(error) ? error.requestId : undefined,
       });
@@ -221,7 +249,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     Personal details
                   </h1>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Confirm how the Placement Cell and recruiters can reach you.
+                    Enter your official name, contact numbers, and date of birth.
                   </p>
                 </div>
 
@@ -230,6 +258,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                   <Input
                     id="onb-full-name"
                     autoComplete="name"
+                    placeholder="Enter your full name"
                     aria-invalid={personalForm.formState.errors.fullName ? "true" : undefined}
                     {...personalForm.register("fullName")}
                   />
@@ -242,21 +271,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="onb-gender">Gender</Label>
-                    <select
-                      id="onb-gender"
-                      className="flex min-h-11 w-full rounded-sm border border-border bg-surface px-3.5 py-2 text-[15px] text-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      {...personalForm.register("gender")}
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="onb-phone">Mobile number</Label>
+                    <Label htmlFor="onb-phone">Phone number</Label>
                     <Input
                       id="onb-phone"
                       type="tel"
@@ -272,10 +287,71 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                       </p>
                     ) : null}
                   </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="onb-whatsapp">WhatsApp number</Label>
+                    <Input
+                      id="onb-whatsapp"
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="9876543210"
+                      disabled={sameAsPhone}
+                      aria-invalid={
+                        personalForm.formState.errors.whatsappNumber ? "true" : undefined
+                      }
+                      {...personalForm.register("whatsappNumber")}
+                    />
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={sameAsPhone}
+                        onChange={(e) => setSameAsPhone(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-border accent-primary"
+                      />
+                      <span>Same as phone number</span>
+                    </label>
+                    {personalForm.formState.errors.whatsappNumber ? (
+                      <p role="alert" className="text-xs font-medium text-danger">
+                        {personalForm.formState.errors.whatsappNumber.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="onb-dob">Date of birth</Label>
+                    <Input
+                      id="onb-dob"
+                      type="date"
+                      autoComplete="bday"
+                      aria-invalid={personalForm.formState.errors.dateOfBirth ? "true" : undefined}
+                      {...personalForm.register("dateOfBirth")}
+                    />
+                    {personalForm.formState.errors.dateOfBirth ? (
+                      <p role="alert" className="text-xs font-medium text-danger">
+                        {personalForm.formState.errors.dateOfBirth.message}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="onb-gender">Gender</Label>
+                    <select
+                      id="onb-gender"
+                      className="flex min-h-11 w-full rounded-sm border border-border bg-surface px-3.5 py-2 text-[15px] text-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      {...personalForm.register("gender")}
+                    >
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                      <option value="prefer_not_to_say">Prefer not to say</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="onb-personal-email">Personal email</Label>
+                  <Label htmlFor="onb-personal-email">Personal email (optional)</Label>
                   <Input
                     id="onb-personal-email"
                     type="email"
@@ -310,17 +386,21 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                 className="space-y-4"
                 noValidate
               >
-                <div className="mb-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                    Profiles &amp; links
-                  </h1>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Optional, but recruiters often check GitHub and LinkedIn alongside your resume.
+                <div className="mb-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                      Profiles &amp; links
+                    </h1>
+                    <Badge variant="neutral">Optional · Pending backend support</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Add your developer or portfolio links if you like, or skip straight to your
+                    resume.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="onb-linkedin">LinkedIn URL</Label>
+                  <Label htmlFor="onb-linkedin">LinkedIn URL (optional)</Label>
                   <Input
                     id="onb-linkedin"
                     type="url"
@@ -336,7 +416,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="onb-github">GitHub URL</Label>
+                  <Label htmlFor="onb-github">GitHub URL (optional)</Label>
                   <Input
                     id="onb-github"
                     type="url"
@@ -352,7 +432,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="onb-portfolio">Portfolio URL</Label>
+                  <Label htmlFor="onb-portfolio">Portfolio URL (optional)</Label>
                   <Input
                     id="onb-portfolio"
                     type="url"
@@ -374,18 +454,23 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     size="lg"
                     disabled={isBusy}
                     onClick={() => setStep(0)}
-                    className="flex-1 md:flex-none"
                   >
                     Back
                   </Button>
-                  <Button
-                    type="submit"
-                    size="lg"
-                    loading={isBusy}
-                    className="flex-1 md:flex-none"
-                  >
-                    Continue
-                  </Button>
+                  <div className="flex flex-1 justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="lg"
+                      disabled={isBusy}
+                      onClick={() => void handleSkipLinks()}
+                    >
+                      Skip
+                    </Button>
+                    <Button type="submit" size="lg" loading={isBusy}>
+                      Continue
+                    </Button>
+                  </div>
                 </div>
               </motion.form>
             ) : null}

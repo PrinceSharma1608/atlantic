@@ -18,6 +18,7 @@ import {
   Edit3,
   ExternalLink,
   Flag,
+  GraduationCap,
   Lock,
   MessageSquareWarning,
   ShieldCheck,
@@ -29,6 +30,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,7 +48,7 @@ import { isApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/utils/date";
 import { formatCgpa } from "@/lib/utils/format";
 import { linksSchema, personalDetailsSchema } from "@/lib/validation/schemas";
-import type { SemesterRecord } from "@/types/domain";
+import { deriveProfileStatus, type Qualification, type SemesterRecord } from "@/types/domain";
 import { CorrectionRequestDialog } from "./CorrectionRequestDialog";
 
 type PersonalValues = z.infer<typeof personalDetailsSchema>;
@@ -67,16 +69,6 @@ const SEMESTER_COLUMNS: ResponsiveColumn<SemesterRecord>[] = [
       </span>
     ),
   },
-  {
-    key: "ongoingKts",
-    header: "Ongoing Backlogs",
-    cell: (row) => <span className="tabular-nums">{row.ongoingKts}</span>,
-  },
-  {
-    key: "totalKts",
-    header: "Total Backlogs",
-    cell: (row) => <span className="tabular-nums">{row.totalKts}</span>,
-  },
 ];
 
 const ANCHOR_ITEMS = [
@@ -87,6 +79,12 @@ const ANCHOR_ITEMS = [
   { id: "resumes", label: "Resumes" },
   { id: "cycles", label: "Cycles" },
 ];
+
+function formatQualificationScore(q: Qualification): string {
+  if (q.percentage !== null) return `${q.percentage}%`;
+  if (q.cgpa !== null) return `${q.cgpa} / ${q.scale ?? 10} CGPA`;
+  return "—";
+}
 
 function ReadOnlyField({ label, value }: { label: string; value: string | number }) {
   return (
@@ -108,14 +106,17 @@ function ReadOnlyField({ label, value }: { label: string; value: string | number
           </TooltipContent>
         </Tooltip>
       </div>
-      <p className="truncate rounded-sm border border-border/80 bg-surface-muted/50 px-3 py-2 text-sm font-medium text-foreground tabular-nums" title={String(value)}>
+      <p
+        className="truncate rounded-sm border border-border/80 bg-surface-muted/50 px-3 py-2 text-sm font-medium text-foreground tabular-nums"
+        title={String(value)}
+      >
         {value}
       </p>
     </div>
   );
 }
 
-/** Student profile view with inline editing, read-only academics, and resume manager. */
+/** Student profile view aligned with backend Student, Academics, Degree, and Qualification models. */
 export function ProfileView() {
   const isDesktop = useMediaQuery("(min-width: 768px)", true);
   const profile = useProfileQuery();
@@ -150,6 +151,8 @@ export function ProfileView() {
           ? profile.data.gender
           : "male",
       phone: profile.data.phone,
+      whatsappNumber: profile.data.whatsappNumber,
+      dateOfBirth: profile.data.dateOfBirth,
       personalEmail: profile.data.personalEmail,
     });
     linksForm.reset({
@@ -193,7 +196,10 @@ export function ProfileView() {
   if (profile.isPending) {
     return (
       <div className="space-y-6">
-        <PageHeader title="My Profile" description="Manage your personal details, academics, and resumes." />
+        <PageHeader
+          title="My Profile"
+          description="Manage your personal details, academics, and resumes."
+        />
         <CardListSkeleton rows={4} />
       </div>
     );
@@ -214,6 +220,7 @@ export function ProfileView() {
 
   const p = profile.data;
   const acad = academics.data;
+  const profileStatus = deriveProfileStatus(p);
 
   const personalSectionBody = editingPersonal ? (
     <form onSubmit={personalForm.handleSubmit(handleSavePersonal)} className="space-y-4" noValidate>
@@ -222,7 +229,7 @@ export function ProfileView() {
           <Label htmlFor="prof-fullname">Full name</Label>
           <Input
             id="prof-fullname"
-            disabled={p.profileStatus === "verified"}
+            disabled={p.profileVerified}
             {...personalForm.register("fullName")}
           />
           {personalForm.formState.errors.fullName ? (
@@ -254,7 +261,29 @@ export function ProfileView() {
           ) : null}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="prof-personal-email">Personal email</Label>
+          <Label htmlFor="prof-whatsapp">WhatsApp</Label>
+          <Input
+            id="prof-whatsapp"
+            inputMode="numeric"
+            {...personalForm.register("whatsappNumber")}
+          />
+          {personalForm.formState.errors.whatsappNumber ? (
+            <p role="alert" className="text-xs text-danger">
+              {personalForm.formState.errors.whatsappNumber.message}
+            </p>
+          ) : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="prof-dob">Date of birth</Label>
+          <Input id="prof-dob" type="date" {...personalForm.register("dateOfBirth")} />
+          {personalForm.formState.errors.dateOfBirth ? (
+            <p role="alert" className="text-xs text-danger">
+              {personalForm.formState.errors.dateOfBirth.message}
+            </p>
+          ) : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="prof-personal-email">Personal email (optional)</Label>
           <Input
             id="prof-personal-email"
             type="email"
@@ -279,14 +308,22 @@ export function ProfileView() {
   ) : (
     <div className="grid gap-4 sm:grid-cols-2">
       <ReadOnlyField label="MUJ Email" value={p.mujEmail} />
-      <ReadOnlyField label="Registration Number" value={p.registrationNumber} />
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Personal Email</p>
-        <p className="mt-1 text-sm font-medium text-foreground">{p.personalEmail || "—"}</p>
-      </div>
+      <ReadOnlyField label="Registration Number" value={p.regNo} />
       <div>
         <p className="text-xs font-medium text-muted-foreground">Phone</p>
         <p className="mt-1 text-sm font-medium text-foreground tabular-nums">{p.phone || "—"}</p>
+      </div>
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">WhatsApp</p>
+        <p className="mt-1 text-sm font-medium text-foreground tabular-nums">
+          {p.whatsappNumber || "—"}
+        </p>
+      </div>
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">Date of birth</p>
+        <p className="mt-1 text-sm font-medium text-foreground tabular-nums">
+          {p.dateOfBirth ? formatDate(p.dateOfBirth) : "—"}
+        </p>
       </div>
       <div>
         <p className="text-xs font-medium text-muted-foreground">Gender</p>
@@ -294,11 +331,15 @@ export function ProfileView() {
           {p.gender.replace(/_/g, " ")}
         </p>
       </div>
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">Personal Email (proposed)</p>
+        <p className="mt-1 text-sm font-medium text-foreground">{p.personalEmail || "—"}</p>
+      </div>
     </div>
   );
 
   const academicsSectionBody = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-muted/50 px-3.5 py-2.5 text-xs">
         <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
           <Lock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -319,11 +360,13 @@ export function ProfileView() {
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <ReadOnlyField label="Program" value={p.program} />
-        <ReadOnlyField label="Specialization" value={p.specialization} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ReadOnlyField label="Degree" value={`${p.degree.code} · ${p.degree.name}`} />
+        <ReadOnlyField label="Specialization" value={`${p.specialization} (${p.degree.level})`} />
+        <ReadOnlyField label="Study Mode" value={p.mode} />
         <ReadOnlyField label="Current Semester" value={p.currentSemester} />
-        <ReadOnlyField label="Passout Year" value={p.passoutYear} />
+        <ReadOnlyField label="Admission Year" value={p.admissionYear} />
+        <ReadOnlyField label="Graduation Year" value={p.graduationYear} />
       </div>
 
       {academics.isPending ? (
@@ -336,12 +379,51 @@ export function ProfileView() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <ReadOnlyField label="Current CGPA" value={formatCgpa(academics.data.cgpa)} />
-          <ReadOnlyField label="Ongoing Backlogs" value={academics.data.ongoingBacklogs} />
+          <ReadOnlyField label="Active Backlogs" value={academics.data.activeBacklogs} />
           <ReadOnlyField label="Total Backlogs" value={academics.data.totalBacklogs} />
-          <ReadOnlyField label="10th %" value={`${p.tenthPercentage}%`} />
-          <ReadOnlyField label="12th %" value={`${p.twelfthPercentage}%`} />
+          <ReadOnlyField
+            label="Lateral Entry"
+            value={academics.data.lateralEntry ? "Yes" : "No"}
+          />
+          <ReadOnlyField
+            label="Education Gap"
+            value={`${academics.data.educationGapYears} yr`}
+          />
         </div>
       )}
+
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <GraduationCap className="h-4 w-4 text-primary" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-foreground">Prior Qualifications</h3>
+        </div>
+        {p.qualifications.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No prior qualifications recorded.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {p.qualifications.map((q) => (
+              <div
+                key={q.id}
+                className="flex flex-col justify-between gap-2 rounded-sm border border-border bg-surface-muted/30 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    {q.type} · {q.board}
+                  </span>
+                  <StatusBadge
+                    status={q.verified ? "verified" : "pending"}
+                    label={q.verified ? "Verified" : "Pending"}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{q.institution}</p>
+                <p className="text-sm font-semibold text-foreground tabular-nums">
+                  {formatQualificationScore(q)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -361,7 +443,7 @@ export function ProfileView() {
         </span>
         <button
           type="button"
-          onClick={() => openCorrection("Semester SGPA / backlog record")}
+          onClick={() => openCorrection("Semester SGPA record")}
           className="font-semibold text-primary hover:underline"
         >
           Request correction
@@ -371,7 +453,7 @@ export function ProfileView() {
         columns={SEMESTER_COLUMNS}
         data={academics.data.semesters.filter((s) => s.sgpa > 0 || s.semester <= p.currentSemester)}
         keyExtractor={(r) => r.semester}
-        caption="Semester academic records"
+        caption="Semester SGPA records"
       />
     </div>
   );
@@ -381,7 +463,11 @@ export function ProfileView() {
       <div className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="prof-linkedin">LinkedIn URL</Label>
-          <Input id="prof-linkedin" placeholder="https://linkedin.com/in/..." {...linksForm.register("linkedinUrl")} />
+          <Input
+            id="prof-linkedin"
+            placeholder="https://linkedin.com/in/..."
+            {...linksForm.register("linkedinUrl")}
+          />
           {linksForm.formState.errors.linkedinUrl ? (
             <p role="alert" className="text-xs text-danger">
               {linksForm.formState.errors.linkedinUrl.message}
@@ -390,7 +476,11 @@ export function ProfileView() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="prof-github">GitHub URL</Label>
-          <Input id="prof-github" placeholder="https://github.com/..." {...linksForm.register("githubUrl")} />
+          <Input
+            id="prof-github"
+            placeholder="https://github.com/..."
+            {...linksForm.register("githubUrl")}
+          />
           {linksForm.formState.errors.githubUrl ? (
             <p role="alert" className="text-xs text-danger">
               {linksForm.formState.errors.githubUrl.message}
@@ -399,7 +489,11 @@ export function ProfileView() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="prof-portfolio">Portfolio URL</Label>
-          <Input id="prof-portfolio" placeholder="https://..." {...linksForm.register("portfolioUrl")} />
+          <Input
+            id="prof-portfolio"
+            placeholder="https://..."
+            {...linksForm.register("portfolioUrl")}
+          />
           {linksForm.formState.errors.portfolioUrl ? (
             <p role="alert" className="text-xs text-danger">
               {linksForm.formState.errors.portfolioUrl.message}
@@ -470,23 +564,31 @@ export function ProfileView() {
   );
 
   const additionalSectionBody = (
-    <div
-      className={
-        p.flag.isFlagged
-          ? "flex items-start gap-2.5 rounded-sm border border-danger/35 bg-danger-soft p-3 text-sm text-danger-soft-foreground"
-          : "flex items-center gap-2.5 rounded-sm border border-border bg-surface-muted/40 p-3 text-sm text-foreground"
-      }
-    >
-      {p.flag.isFlagged ? (
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      ) : (
-        <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-      )}
-      <div>
-        <p className="font-medium">
-          {p.flag.isFlagged ? "Placement flag active" : "No active placement flags"}
-        </p>
-        {p.flag.comment ? <p className="mt-0.5 text-xs">{p.flag.comment}</p> : null}
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>Verification status</span>
+        <span className="font-medium text-foreground">
+          {p.verifiedAt ? `Verified ${formatDate(p.verifiedAt)}` : "Awaiting verification"}
+        </span>
+      </div>
+      <div
+        className={
+          p.flag.isFlagged
+            ? "flex items-start gap-2.5 rounded-sm border border-danger/35 bg-danger-soft p-3 text-sm text-danger-soft-foreground"
+            : "flex items-center gap-2.5 rounded-sm border border-border bg-surface-muted/40 p-3 text-sm text-foreground"
+        }
+      >
+        {p.flag.isFlagged ? (
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+        )}
+        <div>
+          <p className="font-medium">
+            {p.flag.isFlagged ? "Placement flag active" : "No active placement flags"}
+          </p>
+          {p.flag.comment ? <p className="mt-0.5 text-xs">{p.flag.comment}</p> : null}
+        </div>
       </div>
     </div>
   );
@@ -503,11 +605,11 @@ export function ProfileView() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-bold text-foreground">{p.fullName}</h2>
-              <StatusBadge status={p.profileStatus} />
+              <h2 className="text-xl font-bold text-foreground">{p.fullName || "Student"}</h2>
+              <StatusBadge status={profileStatus} />
             </div>
             <p className="text-sm text-muted-foreground tabular-nums">
-              {p.registrationNumber} · {p.program} ({p.specialization}) · Batch {p.passoutYear}
+              {p.regNo} · {p.degree.code} ({p.specialization}) · Batch {p.graduationYear}
             </p>
             <p className="text-xs text-muted-foreground">{p.mujEmail}</p>
           </div>
@@ -579,7 +681,7 @@ export function ProfileView() {
             <Card id="semesters">
               <CardHeader>
                 <CardTitle>Semester Records</CardTitle>
-                <CardDescription>Semester-by-semester SGPA and backlog history.</CardDescription>
+                <CardDescription>Semester-by-semester SGPA history.</CardDescription>
               </CardHeader>
               <CardContent>{semestersSectionBody}</CardContent>
             </Card>
@@ -589,8 +691,11 @@ export function ProfileView() {
             <Card id="links">
               <CardHeader className="flex-row items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Links</CardTitle>
-                  <CardDescription>External portfolio and developer profiles.</CardDescription>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle>Links</CardTitle>
+                    <Badge variant="neutral">Pending backend support</Badge>
+                  </div>
+                  <CardDescription>Optional external portfolio and developer profiles.</CardDescription>
                 </div>
                 {!editingLinks ? (
                   <Button
@@ -662,7 +767,7 @@ export function ProfileView() {
             { id: "semesters", title: "Semester Records", body: semestersSectionBody },
             {
               id: "links",
-              title: "Links",
+              title: "Links (Optional)",
               action: !editingLinks ? (
                 <Button
                   type="button"

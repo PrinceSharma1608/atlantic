@@ -4,10 +4,10 @@ import { DEFAULT_COOKIE_MAX_AGE_SECONDS } from "@/lib/config/constants";
 export interface JwtClaims {
   exp?: number;
   iat?: number;
-  user_id?: number;
+  user_id?: string | number;
   sub?: string | number;
-  email?: string;
   role?: Role;
+  email?: string;
   full_name?: string;
   must_change_password?: boolean;
   onboarding_step?: number;
@@ -52,7 +52,7 @@ export function isJwtExpired(
   return claims.exp <= nowSeconds;
 }
 
-/** Derive cookie Max-Age from JWT `exp`, falling back to 8 hours. */
+/** Derive cookie Max-Age from JWT `exp`, falling back to 1 hour. */
 export function getCookieMaxAgeFromJwt(
   token: string,
   nowSeconds = Math.floor(Date.now() / 1000),
@@ -64,20 +64,15 @@ export function getCookieMaxAgeFromJwt(
   return DEFAULT_COOKIE_MAX_AGE_SECONDS;
 }
 
-/** Derive a fallback User object from JWT claims when `/accounts/me/` is unavailable. */
+/** Derive User identity (`id`, `role`) from JWT claims and default name/onboarding flags. */
 export function userFromJwtClaims(claims: JwtClaims): User {
-  const numericId =
-    typeof claims.user_id === "number"
-      ? claims.user_id
-      : typeof claims.sub === "number"
-        ? claims.sub
-        : Number(claims.sub) || 0;
+  const rawId = claims.user_id ?? claims.sub ?? "";
 
   return {
-    id: numericId,
+    id: rawId,
     email: claims.email ?? "",
-    role: claims.role === "admin" ? "admin" : "student",
-    fullName: claims.full_name ?? "Student",
+    role: claims.role === "tpo" ? "tpo" : "student",
+    fullName: claims.full_name ?? "",
     mustChangePassword: Boolean(claims.must_change_password),
     onboardingStep: typeof claims.onboarding_step === "number" ? claims.onboarding_step : 0,
     onboardingComplete: Boolean(claims.onboarding_complete),

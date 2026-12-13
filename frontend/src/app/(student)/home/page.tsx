@@ -16,7 +16,7 @@ const todayFormatter = new Intl.DateTimeFormat("en-IN", {
 
 export default async function StudentHomePage() {
   const session = await getSession();
-  const firstName = session?.user.fullName.split(" ")[0] ?? "Student";
+  const firstName = session?.user.fullName?.trim().split(" ")[0] || "Student";
   const todayLabel = todayFormatter.format(new Date());
 
   return <HomeDashboard firstName={firstName} todayLabel={todayLabel} />;

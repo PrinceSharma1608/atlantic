@@ -7,4 +7,4 @@ export const passwordSchema = z
   .regex(/[A-Z]/, "Add an uppercase letter")
   .regex(/\d/, "Add a number");
 
-export const otpSchema = z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
+export const otpSchema = z.string().regex(/^\d{7}$/, "Enter the 7-digit code");

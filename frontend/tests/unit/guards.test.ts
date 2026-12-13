@@ -28,11 +28,11 @@ describe("sanitizeNextPath", () => {
 });
 
 describe("jwt helpers & route guards", () => {
-  it("decodes claims and checks expiration accurately", () => {
+  it("decodes claims and checks expiration accurately (1h default fallback)", () => {
     const now = 1_700_000_000;
-    const activeToken = makeJwt({ role: "student", exp: now + 3600 });
-    const expiredToken = makeJwt({ role: "student", exp: now - 10 });
-    const noExpToken = makeJwt({ role: "student", email: "student.2400000001@muj.manipal.edu" });
+    const activeToken = makeJwt({ user_id: "2400000001", role: "student", exp: now + 3600 });
+    const expiredToken = makeJwt({ user_id: "2400000001", role: "student", exp: now - 10 });
+    const noExpToken = makeJwt({ user_id: "2400000001", role: "student" });
 
     expect(decodeJwtPayload(activeToken)?.role).toBe("student");
     expect(isJwtExpired(activeToken, now)).toBe(false);
@@ -40,13 +40,13 @@ describe("jwt helpers & route guards", () => {
     expect(isJwtExpired("malformed", now)).toBe(true);
     expect(getCookieMaxAgeFromJwt(activeToken, now)).toBe(3600);
 
-    // JWT without exp claim falls back to 8h (28800s) and is allowed by the route guard
+    // JWT without exp claim falls back to 1h (3600s) and is allowed by the route guard
     expect(isJwtExpired(noExpToken, now)).toBe(false);
-    expect(getCookieMaxAgeFromJwt(noExpToken, now)).toBe(8 * 60 * 60);
+    expect(getCookieMaxAgeFromJwt(noExpToken, now)).toBe(60 * 60);
     expect(evaluateRouteGuard("/home", "", noExpToken, now)).toEqual({ action: "allow" });
   });
 
-  it("routes post-login users by flags and safe next", () => {
+  it("routes post-login users by flags, role (tpo), and safe next", () => {
     expect(
       resolvePostLoginRoute(
         { role: "student", mustChangePassword: true, onboardingComplete: false },
@@ -67,12 +67,19 @@ describe("jwt helpers & route guards", () => {
         "/jobs/5",
       ),
     ).toBe("/jobs/5");
+
+    expect(
+      resolvePostLoginRoute(
+        { role: "tpo", mustChangePassword: false, onboardingComplete: true },
+        null,
+      ),
+    ).toBe("/admin/dashboard");
   });
 
-  it("enforces auth and admin role prefixes in route guard", () => {
+  it("enforces auth and tpo role prefixes in route guard", () => {
     const now = 1_700_000_000;
-    const studentToken = makeJwt({ role: "student", exp: now + 3600 });
-    const adminToken = makeJwt({ role: "admin", exp: now + 3600 });
+    const studentToken = makeJwt({ user_id: "2400000001", role: "student", exp: now + 3600 });
+    const tpoToken = makeJwt({ user_id: "TPO0000001", role: "tpo", exp: now + 3600 });
 
     expect(evaluateRouteGuard("/jobs", "?status=open", null, now)).toEqual({
       action: "redirect",
@@ -82,12 +89,12 @@ describe("jwt helpers & route guards", () => {
       action: "redirect",
       location: "/home",
     });
-    expect(evaluateRouteGuard("/admin/dashboard", "", adminToken, now)).toEqual({
+    expect(evaluateRouteGuard("/admin/dashboard", "", tpoToken, now)).toEqual({
       action: "allow",
     });
-    expect(evaluateRouteGuard("/login", "", studentToken, now)).toEqual({
+    expect(evaluateRouteGuard("/login", "", tpoToken, now)).toEqual({
       action: "redirect",
-      location: "/home",
+      location: "/admin/dashboard",
     });
   });
 });

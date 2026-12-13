@@ -55,6 +55,8 @@ export function createStudentHandlers(baseUrl: string) {
         "gender",
         "personal_email",
         "phone",
+        "whatsapp_number",
+        "date_of_birth",
         "linkedin_url",
         "github_url",
         "portfolio_url",
@@ -143,7 +145,11 @@ export function createStudentHandlers(baseUrl: string) {
         active_drives: activeDrives,
         applications: scoped.applications.length,
         unread_notifications: unreadNotifications,
-        profile_status: scoped.profile.profile_status,
+        profile_status: scoped.profile.profile_verified
+          ? "verified"
+          : scoped.profile.flag.is_flagged
+            ? "flagged"
+            : "pending",
         upcoming: db.calendarEvents.map((e) => ({
           type: e.type === "event" ? "deadline" : e.type,
           job_id: e.job_id ?? 1,

@@ -52,35 +52,26 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page.getByRole("button", { name: /Resend in/i })).toBeDisabled();
   });
 
-  test("login handles 401, 429 countdown, valid login to /home, and logout", async ({
+  test("login handles 400/401, 429 countdown, valid login to /home, and logout", async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: /Log in to MUJ Kite/i })).toBeVisible();
     await waitForMotionToSettle(page);
-
-    if (
-      process.env.PW_SCREENSHOT_DIR &&
-      (testInfo.project.name === "desktop-1280" || testInfo.project.name === "mobile-375")
-    ) {
-      await page.screenshot({
-        path: `${process.env.PW_SCREENSHOT_DIR}/login-${testInfo.project.name}.png`,
-      });
-    }
 
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual(
       [],
     );
 
-    // 401 generic error
-    await page.getByLabel("Email", { exact: true }).fill("demo.2400000001@muj.manipal.edu");
-    await page.getByLabel("Password", { exact: true }).fill("WrongPassword1");
+    // 400 & 401 generic error
+    await page.getByLabel("Email", { exact: true }).fill("badreq@muj.manipal.edu");
+    await page.getByLabel("Password", { exact: true }).fill("abc");
     await page.getByRole("button", { name: "Log in" }).click();
     await expect(page.getByText("Invalid email or password")).toBeVisible();
 
     // 429 countdown
-    await page.getByLabel("Email", { exact: true }).fill("ratelimit@muj.manipal.edu");
+    await page.getByLabel("Email", { exact: true }).fill("ratelimit@jaipur.manipal.edu");
     await page.getByLabel("Password", { exact: true }).fill("AnyPassword1");
     await page.getByRole("button", { name: "Log in" }).click();
     await expect(page.getByText(/Too many attempts/i)).toBeVisible();
@@ -107,7 +98,7 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("forgot password 3-step OTP flow resets password without leaking secrets in URL", async ({
+  test("forgot password 7-digit OTP flow handles 500 error, refresh reset, and succeeds without URL leaks", async ({
     page,
     request,
     baseURL,
@@ -119,7 +110,14 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     });
     expect(signupRes.status()).toBe(200);
 
+    // 500 on /resetpw/ stays on step 1 and shows retryable error
     await page.goto("/forgot-password");
+    await page.getByLabel("MUJ Email", { exact: true }).fill("err500.2412345678@muj.manipal.edu");
+    await page.getByRole("button", { name: /Send verification code/i }).click();
+    await expect(page.getByText("Something went wrong, try again.")).toBeVisible();
+    await expect(page).toHaveURL(/\/forgot-password$/);
+
+    // Valid resetpw request
     await page.getByLabel("MUJ Email", { exact: true }).fill(email);
     await page.getByRole("button", { name: /Send verification code/i }).click();
 
@@ -130,28 +128,28 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await page.reload();
     await expect(page).toHaveURL(/\/forgot-password$/);
 
-    // Re-submit step 1 to proceed through OTP validation
+    // Re-submit step 1 to proceed through 7-digit OTP validation
     await page.getByLabel("MUJ Email", { exact: true }).fill(email);
     await page.getByRole("button", { name: /Send verification code/i }).click();
     await expect(page).toHaveURL(/\/forgot-password\/verify$/);
 
-    // Invalid OTP first
-    const otpBoxes = [0, 1, 2, 3, 4, 5].map((i) => page.getByLabel(`Digit ${i + 1} of 6`));
+    // Invalid 7-digit OTP first
+    const otpBoxes = [0, 1, 2, 3, 4, 5, 6].map((i) => page.getByLabel(`Digit ${i + 1} of 7`));
     for (const box of otpBoxes) {
       await box.fill("0");
     }
     await page.getByRole("button", { name: "Verify code" }).click();
     await expect(page.getByText(/Invalid OTP/i)).toBeVisible();
 
-    // Valid OTP
-    const validDigits = ["1", "2", "3", "4", "5", "6"];
-    for (let i = 0; i < 6; i++) {
+    // Valid 7-digit OTP
+    const validDigits = ["1", "2", "3", "4", "5", "6", "7"];
+    for (let i = 0; i < 7; i++) {
       await otpBoxes[i]!.fill(validDigits[i]!);
     }
     await page.getByRole("button", { name: "Verify code" }).click();
 
     await expect(page).toHaveURL(/\/forgot-password\/new$/);
-    expect(page.url()).not.toContain("123456");
+    expect(page.url()).not.toContain("1234567");
 
     await page.getByLabel("New password", { exact: true }).fill("NewStrong@2026");
     await page.getByLabel("Confirm password", { exact: true }).fill("NewStrong@2026");
@@ -160,11 +158,11 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("first login set-password -> 3-step onboarding -> home + session expiry return URL", async ({
+  test("first login set-password -> empty-name onboarding (phone/WA/DOB) -> home + friendly session expiry", async ({
     page,
     request,
     baseURL,
-  }, testInfo) => {
+  }) => {
     const email = randomStudentEmail("onboard");
     const signupRes = await request.post("/api/auth/signup", {
       data: { email },
@@ -184,27 +182,19 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await page.getByLabel("Confirm new password", { exact: true }).fill("StudentPass@2026");
     await page.getByRole("button", { name: /Save password and continue/i }).click();
 
-    // Routed to 3-step onboarding
+    // Routed to 3-step onboarding with empty full name
     await expect(page).toHaveURL(/\/onboarding$/);
-    await waitForMotionToSettle(page);
-    if (
-      process.env.PW_SCREENSHOT_DIR &&
-      (testInfo.project.name === "desktop-1280" || testInfo.project.name === "mobile-375")
-    ) {
-      await page.screenshot({
-        path: `${process.env.PW_SCREENSHOT_DIR}/onboarding-${testInfo.project.name}.png`,
-      });
-    }
-
-    await page.getByLabel("Full name", { exact: true }).fill("Aarav Mehta");
-    await page.getByLabel("Mobile number", { exact: true }).fill("9876543210");
-    await page.getByLabel("Personal email", { exact: true }).fill("aarav.mehta@gmail.com");
+    const fullNameInput = page.getByLabel("Full name", { exact: true });
+    await expect(fullNameInput).toHaveValue("");
+    await fullNameInput.fill("Aarav Mehta");
+    await page.getByLabel("Phone number", { exact: true }).fill("9876543210");
+    await page.getByLabel("Same as phone number").check();
+    await page.getByLabel("Date of birth", { exact: true }).fill("2006-05-14");
     await page.getByRole("button", { name: "Continue" }).click();
 
-    // Step 2: links
-    await expect(page.getByRole("heading", { name: /Profiles & links/i })).toBeVisible();
-    await page.getByLabel("GitHub URL", { exact: true }).fill("https://github.com/aarav-muj");
-    await page.getByRole("button", { name: "Continue" }).click();
+    // Step 2: optional links marked pending backend support
+    await expect(page.getByText(/Pending backend support/i)).toBeVisible();
+    await page.getByRole("button", { name: "Skip" }).click();
 
     // Step 3: upload PDF resume
     await expect(page.getByRole("heading", { name: /Upload your resume/i })).toBeVisible();
@@ -219,7 +209,7 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { level: 1, name: /Hi, Aarav/i })).toBeVisible();
 
-    // Simulate 401 session expiry on proxied endpoint and verify return URL flow
+    // Simulate 401 session expiry on proxied endpoint and verify friendly modal + return URL flow
     await page.route("**/api/proxy/**", (route) =>
       route.fulfill({
         status: 401,
@@ -229,7 +219,7 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     );
     await page.reload();
     await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByText(/Session expired/i).first()).toBeVisible();
+    await expect(page.getByText(/Your 1-hour session has ended/i)).toBeVisible();
     await page.unroute("**/api/proxy/**");
     await page.getByRole("button", { name: "Log in again" }).click();
 

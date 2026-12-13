@@ -47,7 +47,7 @@ export function resolvePostLoginRoute(
   if (user.mustChangePassword) {
     return "/first-login/set-password";
   }
-  if (user.role === "admin") {
+  if (user.role === "tpo") {
     return sanitizeNextPath(nextParam, "/admin/dashboard");
   }
   if (!user.onboardingComplete) {
@@ -76,7 +76,7 @@ export function evaluateRouteGuard(
 
   if (isAuthRoute) {
     if (hasValidSession) {
-      const target = claims?.role === "admin" ? "/admin/dashboard" : "/home";
+      const target = claims?.role === "tpo" ? "/admin/dashboard" : "/home";
       return { action: "redirect", location: target };
     }
     return { action: "allow" };
@@ -97,7 +97,7 @@ export function evaluateRouteGuard(
   }
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-    if (claims?.role !== "admin") {
+    if (claims?.role !== "tpo") {
       return { action: "redirect", location: "/home" };
     }
   }

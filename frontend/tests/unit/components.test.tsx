@@ -33,16 +33,16 @@ describe("shared Phase 0 components", () => {
     expect(input).toHaveAttribute("type", "text");
   });
 
-  it("handles 6-digit OTP paste", async () => {
+  it("handles 7-digit OTP paste", async () => {
     const user = userEvent.setup();
     const handleChange = vi.fn();
     renderWithMotion(<OtpInput value="" onChange={handleChange} />);
 
-    const firstBox = screen.getByLabelText("Digit 1 of 6");
+    const firstBox = screen.getByLabelText("Digit 1 of 7");
     await user.click(firstBox);
-    await user.paste("482910");
+    await user.paste("4829103");
 
-    expect(handleChange).toHaveBeenCalledWith("482910");
+    expect(handleChange).toHaveBeenCalledWith("4829103");
   });
 
   it("renders EmptyState action and ErrorState retry + requestId", async () => {

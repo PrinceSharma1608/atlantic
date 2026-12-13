@@ -1,6 +1,6 @@
 /**
  * Raw snake_case API DTOs matching 04-API_CONTRACT.md.
- * Documented ✅ endpoints are typed verbatim here because /schema/ was unreachable;
+ * Documented ✅ endpoints are typed verbatim here because /api/schema/ was unreachable;
  * proposed 🟡 endpoints live here until replaced by generated OpenAPI types.
  */
 
@@ -37,12 +37,10 @@ export interface NewPwRequestDto {
   new_password: string;
 }
 
-// 🟡 Proposed /accounts/ endpoints
+// 🟡 Proposed /accounts/ endpoints (name + onboarding state only; role & user_id come from JWT)
 export interface MeResponseDto {
-  id: number;
-  email: string;
-  role: "student" | "admin";
   full_name: string;
+  email?: string;
   must_change_password: boolean;
   onboarding_step: number;
   onboarding_complete: boolean;

@@ -8,7 +8,7 @@ import { StageTimeline } from "@/components/domain/StageTimeline";
 import { ResumeCard } from "@/features/resumes/components/ResumeCard";
 
 describe("Phase 2 domain components", () => {
-  it("renders per-rule eligibility pass/fail comparisons", () => {
+  it("renders per-rule eligibility pass/fail comparisons using real qualification & backlog fields", () => {
     render(
       <EligibilityPanel
         eligibility={{
@@ -24,29 +24,61 @@ describe("Phase 2 domain components", () => {
           min12th: 75,
         }}
         profile={{
-          id: 1,
+          regNo: "2400000001",
           fullName: "Prince Sharma",
           gender: "male",
+          dateOfBirth: "2006-05-14",
           mujEmail: "demo.2400000001@muj.manipal.edu",
-          personalEmail: "p@gmail.com",
           phone: "9876543210",
-          registrationNumber: "2400000001",
-          program: "BTECH",
+          whatsappNumber: "9876543210",
+          degree: { code: "BTECH", name: "Bachelor of Technology", level: "UG" },
           specialization: "CSE",
+          mode: "Regular",
           currentSemester: 4,
-          passoutYear: 2028,
-          tenthPercentage: 93.6,
-          twelfthPercentage: 86.4,
+          admissionYear: 2024,
+          graduationYear: 2028,
+          lateralEntry: false,
+          educationGapYears: 0,
+          profileVerified: true,
+          verifiedAt: "2026-12-01T10:00:00Z",
+          qualifications: [
+            {
+              id: 1,
+              type: "10th",
+              institution: "DPS Jaipur",
+              board: "CBSE",
+              percentage: 93.6,
+              cgpa: null,
+              scale: null,
+              verified: true,
+            },
+            {
+              id: 2,
+              type: "12th",
+              institution: "DPS Jaipur",
+              board: "CBSE",
+              percentage: 86.4,
+              cgpa: null,
+              scale: null,
+              verified: true,
+            },
+          ],
+          personalEmail: "p@gmail.com",
           linkedinUrl: "",
           githubUrl: "",
           portfolioUrl: "",
           flag: { isFlagged: false, comment: "" },
-          profileStatus: "verified",
         }}
         academics={{
           cgpa: 8.7,
-          ongoingBacklogs: 0,
+          activeBacklogs: 0,
           totalBacklogs: 0,
+          lateralEntry: false,
+          educationGapYears: 0,
+          admissionYear: 2024,
+          graduationYear: 2028,
+          profileVerified: true,
+          verifiedAt: "2026-12-01T10:00:00Z",
           updatedForSemester: 4,
           updatedAt: "2026-12-01T10:00:00Z",
           semesters: [],
@@ -58,6 +90,7 @@ describe("Phase 2 domain components", () => {
     expect(screen.getByText("Minimum CGPA")).toBeInTheDocument();
     expect(screen.getByText("(Yours: 8.70)")).toBeInTheDocument();
     expect(screen.getByText("Active backlogs")).toBeInTheDocument();
+    expect(screen.getByText("(Yours: 93.6%)")).toBeInTheDocument();
   });
 
   it("renders StageTimeline milestones with scheduled dates", () => {

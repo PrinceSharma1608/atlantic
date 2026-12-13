@@ -40,11 +40,12 @@ async function createOnboardedStudent(
 
   await expect(page).toHaveURL(/\/onboarding$/);
   await page.getByLabel("Full name", { exact: true }).fill("Rohan Kapoor");
-  await page.getByLabel("Mobile number", { exact: true }).fill("9876543210");
-  await page.getByLabel("Personal email", { exact: true }).fill("rohan.kapoor@gmail.com");
+  await page.getByLabel("Phone number", { exact: true }).fill("9876543210");
+  await page.getByLabel("Same as phone number").check();
+  await page.getByLabel("Date of birth", { exact: true }).fill("2006-05-14");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: /Skip for now/i }).click();
   await expect(page).toHaveURL(/\/home$/);
 
@@ -202,6 +203,7 @@ test.describe("Phase 2: Student Core", () => {
     await page.goto("/profile");
     await expect(page.getByRole("heading", { level: 1, name: "My Profile" })).toBeVisible();
     await expect(page.getByText(/Updated for Semester 4/i).first()).toBeVisible();
+    await expect(page.getByText(/Prior Qualifications/i).first()).toBeVisible();
     await waitForMotionToSettle(page);
 
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
