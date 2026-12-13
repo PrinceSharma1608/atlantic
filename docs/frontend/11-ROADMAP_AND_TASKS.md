@@ -45,14 +45,14 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | F3.5 | Help / correction request | Pre-filled from profile field | ✅ Done |
 
 ## Phase 4: Admin
-| ID | Task | AC |
-|---|---|---|
-| F4.1 | Admin shell and guards | Role-gated |
-| F4.2 | Excel import: upload → dry-run → confirm → history | Row-level errors displayed; no commit without confirm |
-| F4.3 | Students table, flag drawer | Server pagination/search |
-| F4.4 | Drive builder + applicants + shortlist upload | Stepper form; validation |
-| F4.5 | Announcements composer | Preview identical to student view |
-| F4.6 | Analytics dashboard | Charts accessible (labels/tables) |
+| ID | Task | AC | Status |
+|---|---|---|---|
+| F4.1 | Admin shell and guards | Role-gated | ✅ Done |
+| F4.2 | Excel import: upload → dry-run → confirm → history | Row-level errors displayed; no commit without confirm | ✅ Done |
+| F4.3 | Students table, flag drawer | Server pagination/search | ✅ Done |
+| F4.4 | Drive builder + applicants + shortlist upload | Stepper form; validation | ⏸ Deferred (pending backend tables) |
+| F4.5 | Announcements composer | Preview identical to student view | ⏸ Deferred (pending backend tables) |
+| F4.6 | Analytics dashboard | Charts accessible (labels/tables) | ⏸ Deferred (pending backend tables) |
 
 ## Phase 5: Hardening
 | ID | Task | AC |

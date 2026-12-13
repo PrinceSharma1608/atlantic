@@ -100,6 +100,11 @@ export function evaluateRouteGuard(
     if (claims?.role !== "tpo") {
       return { action: "redirect", location: "/home" };
     }
+    return { action: "allow" };
+  }
+
+  if (claims?.role === "tpo") {
+    return { action: "redirect", location: "/admin/dashboard" };
   }
 
   return { action: "allow" };

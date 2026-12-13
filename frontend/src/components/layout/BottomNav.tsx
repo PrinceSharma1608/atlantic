@@ -5,25 +5,36 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { interactiveTap, spring } from "@/components/motion/variants";
 import { cn } from "@/lib/utils/cn";
-import { STUDENT_BOTTOM_NAV_KEYS, STUDENT_PRIMARY_NAV } from "./nav-items";
+import { STUDENT_BOTTOM_NAV_KEYS, STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
 
 export interface BottomNavProps {
   unreadCount?: number;
+  navItems?: NavItem[];
+  bottomKeys?: readonly string[];
 }
 
 /** Mobile (< md) sticky bottom tab bar with safe-area padding and 44px+ targets. */
-export function BottomNav({ unreadCount = 0 }: BottomNavProps) {
+export function BottomNav({
+  unreadCount = 0,
+  navItems = STUDENT_PRIMARY_NAV,
+  bottomKeys = STUDENT_BOTTOM_NAV_KEYS,
+}: BottomNavProps) {
   const pathname = usePathname();
-  const items = STUDENT_BOTTOM_NAV_KEYS.map((key) =>
-    STUDENT_PRIMARY_NAV.find((item) => item.key === key),
-  ).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const items = bottomKeys
+    .map((key) => navItems.find((item) => item.key === key))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   return (
     <nav
       aria-label="Mobile navigation"
       className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-md md:hidden"
     >
-      <ul className="grid grid-cols-5 items-stretch">
+      <ul
+        className={cn(
+          "grid items-stretch",
+          items.length === 3 ? "grid-cols-3" : items.length === 4 ? "grid-cols-4" : "grid-cols-5",
+        )}
+      >
         {items.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);

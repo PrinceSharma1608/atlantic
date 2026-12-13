@@ -9,14 +9,20 @@ import { interactiveTap, spring, staggerContainer, fadeUp } from "@/components/m
 import { useSupportsHover } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils/cn";
 import { useUiStore } from "@/stores/ui-store";
-import { STUDENT_PRIMARY_NAV } from "./nav-items";
+import { STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
 
 export interface SidebarProps {
   unreadCount?: number;
+  navItems?: NavItem[];
+  homeHref?: string;
 }
 
 /** Desktop (collapsible) & tablet (icon-rail) left navigation sidebar. */
-export function Sidebar({ unreadCount = 0 }: SidebarProps) {
+export function Sidebar({
+  unreadCount = 0,
+  navItems = STUDENT_PRIMARY_NAV,
+  homeHref = "/home",
+}: SidebarProps) {
   const pathname = usePathname();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
@@ -34,7 +40,7 @@ export function Sidebar({ unreadCount = 0 }: SidebarProps) {
     >
       <div className="flex h-16 items-center justify-between border-b border-border px-4">
         <Link
-          href="/home"
+          href={homeHref}
           className="flex min-h-11 items-center gap-3 rounded-sm font-semibold text-foreground"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
@@ -72,7 +78,7 @@ export function Sidebar({ unreadCount = 0 }: SidebarProps) {
         animate="show"
         className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
       >
-        {STUDENT_PRIMARY_NAV.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const showBadge = item.key === "notifications" && unreadCount > 0;

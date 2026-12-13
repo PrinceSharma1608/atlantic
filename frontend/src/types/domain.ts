@@ -267,3 +267,83 @@ export interface CalendarEvent {
 }
 
 export type SupportCategory = "academic_correction" | "account" | "other";
+
+export interface AcademicImportError {
+  row: number;
+  regNo?: string;
+  column?: string;
+  message: string;
+}
+
+export interface AcademicImportRowChange {
+  regNo: string;
+  field: string;
+  previous: string | number | null;
+  next: string | number | null;
+}
+
+export interface AcademicImportMappedRow {
+  regNo: string;
+  cgpa: number | null;
+  activeBacklogs: number;
+  totalBacklogs: number;
+  semesters: SemesterRecord[];
+  qualifications: Array<Omit<Qualification, "id">>;
+}
+
+export interface AcademicImportDryRun {
+  dryRun: true;
+  fileName: string;
+  rowsTotal: number;
+  rowsValid: number;
+  rowsInvalid: number;
+  mappedColumns: string[];
+  errors: AcademicImportError[];
+  changes: AcademicImportRowChange[];
+  previewRows: AcademicImportMappedRow[];
+}
+
+export interface AcademicImportCommitResult {
+  dryRun: false;
+  importId: number;
+  fileName: string;
+  rowsTotal: number;
+  rowsUpdated: number;
+  createdAt: string;
+}
+
+export interface AcademicImportHistoryItem {
+  id: number;
+  fileName: string;
+  uploadedBy: string;
+  rowsTotal: number;
+  rowsUpdated: number;
+  errorsCount: number;
+  status: "completed" | "partial" | "failed";
+  createdAt: string;
+}
+
+export interface AdminStudentItem {
+  regNo: string;
+  fullName: string;
+  mujEmail: string;
+  degree: DegreeInfo;
+  specialization: string;
+  mode: string;
+  currentSemester: number;
+  admissionYear: number;
+  graduationYear: number;
+  cgpa: number | null;
+  activeBacklogs: number;
+  totalBacklogs: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  profileVerified: boolean;
+  verifiedAt: string | null;
+  semesters: SemesterRecord[];
+  qualifications: Qualification[];
+  flag: {
+    isFlagged: boolean;
+    comment: string;
+  };
+}
