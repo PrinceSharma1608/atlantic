@@ -1,0 +1,92 @@
+:root {
+  /* Brand */
+  --primary: 27 72% 38%;
+  --primary-hover: 27 74% 33%;
+  --primary-foreground: 0 0% 100%;
+  --primary-soft: 27 75% 93%;
+  --primary-soft-foreground: 27 72% 28%;
+
+  /* Surfaces */
+  --background: 30 33% 97%;
+  --surface: 40 60% 99%;
+  --surface-muted: 30 25% 94%;
+  --sidebar: 40 60% 99%;
+  --border: 30 20% 87%;
+
+  /* Text */
+  --foreground: 25 35% 12%;
+  --muted-foreground: 25 14% 36%;
+
+  /* Status */
+  --success: 142 58% 30%;
+  --success-foreground: 0 0% 100%;
+  --success-soft: 142 50% 93%;
+  --success-soft-foreground: 142 62% 22%;
+
+  --warning: 36 88% 33%;
+  --warning-foreground: 0 0% 100%;
+  --warning-soft: 44 96% 91%;
+  --warning-soft-foreground: 32 82% 24%;
+
+  --danger: 0 72% 43%;
+  --danger-foreground: 0 0% 100%;
+  --danger-soft: 0 80% 95%;
+  --danger-soft-foreground: 0 72% 30%;
+
+  --info: 214 78% 42%;
+  --info-foreground: 0 0% 100%;
+  --info-soft: 214 88% 94%;
+  --info-soft-foreground: 214 78% 28%;
+
+  /* Shape & Elevation */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px hsl(25 30% 20% / 0.06), 0 8px 24px hsl(25 30% 20% / 0.06);
+  --shadow-elevated: 0 4px 12px hsl(25 30% 20% / 0.08), 0 16px 36px hsl(25 30% 20% / 0.12);
+}
+
+[data-theme="dark"] {
+  /* Brand */
+  --primary: 28 78% 58%;
+  --primary-hover: 28 82% 64%;
+  --primary-foreground: 222 35% 8%;
+  --primary-soft: 28 48% 17%;
+  --primary-soft-foreground: 28 85% 78%;
+
+  /* Surfaces */
+  --background: 222 30% 7%;
+  --surface: 222 26% 11%;
+  --surface-muted: 222 24% 15%;
+  --sidebar: 222 28% 9%;
+  --border: 222 18% 20%;
+
+  /* Text */
+  --foreground: 30 20% 94%;
+  --muted-foreground: 220 12% 70%;
+
+  /* Status */
+  --success: 142 54% 55%;
+  --success-foreground: 222 35% 8%;
+  --success-soft: 142 42% 16%;
+  --success-soft-foreground: 142 65% 78%;
+
+  --warning: 40 90% 60%;
+  --warning-foreground: 222 35% 8%;
+  --warning-soft: 38 48% 16%;
+  --warning-soft-foreground: 42 92% 78%;
+
+  --danger: 0 80% 66%;
+  --danger-foreground: 222 35% 8%;
+  --danger-soft: 0 46% 18%;
+  --danger-soft-foreground: 0 85% 82%;
+
+  --info: 214 85% 68%;
+  --info-foreground: 222 35% 8%;
+  --info-soft: 214 48% 18%;
+  --info-soft-foreground: 214 90% 82%;
+
+  --shadow-card: 0 1px 2px hsl(222 40% 2% / 0.4), 0 8px 24px hsl(222 40% 2% / 0.35);
+  --shadow-elevated: 0 6px 16px hsl(222 40% 2% / 0.5), 0 18px 40px hsl(222 40% 2% / 0.45);
+}
