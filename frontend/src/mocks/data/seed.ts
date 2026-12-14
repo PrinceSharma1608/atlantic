@@ -193,8 +193,182 @@ function buildSeedJobs(): MockJob[] {
   });
 }
 
+export interface MockAdminStudent {
+  reg_no: string;
+  full_name: string;
+  muj_email: string;
+  degree: { code: string; name: string; level: string };
+  specialization: string;
+  mode: string;
+  current_semester: number;
+  admission_year: number;
+  graduation_year: number;
+  cgpa: number | null;
+  active_backlogs: number;
+  total_backlogs: number;
+  lateral_entry: boolean;
+  education_gap_years: number;
+  profile_verified: boolean;
+  verified_at: string | null;
+  semesters: Array<{ semester: number; sgpa: number }>;
+  qualifications: Array<{
+    id: number;
+    type: "10th" | "12th" | "diploma";
+    institution: string;
+    board: string;
+    percentage: number | null;
+    cgpa: number | null;
+    scale: number | null;
+    verified: boolean;
+  }>;
+  flag: { is_flagged: boolean; comment: string };
+}
+
+export interface MockImportHistory {
+  id: number;
+  file_name: string;
+  uploaded_by: string;
+  rows_total: number;
+  rows_updated: number;
+  errors_count: number;
+  status: "completed" | "partial" | "failed";
+  created_at: string;
+}
+
+const ADMIN_SEED_NAMES = [
+  "Prince Sharma",
+  "Aarav Mehta",
+  "Ananya Verma",
+  "Rohan Kapoor",
+  "Diya Nair",
+  "Kabir Malhotra",
+  "Ishita Joshi",
+  "Siddharth Rao",
+  "Neha Agarwal",
+  "Vikramaditya Singh",
+  "Tanvi Kulkarni",
+  "Arjun Saxena",
+  "Priya Deshmukh",
+  "Harshvardhan Gupta",
+  "Meera Iyer",
+  "Aditya Bansal",
+  "Kavya Sharma",
+  "Devansh Tiwari",
+  "Sanya Arora",
+  "Pranav Menon",
+  "Riya Chawla",
+  "Nikhil Choudhary",
+  "Shreya Bhatia",
+  "Kunal Mishra",
+];
+
+const ADMIN_SEED_BRANCHES = [
+  { code: "BTECH", name: "Bachelor of Technology", level: "UG", spec: "CSE" },
+  { code: "BTECH", name: "Bachelor of Technology", level: "UG", spec: "IT" },
+  { code: "BTECH", name: "Bachelor of Technology", level: "UG", spec: "Data Science & Engineering" },
+  { code: "BTECH", name: "Bachelor of Technology", level: "UG", spec: "ECE" },
+  { code: "MCA", name: "Master of Computer Applications", level: "PG", spec: "Cloud Computing" },
+];
+
+function buildAdminStudents(): MockAdminStudent[] {
+  return ADMIN_SEED_NAMES.map((name, idx) => {
+    const regNo = `240000${String(idx + 1).padStart(4, "0")}`;
+    const branch = ADMIN_SEED_BRANCHES[idx % ADMIN_SEED_BRANCHES.length]!;
+    const activeBacklogs = idx % 7 === 0 && idx > 0 ? 1 : 0;
+    const totalBacklogs = activeBacklogs > 0 ? 2 : idx % 5 === 0 && idx > 0 ? 1 : 0;
+    const verified = idx % 4 !== 2;
+    const flagged = idx === 3 || idx === 11;
+    const baseSgpa = Number((8.9 - (idx % 6) * 0.25).toFixed(2));
+    const slug = name.toLowerCase().split(" ")[0] ?? "student";
+
+    return {
+      reg_no: regNo,
+      full_name: name,
+      muj_email: idx === 0 ? DEMO_ACCOUNT.email : `${slug}.${regNo}@muj.manipal.edu`,
+      degree: { code: branch.code, name: branch.name, level: branch.level },
+      specialization: branch.spec,
+      mode: "Regular",
+      current_semester: branch.level === "PG" ? 2 : 4,
+      admission_year: branch.level === "PG" ? 2025 : 2024,
+      graduation_year: 2028,
+      cgpa: idx === 0 ? 8.7 : baseSgpa,
+      active_backlogs: activeBacklogs,
+      total_backlogs: totalBacklogs,
+      lateral_entry: idx % 10 === 9,
+      education_gap_years: idx % 8 === 0 && idx > 0 ? 1 : 0,
+      profile_verified: verified,
+      verified_at: verified ? "2026-12-01T10:00:00Z" : null,
+      semesters: [
+        { semester: 1, sgpa: Number((baseSgpa + 0.15).toFixed(2)) },
+        { semester: 2, sgpa: baseSgpa },
+        { semester: 3, sgpa: Number((baseSgpa - 0.1).toFixed(2)) },
+        { semester: 4, sgpa: idx === 0 ? 8.55 : Number((baseSgpa + 0.05).toFixed(2)) },
+      ],
+      qualifications: [
+        {
+          id: idx * 2 + 1,
+          type: "10th",
+          institution: "Delhi Public School Jaipur",
+          board: "CBSE",
+          percentage: Number((92.4 - (idx % 5) * 1.3).toFixed(1)),
+          cgpa: null,
+          scale: null,
+          verified,
+        },
+        {
+          id: idx * 2 + 2,
+          type: "12th",
+          institution: "Delhi Public School Jaipur",
+          board: "CBSE",
+          percentage: Number((88.2 - (idx % 6) * 1.4).toFixed(1)),
+          cgpa: null,
+          scale: null,
+          verified,
+        },
+      ],
+      flag: {
+        is_flagged: flagged,
+        comment: flagged ? "Pending marksheet verification from ERP." : "",
+      },
+    };
+  });
+}
+
 function createInitialDb() {
   const jobs = buildSeedJobs();
+  const adminStudents = buildAdminStudents();
+  const importHistory: MockImportHistory[] = [
+    {
+      id: 103,
+      file_name: "muj_sem4_batch2028_sync.xlsx",
+      uploaded_by: "tpo@jaipur.manipal.edu",
+      rows_total: 24,
+      rows_updated: 24,
+      errors_count: 0,
+      status: "completed",
+      created_at: "2026-12-01T10:05:00Z",
+    },
+    {
+      id: 102,
+      file_name: "qualifications_10th_12th_reverify.csv",
+      uploaded_by: "tpo@jaipur.manipal.edu",
+      rows_total: 18,
+      rows_updated: 16,
+      errors_count: 2,
+      status: "partial",
+      created_at: "2026-11-24T15:20:00Z",
+    },
+    {
+      id: 101,
+      file_name: "sem3_backlog_clearance.xlsx",
+      uploaded_by: "tpo@jaipur.manipal.edu",
+      rows_total: 12,
+      rows_updated: 12,
+      errors_count: 0,
+      status: "completed",
+      created_at: "2026-11-10T09:30:00Z",
+    },
+  ];
   const applications: MockApplication[] = [
     {
       id: 1,
@@ -579,6 +753,8 @@ function createInitialDb() {
     resumes,
     announcements,
     calendarEvents,
+    adminStudents,
+    importHistory,
     supportRequests: [] as Array<{
       id: number;
       category: string;

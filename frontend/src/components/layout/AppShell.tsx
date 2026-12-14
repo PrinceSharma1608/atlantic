@@ -7,11 +7,25 @@ import { MoreSheet } from "./MoreSheet";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
+import {
+  STUDENT_BOTTOM_NAV_KEYS,
+  STUDENT_MORE_SHEET_KEYS,
+  STUDENT_PRIMARY_NAV,
+  type NavItem,
+} from "./nav-items";
+
 export interface AppShellProps {
   children: React.ReactNode;
   userName?: string;
   unreadCount?: number;
   wide?: boolean;
+  navItems?: NavItem[];
+  bottomKeys?: readonly string[];
+  moreKeys?: readonly string[];
+  homeHref?: string;
+  profileHref?: string | null;
+  portalLabel?: string;
+  hideNotifications?: boolean;
   onLogout?: () => void;
 }
 
@@ -26,18 +40,29 @@ export function AppShell({
   userName,
   unreadCount = 0,
   wide = false,
+  navItems = STUDENT_PRIMARY_NAV,
+  bottomKeys = STUDENT_BOTTOM_NAV_KEYS,
+  moreKeys = STUDENT_MORE_SHEET_KEYS,
+  homeHref = "/home",
+  profileHref = "/profile",
+  portalLabel,
+  hideNotifications = false,
   onLogout,
 }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <div className="flex min-h-dvh bg-background text-foreground">
-      <Sidebar unreadCount={unreadCount} />
+      <Sidebar unreadCount={unreadCount} navItems={navItems} homeHref={homeHref} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           userName={userName}
           unreadCount={unreadCount}
+          homeHref={homeHref}
+          profileHref={profileHref}
+          portalLabel={portalLabel}
+          hideNotifications={hideNotifications}
           onOpenMore={() => setMoreOpen(true)}
           onLogout={onLogout}
         />
@@ -53,8 +78,14 @@ export function AppShell({
         </main>
       </div>
 
-      <BottomNav unreadCount={unreadCount} />
-      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} onLogout={onLogout} />
+      <BottomNav unreadCount={unreadCount} navItems={navItems} bottomKeys={bottomKeys} />
+      <MoreSheet
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        onLogout={onLogout}
+        navItems={navItems}
+        moreKeys={moreKeys}
+      />
     </div>
   );
 }

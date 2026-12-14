@@ -7,22 +7,30 @@ import { LogOut, Moon, Sun, X } from "lucide-react";
 import { slideUp, staggerContainer, fadeUp, interactiveTap } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils/cn";
-import { STUDENT_MORE_SHEET_KEYS, STUDENT_PRIMARY_NAV } from "./nav-items";
+import { STUDENT_MORE_SHEET_KEYS, STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
 
 export interface MoreSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onLogout?: () => void;
+  navItems?: NavItem[];
+  moreKeys?: readonly string[];
 }
 
 /** Mobile bottom sheet holding secondary navigation, theme switch, and logout. */
-export function MoreSheet({ open, onOpenChange, onLogout }: MoreSheetProps) {
+export function MoreSheet({
+  open,
+  onOpenChange,
+  onLogout,
+  navItems = STUDENT_PRIMARY_NAV,
+  moreKeys = STUDENT_MORE_SHEET_KEYS,
+}: MoreSheetProps) {
   const pathname = usePathname();
   const { resolvedTheme, toggleTheme } = useTheme();
 
-  const secondaryItems = STUDENT_MORE_SHEET_KEYS.map((key) =>
-    STUDENT_PRIMARY_NAV.find((item) => item.key === key),
-  ).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const secondaryItems = moreKeys
+    .map((key) => navItems.find((item) => item.key === key))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   return (
     <AnimatePresence>
@@ -46,7 +54,7 @@ export function MoreSheet({ open, onOpenChange, onLogout }: MoreSheetProps) {
             initial="hidden"
             animate="show"
             exit="exit"
-            className="pb-safe fixed inset-x-0 bottom-0 z-50 rounded-t-lg border-t border-border bg-surface px-4 pt-3 pb-5 shadow-elevated"
+            className="pb-safe fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-lg border-t border-border bg-surface px-4 pt-3 pb-5 shadow-elevated"
           >
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" aria-hidden="true" />
             <div className="mb-3 flex items-center justify-between">

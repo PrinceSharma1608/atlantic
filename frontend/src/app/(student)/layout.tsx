@@ -7,6 +7,9 @@ export default async function StudentLayout({ children }: { children: React.Reac
   if (!session) {
     redirect("/login");
   }
+  if (session.user.role === "tpo") {
+    redirect("/admin/dashboard");
+  }
   if (session.user.mustChangePassword) {
     redirect("/first-login/set-password");
   }

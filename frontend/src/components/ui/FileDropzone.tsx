@@ -10,6 +10,8 @@ export interface FileDropzoneProps {
   file: File | null;
   onFileChange: (file: File | null) => void;
   accept?: string;
+  allowedExtensions?: string[];
+  invalidTypeMessage?: string;
   maxBytes?: number;
   label?: string;
   error?: string;
@@ -17,11 +19,13 @@ export interface FileDropzoneProps {
   disabled?: boolean;
 }
 
-/** Accessible PDF dropzone with client-side MIME/extension and size validation. */
+/** Accessible file dropzone with client-side extension and size validation. */
 export function FileDropzone({
   file,
   onFileChange,
   accept = "application/pdf,.pdf",
+  allowedExtensions = [".pdf"],
+  invalidTypeMessage = "Please upload a PDF file (.pdf).",
   maxBytes = MAX_RESUME_BYTES,
   label = "Upload resume (PDF, max 2 MB)",
   error,
@@ -36,12 +40,13 @@ export function FileDropzone({
 
   const validateAndAccept = (candidate: File | undefined) => {
     if (!candidate) return;
-    const isPdf =
-      candidate.type === "application/pdf" || candidate.name.toLowerCase().endsWith(".pdf");
-    if (!isPdf) {
-      const msg = "Please upload a PDF file (.pdf).";
-      setLocalError(msg);
-      onValidationError?.(msg);
+    const lowerName = candidate.name.toLowerCase();
+    const matchesExtension = allowedExtensions.some((ext) => lowerName.endsWith(ext.toLowerCase()));
+    const matchesPdfMime =
+      allowedExtensions.includes(".pdf") && candidate.type === "application/pdf";
+    if (!matchesExtension && !matchesPdfMime) {
+      setLocalError(invalidTypeMessage);
+      onValidationError?.(invalidTypeMessage);
       return;
     }
     if (candidate.size > maxBytes) {
