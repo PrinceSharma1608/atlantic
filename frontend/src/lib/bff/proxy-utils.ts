@@ -10,11 +10,11 @@ import {
 } from "@/lib/config/constants";
 import { getServerEnv } from "@/lib/config/env";
 import { getCookieMaxAgeFromJwt } from "@/lib/auth/jwt";
-import { getSafeErrorMessage } from "@/lib/api/errors";
+import { getSafeErrorMessage, normalizeErrorPayload } from "@/lib/api/errors";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const ALLOWED_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const UPLOAD_PATH_PREFIXES = ["/students/me/resumes", "/admin/imports/academics"];
+const UPLOAD_PATH_PREFIXES = ["/files", "/admin/imports/academics"];
 
 export function generateRequestId(): string {
   return crypto.randomUUID().slice(0, 12);
@@ -239,23 +239,16 @@ export async function normalizeBackendFailure(
   backendRes: Response,
   requestId: string,
 ): Promise<NextResponse> {
-  const payload = (await backendRes.json().catch(() => null)) as {
-    message?: string;
-    detail?: string;
-    code?: string;
-    fields?: Record<string, string[]>;
-  } | null;
-
-  const rawMessage = payload?.message ?? payload?.detail;
-  const safeMessage = getSafeErrorMessage(backendRes.status, rawMessage);
+  const payload: unknown = await backendRes.json().catch(() => null);
+  const normalized = normalizeErrorPayload(backendRes.status, payload);
   const retryAfter = backendRes.headers.get("Retry-After");
 
   return errorJsonResponse(
     backendRes.status,
     {
-      message: safeMessage,
-      code: payload?.code,
-      fields: payload?.fields,
+      message: normalized.message,
+      code: normalized.code,
+      fields: normalized.fields,
       requestId,
     },
     retryAfter ? { "Retry-After": retryAfter } : undefined,

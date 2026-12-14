@@ -1,5 +1,23 @@
 const inrFormatter = new Intl.NumberFormat("en-IN");
 
+/** Parse number or numeric string (e.g. DRF Decimal string "9.4") into finite number or null. */
+export function toFiniteNumber(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Format numeric values (e.g. 9.4 -> "9.40") consistently with fixed decimals. */
+export function formatDecimal(
+  value: number | string | null | undefined,
+  digits = 2,
+  fallback = "—",
+): string {
+  const num = toFiniteNumber(value);
+  if (num === null) return fallback;
+  return num.toFixed(digits);
+}
+
 /** Format CTC in LPA (e.g. ₹12.5 LPA). */
 export function formatCtcLpa(ctcLpa: number | null): string {
   if (ctcLpa === null || Number.isNaN(ctcLpa)) return "Not disclosed";
@@ -14,9 +32,8 @@ export function formatStipend(stipendMonthly: number | null): string {
 }
 
 /** Format CGPA/SGPA to two fixed decimals. */
-export function formatCgpa(value: number | null): string {
-  if (value === null || Number.isNaN(value)) return "—";
-  return value.toFixed(2);
+export function formatCgpa(value: number | string | null | undefined): string {
+  return formatDecimal(value, 2);
 }
 
 /** Format file size cleanly in KB or MB. */

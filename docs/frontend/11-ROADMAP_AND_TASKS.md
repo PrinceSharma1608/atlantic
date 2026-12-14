@@ -76,3 +76,7 @@ Each task lists its acceptance criteria (AC). "Both layouts" means desktop and m
 | Free hosting limits at launch-day traffic | Cacheable GETs, pagination, staging load check, college server fallback |
 | Mobile/desktop divergence bugs | Shared components, both-viewport CI, layout assertions |
 | Scope creep into recruiter portal | Out of scope; role enum extensible |
+
+## Sprint 02 · Atlantic Rebrand & Biodata Sync
+- [x] **S2.1** Rebrand to MUJ ATLANTIC (`atlantic_session`, `atlantic-ui-prefs`, `<Logo />`, docs/tests).
+- [x] **S2.2** Sprint 02 `/biodata/*` integration, NULL-only editing, 5-shape error normalizer, `capabilities.ts`, frontend completeness, Onboarding/Profile/Resume updates, and MSW parity.

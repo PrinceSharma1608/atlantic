@@ -20,7 +20,7 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
   }) => {
     const freshEmail = randomStudentEmail("signup");
     await page.goto("/signup");
-    await expect(page.getByRole("heading", { name: /Get your Kite password/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Get your MUJ ATLANTIC password/i })).toBeVisible();
     await waitForMotionToSettle(page);
 
     const scrollCheck = await page.evaluate(() => ({
@@ -56,7 +56,7 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     page,
   }) => {
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: /Log in to MUJ Kite/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Log in to MUJ Atlantic/i })).toBeVisible();
     await waitForMotionToSettle(page);
 
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -198,29 +198,57 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await page.getByLabel("Confirm new password", { exact: true }).fill("StudentPass@2026");
     await page.getByRole("button", { name: /Save password and continue/i }).click();
 
-    // Routed to 3-step onboarding with empty full name
+    // Routed to 3-step Sprint 02 onboarding with empty full name
     await expect(page).toHaveURL(/\/onboarding$/);
-    const fullNameInput = page.getByLabel("Full name", { exact: true });
+    const fullNameInput = page.locator("#ob-name");
     await expect(fullNameInput).toHaveValue("");
     await fullNameInput.fill("Aarav Mehta");
-    await page.getByLabel("Phone number", { exact: true }).fill("9876543210");
-    await page.getByLabel("Same as phone number").check();
-    await page.getByLabel("Date of birth", { exact: true }).fill("2006-05-14");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.locator("#ob-personal-email").fill("aarav@gmail.com");
+    await page.locator("#ob-gender").selectOption("Male");
+    await page.locator("#ob-phone").fill("9876543210");
+    await page.getByLabel("Same as phone").check();
+    await page.locator("#ob-dob").fill("2006-05-14");
+    await page.getByRole("button", { name: "Save and continue" }).click();
 
-    // Step 2: optional links marked pending backend support
-    await expect(page.getByText(/Pending backend support/i)).toBeVisible();
-    await page.getByRole("button", { name: "Skip" }).click();
+    // Step 2: Academic details
+    await page.locator("#ob-degree").selectOption("1");
+    await page.locator("#ob-program").selectOption("1");
+    await page.locator("#ob-adm-year").fill("2024");
+    await page.locator("#ob-grad-year").fill("2028");
+    await page.locator("#ob-sem-1").fill("8.50");
+    await page.getByRole("button", { name: "Save and continue" }).click();
 
-    // Step 3: upload PDF resume
-    await expect(page.getByRole("heading", { name: /Upload your resume/i })).toBeVisible();
-    await page.locator('input[type="file"]').setInputFiles({
+    // Step 3: upload Class 10, Class 12, and PDF resume
+    await page.locator("#CLASS_10-board").fill("CBSE");
+    await page.locator("#CLASS_10-year").fill("2022");
+    await page.locator("#CLASS_10-pct").fill("92.00");
+    await page.locator('input[type="file"]').nth(0).setInputFiles({
+      name: "Class10.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%10"),
+    });
+    await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
+    await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
+
+    await page.locator("#CLASS_12-board").fill("CBSE");
+    await page.locator("#CLASS_12-year").fill("2024");
+    await page.locator("#CLASS_12-pct").fill("88.50");
+    await page.locator('input[type="file"]').nth(0).setInputFiles({
+      name: "Class12.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%12"),
+    });
+    await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
+    await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
+
+    await page.locator('input[type="file"]').last().setInputFiles({
       name: "Aarav_Resume.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n%Mock PDF"),
     });
-    await expect(page.getByText("Aarav_Resume.pdf")).toBeVisible();
-    await page.getByRole("button", { name: /Finish setup/i }).click();
+    await page.getByRole("button", { name: "Upload resume" }).click();
+    await expect(page.getByText(/Latest: Aarav_Resume\.pdf/i)).toBeVisible();
+    await page.getByRole("button", { name: "Complete onboarding" }).click();
 
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { level: 1, name: /Hi, Aarav/i })).toBeVisible();

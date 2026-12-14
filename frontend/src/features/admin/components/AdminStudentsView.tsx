@@ -7,7 +7,9 @@ import { FilterBar } from "@/components/data/FilterBar";
 import { Pagination } from "@/components/data/Pagination";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/ResponsiveTable";
 import { StatusBadge } from "@/components/domain/StatusBadge";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -27,6 +29,21 @@ import type { AdminStudentItem } from "@/types/domain";
 
 /** F4.3 Server-paginated, searchable TPO student directory with verification status and flag drawer. */
 export function AdminStudentsView() {
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Student Directory" description="Search and verify student profiles" />
+        <ComingSoonState
+          title="Student directory is coming soon"
+          description="The placement cell student directory will open here once admin backend endpoints launch."
+        />
+      </div>
+    );
+  }
+  return <AdminStudentsViewInner />;
+}
+
+function AdminStudentsViewInner() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

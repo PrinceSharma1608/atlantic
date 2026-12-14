@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { capabilities } from "@/lib/config/capabilities";
 import type { Application, JobDetail, JobStatus, JobSummary, JobType, Paginated } from "@/types/domain";
 
 export interface JobFilters {
@@ -29,6 +30,7 @@ export function useJobsQuery(filters: JobFilters) {
         },
       }),
     staleTime: 30_000,
+    enabled: capabilities.mockModules,
   });
 }
 
@@ -36,7 +38,7 @@ export function useJobDetailQuery(jobId: number | null) {
   return useQuery({
     queryKey: qk.jobs.detail(jobId ?? 0),
     queryFn: () => apiFetch<JobDetail>(`/jobs/${jobId}/`),
-    enabled: Boolean(jobId),
+    enabled: Boolean(jobId) && capabilities.mockModules,
     staleTime: 30_000,
   });
 }

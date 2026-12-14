@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@radix-ui/react-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip";
+import { Logo } from "@/components/brand/Logo";
 import { interactiveHover, interactiveTap } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
 import { useSupportsHover } from "@/hooks/use-media-query";
@@ -51,11 +52,8 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur-md md:px-6 lg:px-8">
       <div className="flex items-center gap-3 md:hidden">
-        <Link href={homeHref} className="flex min-h-11 items-center gap-2.5 font-semibold">
-          <span className="flex h-8 w-8 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
-            K
-          </span>
-          <span className="text-base tracking-tight text-foreground">MUJ Kite</span>
+        <Link href={homeHref} className="flex min-h-11 items-center font-semibold">
+          <Logo size="sm" wordmarkClassName="text-foreground" />
         </Link>
       </div>
 

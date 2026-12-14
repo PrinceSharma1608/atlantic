@@ -1,6 +1,5 @@
-import type { ApiErrorEnvelope } from "@/types/api";
 import { toCamelCase, toSnakeCase } from "./case-mapper";
-import { ApiError, getSafeErrorMessage } from "./errors";
+import { ApiError, normalizeErrorPayload } from "./errors";
 
 export interface ApiFetchOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -92,14 +91,21 @@ async function performRequest<T>(
       }
     }
 
-    const envelope = (payload ?? {}) as Partial<ApiErrorEnvelope>;
-    const message = getSafeErrorMessage(response.status, envelope.message);
+    const normalized = normalizeErrorPayload(response.status, payload);
+    const requestId =
+      typeof payload === "object" &&
+      payload !== null &&
+      "requestId" in payload &&
+      typeof (payload as { requestId?: unknown }).requestId === "string"
+        ? (payload as { requestId: string }).requestId
+        : (response.headers.get("X-Request-Id") ?? undefined);
+
     throw new ApiError({
       status: response.status,
-      message,
-      code: envelope.code,
-      fields: envelope.fields,
-      requestId: envelope.requestId ?? response.headers.get("X-Request-Id") ?? undefined,
+      message: normalized.message,
+      code: normalized.code,
+      fields: normalized.fields,
+      requestId,
       retryAfterSeconds: Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
     });
   }

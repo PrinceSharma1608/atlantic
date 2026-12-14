@@ -27,7 +27,7 @@ export const useUiStore = create<UiState>()(
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
     }),
     {
-      name: "kite-ui-prefs",
+      name: "atlantic-ui-prefs",
     },
   ),
 );

@@ -7,7 +7,9 @@ import { motion } from "framer-motion";
 import { FilterBar } from "@/components/data/FilterBar";
 import { Pagination } from "@/components/data/Pagination";
 import { JobCard } from "@/components/domain/JobCard";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -27,6 +29,21 @@ import { JobDetailView } from "./JobDetailView";
  * - < lg: filter sheet + list cards routing to `/jobs/[id]`
  */
 export function JobsExplorer() {
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Placement drives" description="Explore eligible roles and deadlines" />
+        <ComingSoonState
+          title="Placement drives are coming soon"
+          description="Live campus drives and applications will open here once backend tables are ready."
+        />
+      </div>
+    );
+  }
+  return <JobsExplorerInner />;
+}
+
+function JobsExplorerInner() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

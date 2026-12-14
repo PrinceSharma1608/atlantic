@@ -12,7 +12,9 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/ResponsiveTable";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -77,6 +79,18 @@ export function AdminImportsView() {
 
   const importsQuery = useAdminImportsQuery();
   const uploadMutation = useUploadAcademicsMutation();
+
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Academic Imports" description="Upload official university results" />
+        <ComingSoonState
+          title="Academic Excel import is coming soon"
+          description="Bulk academic uploads will be enabled here once the backend import endpoint ships."
+        />
+      </div>
+    );
+  }
 
   const currentStep = commitResult ? 2 : dryRunResult ? 1 : 0;
 

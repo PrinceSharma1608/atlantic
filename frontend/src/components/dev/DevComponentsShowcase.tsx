@@ -37,7 +37,7 @@ interface DemoRow {
 
 const DEMO_ROWS: DemoRow[] = [
   { id: 1, company: "Acme Systems", role: "SDE Intern", ctc: "₹12.5 LPA", status: "open" },
-  { id: 2, company: "KiteLabs", role: "Product Engineer", ctc: "₹16.0 LPA", status: "shortlisted" },
+  { id: 2, company: "AtlanticLabs", role: "Product Engineer", ctc: "₹16.0 LPA", status: "shortlisted" },
   { id: 3, company: "Northstar AI", role: "ML Intern", ctc: "₹18.0 LPA", status: "in_process" },
   { id: 4, company: "Vertex Cloud", role: "Backend Engineer", ctc: "₹14.0 LPA", status: "closed" },
 ];

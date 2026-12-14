@@ -6,6 +6,8 @@ describe("BFF proxy allowlist & CSRF guards", () => {
   it("allows documented & proposed API prefixes", () => {
     expect(isAllowedProxyPath("/jobs/")).toBe(true);
     expect(isAllowedProxyPath("/students/me/dashboard/")).toBe(true);
+    expect(isAllowedProxyPath("/biodata/personal/")).toBe(true);
+    expect(isAllowedProxyPath("/students/me/")).toBe(false);
     expect(isAllowedProxyPath("/accounts/me/")).toBe(true);
     expect(isAllowedProxyPath("/admin/imports/academics/")).toBe(true);
   });

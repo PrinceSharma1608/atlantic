@@ -5,7 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Award, Bell, Briefcase, Check, CheckCheck, FileCheck2, Megaphone, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
@@ -49,6 +51,18 @@ export function NotificationsView() {
   const unreadQuery = useUnreadCountQuery();
   const markRead = useMarkNotificationReadMutation();
   const markAllRead = useMarkAllReadMutation();
+
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Notifications" description="Drive updates and reminders" />
+        <ComingSoonState
+          title="Notifications are coming soon"
+          description="Live notification alerts will open here in an upcoming sprint."
+        />
+      </div>
+    );
+  }
 
   const setTab = (tab: NotificationStatusTab) => {
     setPage(1);

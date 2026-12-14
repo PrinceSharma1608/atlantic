@@ -75,13 +75,84 @@ export interface MockOffer {
   terms_note: string;
 }
 
-export interface MockResume {
-  id: number;
-  name: string;
-  created_at: string;
-  is_primary: boolean;
-  warnings: string[];
-  size_bytes: number;
+export interface MockResumeFile {
+  file_id: number;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  uploaded_at: string;
+}
+
+export interface MockFileRecord {
+  file_id: number;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  uploaded_at: string;
+}
+
+export interface MockQualificationDocument {
+  file_id: number;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  uploaded_at: string;
+}
+
+export interface MockQualification {
+  qualification_id: number;
+  qualification_type:
+    | "CLASS_10"
+    | "CLASS_12"
+    | "DIPLOMA"
+    | "UG"
+    | "PG"
+    | "PHD"
+    | "OTHER";
+  qualification_title: string | null;
+  institution_name: string | null;
+  board_or_university: string | null;
+  admission_year: number | null;
+  passing_year: number | null;
+  percentage: number | null;
+  cgpa: number | null;
+  cgpa_scale: number | null;
+  verified: number;
+  updated_at: string;
+  documents: MockQualificationDocument[];
+}
+
+export interface MockPersonalDetails {
+  reg_no: string;
+  name: string | null;
+  email: string;
+  personal_email: string | null;
+  phone_no: string | null;
+  whatsapp_no: string | null;
+  date_of_birth: string | null;
+  gender: string | null;
+  aadhaar_no: string | null;
+  pan_no: string | null;
+}
+
+export interface MockAcademicDetails {
+  reg_no: string;
+  program_id: number | null;
+  degree_id: number | null;
+  degree_code: string | null;
+  degree_name: string | null;
+  specialization: string | null;
+  mode: string | null;
+  admission_year: number | null;
+  graduation_year: number | null;
+  cgpa: number | null;
+  active_backlogs: number;
+  total_backlogs: number;
+  lateral_entry: boolean;
+  education_gap_years: number;
+  profile_verified: number;
+  verified_at: string | null;
+  semester_results: Array<{ semester: number; sgpa: number | null }>;
 }
 
 export interface MockAnnouncement {
@@ -105,7 +176,7 @@ export interface MockCalendarEvent {
 
 const COMPANIES = [
   "Acme Systems",
-  "KiteLabs",
+  "AtlanticLabs",
   "Northstar AI",
   "Vertex Cloud",
   "Aravalli FinTech",
@@ -490,22 +561,20 @@ function createInitialDb() {
     },
   ];
 
-  const resumes: MockResume[] = [
+  const resumes: MockResumeFile[] = [
     {
-      id: 1,
-      name: "Resume_Prince_SDE.pdf",
-      created_at: "2026-11-28T09:15:00Z",
-      is_primary: true,
-      warnings: ["Missing portfolio link"],
-      size_bytes: 184_320,
+      file_id: 1,
+      file_name: "Resume_Prince_SDE.pdf",
+      file_type: "application/pdf",
+      file_size: 184_320,
+      uploaded_at: "2026-11-28T09:15:00+05:30",
     },
     {
-      id: 2,
-      name: "Prince_Sharma_ML.pdf",
-      created_at: "2026-11-14T16:40:00Z",
-      is_primary: false,
-      warnings: [],
-      size_bytes: 215_040,
+      file_id: 2,
+      file_name: "Prince_Sharma_ML.pdf",
+      file_type: "application/pdf",
+      file_size: 215_040,
+      uploaded_at: "2026-11-14T16:40:00+05:30",
     },
   ];
 
@@ -527,7 +596,7 @@ function createInitialDb() {
       cycle_id: 1,
       title: "Pre-Placement Talk Schedule — December Week 3",
       body_html_safe:
-        "<p>Attendance is mandatory for shortlisted students. Carry your MUJ ID card and formal attire.</p><ul><li>Acme Systems: 15 Dec, 10:00 AM</li><li>KiteLabs: 17 Dec, 2:00 PM</li></ul>",
+        "<p>Attendance is mandatory for shortlisted students. Carry your MUJ ID card and formal attire.</p><ul><li>Acme Systems: 15 Dec, 10:00 AM</li><li>AtlanticLabs: 17 Dec, 2:00 PM</li></ul>",
       posted_at: "2026-12-10T09:00:00Z",
       pinned: false,
       attachments: [],
@@ -548,7 +617,7 @@ function createInitialDb() {
     {
       id: 1,
       type: "test",
-      title: "KiteLabs · Online Assessment",
+      title: "AtlanticLabs · Online Assessment",
       starts_at: "2026-12-14T10:30:00Z",
       ends_at: "2026-12-14T12:00:00Z",
       job_id: 2,
@@ -627,114 +696,167 @@ function createInitialDb() {
     pendingOtps: new Map<string, { otp: string; expiresAt: number; attemptsLeft: number }>(),
     idempotencyCache: new Map<string, MockApplication>(),
     scopedStateByEmail: new Map<string, {
-      profile: {
-        reg_no: string;
-        full_name: string;
-        gender: string;
-        date_of_birth: string;
-        muj_email: string;
-        phone: string;
-        whatsapp_number: string;
-        degree: { code: string; name: string; level: string };
-        specialization: string;
-        mode: string;
-        current_semester: number;
-        admission_year: number;
-        graduation_year: number;
-        lateral_entry: boolean;
-        education_gap_years: number;
-        profile_verified: boolean;
-        verified_at: string | null;
-        qualifications: Array<{
-          id: number;
-          type: "10th" | "12th" | "diploma";
-          institution: string;
-          board: string;
-          percentage: number | null;
-          cgpa: number | null;
-          scale: number | null;
-          verified: boolean;
-        }>;
-        personal_email: string;
-        linkedin_url: string;
-        github_url: string;
-        portfolio_url: string;
-        flag: { is_flagged: boolean; comment: string };
-      };
+      personal: MockPersonalDetails;
+      academic: MockAcademicDetails;
+      qualifications: MockQualification[];
+      files: MockFileRecord[];
+      resumes: MockResumeFile[];
+      flag: { is_flagged: boolean; comment: string };
       appliedJobIds: Set<number>;
       applications: MockApplication[];
-      resumes: MockResume[];
       notifications: MockNotification[];
       offers: MockOffer[];
     }>(),
-    profile: {
-      reg_no: "2400000001",
-      full_name: "Prince Sharma",
-      gender: "male",
-      date_of_birth: "2006-05-14",
-      muj_email: DEMO_ACCOUNT.email,
-      phone: "9876543210",
-      whatsapp_number: "9876543210",
-      degree: { code: "BTECH", name: "Bachelor of Technology", level: "UG" },
-      specialization: "CSE",
-      mode: "Regular",
-      current_semester: 4,
-      admission_year: 2024,
-      graduation_year: 2028,
-      lateral_entry: false,
-      education_gap_years: 0,
-      profile_verified: true,
-      verified_at: "2026-12-01T10:00:00Z",
+    degrees: [
+      { degree_id: 1, degree_code: "BTECH", degree_name: "Bachelor of Technology", level: "UG" },
+      { degree_id: 2, degree_code: "MCA", degree_name: "Master of Computer Applications", level: "PG" },
+      { degree_id: 3, degree_code: "MTECH", degree_name: "Master of Technology", level: "PG" },
+    ],
+    programs: [
+      {
+        program_id: 1,
+        degree_id: 1,
+        specialization: "CSE",
+        mode: "Regular",
+        degree_code: "BTECH",
+        degree_name: "Bachelor of Technology",
+      },
+      {
+        program_id: 2,
+        degree_id: 1,
+        specialization: "IT",
+        mode: "Regular",
+        degree_code: "BTECH",
+        degree_name: "Bachelor of Technology",
+      },
+      {
+        program_id: 3,
+        degree_id: 1,
+        specialization: "Data Science & Engineering",
+        mode: "Regular",
+        degree_code: "BTECH",
+        degree_name: "Bachelor of Technology",
+      },
+      {
+        program_id: 4,
+        degree_id: 2,
+        specialization: "Cloud Computing",
+        mode: "Regular",
+        degree_code: "MCA",
+        degree_name: "Master of Computer Applications",
+      },
+      {
+        program_id: 5,
+        degree_id: 3,
+        specialization: "Computer Science",
+        mode: "Regular",
+        degree_code: "MTECH",
+        degree_name: "Master of Technology",
+      },
+    ],
+    demoBiodata: {
+      personal: {
+        reg_no: "2400000001",
+        name: "Prince Sharma",
+        email: DEMO_ACCOUNT.email,
+        personal_email: "prince.sharma@gmail.com",
+        phone_no: "9876543210",
+        whatsapp_no: "9876543210",
+        date_of_birth: "2006-05-14",
+        gender: "Male",
+        aadhaar_no: "XXXXXXXX3214",
+        pan_no: null,
+      } satisfies MockPersonalDetails,
+      academic: {
+        reg_no: "2400000001",
+        program_id: 1,
+        degree_id: 1,
+        degree_code: "BTECH",
+        degree_name: "Bachelor of Technology",
+        specialization: "CSE",
+        mode: "Regular",
+        admission_year: 2024,
+        graduation_year: 2028,
+        cgpa: 8.7,
+        active_backlogs: 0,
+        total_backlogs: 0,
+        lateral_entry: false,
+        education_gap_years: 0,
+        profile_verified: 1,
+        verified_at: "2026-12-01T10:00:00+05:30",
+        semester_results: [
+          { semester: 1, sgpa: 9.12 },
+          { semester: 2, sgpa: 8.65 },
+          { semester: 3, sgpa: 8.48 },
+          { semester: 4, sgpa: 8.55 },
+        ],
+      } satisfies MockAcademicDetails,
       qualifications: [
         {
-          id: 1,
-          type: "10th" as const,
-          institution: "Delhi Public School Jaipur",
-          board: "CBSE",
+          qualification_id: 1,
+          qualification_type: "CLASS_10" as const,
+          qualification_title: "Secondary School (Class X)",
+          institution_name: "Delhi Public School Jaipur",
+          board_or_university: "CBSE",
+          admission_year: 2021,
+          passing_year: 2022,
           percentage: 93.6,
           cgpa: null,
-          scale: null,
-          verified: true,
+          cgpa_scale: null,
+          verified: 1,
+          updated_at: "2026-12-01T10:00:00+05:30",
+          documents: [
+            {
+              file_id: 10,
+              file_name: "Class10_Marksheet.pdf",
+              file_type: "application/pdf",
+              file_size: 210_400,
+              uploaded_at: "2026-11-28T09:15:00+05:30",
+            },
+          ],
         },
         {
-          id: 2,
-          type: "12th" as const,
-          institution: "Delhi Public School Jaipur",
-          board: "CBSE",
+          qualification_id: 2,
+          qualification_type: "CLASS_12" as const,
+          qualification_title: "Senior Secondary (Class XII)",
+          institution_name: "Delhi Public School Jaipur",
+          board_or_university: "CBSE",
+          admission_year: 2023,
+          passing_year: 2024,
           percentage: 86.4,
           cgpa: null,
-          scale: null,
-          verified: true,
+          cgpa_scale: null,
+          verified: 0,
+          updated_at: "2026-12-01T10:00:00+05:30",
+          documents: [
+            {
+              file_id: 11,
+              file_name: "Class12_Marksheet.pdf",
+              file_type: "application/pdf",
+              file_size: 245_000,
+              uploaded_at: "2026-11-28T09:20:00+05:30",
+            },
+          ],
         },
-      ],
-      personal_email: "prince.sharma@gmail.com",
-      linkedin_url: "https://linkedin.com/in/prince-sharma-muj",
-      github_url: "https://github.com/prince-muj",
-      portfolio_url: "",
-      flag: { is_flagged: false, comment: "" },
-    },
-    academics: {
-      cgpa: 8.7,
-      active_backlogs: 0,
-      total_backlogs: 0,
-      lateral_entry: false,
-      education_gap_years: 0,
-      admission_year: 2024,
-      graduation_year: 2028,
-      profile_verified: true,
-      verified_at: "2026-12-01T10:00:00Z",
-      updated_for_semester: 4,
-      updated_at: "2026-12-01T10:00:00Z",
-      semesters: [
-        { semester: 1, sgpa: 9.12 },
-        { semester: 2, sgpa: 8.65 },
-        { semester: 3, sgpa: 8.48 },
-        { semester: 4, sgpa: 8.55 },
-        { semester: 5, sgpa: 0 },
-        { semester: 6, sgpa: 0 },
-        { semester: 7, sgpa: 0 },
-        { semester: 8, sgpa: 0 },
-      ],
+      ] satisfies MockQualification[],
+      files: [
+        ...resumes,
+        {
+          file_id: 10,
+          file_name: "Class10_Marksheet.pdf",
+          file_type: "application/pdf",
+          file_size: 210_400,
+          uploaded_at: "2026-11-28T09:15:00+05:30",
+        },
+        {
+          file_id: 11,
+          file_name: "Class12_Marksheet.pdf",
+          file_type: "application/pdf",
+          file_size: 245_000,
+          uploaded_at: "2026-11-28T09:20:00+05:30",
+        },
+      ] satisfies MockFileRecord[],
+      resumes,
     },
     cycles: [
       {

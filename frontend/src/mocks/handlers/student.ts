@@ -34,99 +34,6 @@ function paginate<T>(items: T[], url: URL) {
 
 export function createStudentHandlers(baseUrl: string) {
   return [
-    http.get(`${baseUrl}/students/me/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const err = checkMockError(new URL(request.url));
-      if (err) return err;
-      const scoped = getScopedStudentState(getMockDb(), account);
-      return HttpResponse.json(scoped.profile);
-    }),
-
-    http.patch(`${baseUrl}/students/me/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-      const scoped = getScopedStudentState(getMockDb(), account);
-
-      const editableKeys = [
-        "gender",
-        "personal_email",
-        "phone",
-        "whatsapp_number",
-        "date_of_birth",
-        "linkedin_url",
-        "github_url",
-        "portfolio_url",
-        "full_name",
-      ] as const;
-
-      for (const key of editableKeys) {
-        if (typeof body[key] === "string") {
-          (scoped.profile as Record<string, unknown>)[key] = body[key];
-          if (key === "full_name") {
-            account.full_name = body[key] as string;
-          }
-        }
-      }
-      if (typeof body.onboarding_step === "number") {
-        account.onboarding_step = body.onboarding_step;
-      }
-      if (typeof body.onboarding_complete === "boolean") {
-        account.onboarding_complete = body.onboarding_complete;
-      }
-
-      return HttpResponse.json(scoped.profile);
-    }),
-
-    http.get(`${baseUrl}/students/me/academics/`, async ({ request }) => {
-      await mockDelay();
-      if (!findAccountFromAuthHeader(request)) {
-        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      }
-      return HttpResponse.json(getMockDb().academics);
-    }),
-
-    http.get(`${baseUrl}/students/me/completeness/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) {
-        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      }
-      const scoped = getScopedStudentState(getMockDb(), account);
-      const items = [
-        {
-          key: "personal_details",
-          label: "Personal details",
-          done: Boolean(scoped.profile.phone && scoped.profile.personal_email),
-          href: "/profile#personal",
-        },
-        {
-          key: "links",
-          label: "Add LinkedIn or GitHub",
-          done: Boolean(scoped.profile.linkedin_url || scoped.profile.github_url),
-          href: "/profile#links",
-        },
-        {
-          key: "portfolio",
-          label: "Add portfolio link",
-          done: Boolean(scoped.profile.portfolio_url),
-          href: "/profile#links",
-        },
-        {
-          key: "resume",
-          label: "Upload a primary resume",
-          done: scoped.resumes.some((r) => r.is_primary),
-          href: "/profile#resumes",
-        },
-      ];
-      const doneCount = items.filter((i) => i.done).length;
-      const percent = Math.round((doneCount / items.length) * 100);
-      return HttpResponse.json({ percent, items });
-    }),
-
     http.get(`${baseUrl}/students/me/dashboard/`, async ({ request }) => {
       await mockDelay();
       const account = findAccountFromAuthHeader(request);
@@ -145,11 +52,12 @@ export function createStudentHandlers(baseUrl: string) {
         active_drives: activeDrives,
         applications: scoped.applications.length,
         unread_notifications: unreadNotifications,
-        profile_status: scoped.profile.profile_verified
-          ? "verified"
-          : scoped.profile.flag.is_flagged
-            ? "flagged"
-            : "pending",
+        profile_status:
+          scoped.academic.profile_verified === 1
+            ? "verified"
+            : scoped.flag.is_flagged
+              ? "flagged"
+              : "pending",
         upcoming: db.calendarEvents.map((e) => ({
           type: e.type === "event" ? "deadline" : e.type,
           job_id: e.job_id ?? 1,
@@ -161,71 +69,6 @@ export function createStudentHandlers(baseUrl: string) {
           text: `${app.status === "shortlisted" ? "Shortlisted at" : "Applied to"} ${app.job.company.name}`,
           at: app.applied_at,
         })),
-      });
-    }),
-
-    http.get(`${baseUrl}/students/me/resumes/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const scoped = getScopedStudentState(getMockDb(), account);
-      return HttpResponse.json(scoped.resumes);
-    }),
-
-    http.post(`${baseUrl}/students/me/resumes/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const scoped = getScopedStudentState(getMockDb(), account);
-      const nextId = Math.max(0, ...scoped.resumes.map((r) => r.id)) + 1;
-      const formData = await request.formData().catch(() => null);
-      const uploaded = formData?.get("file");
-      const name = uploaded instanceof File ? uploaded.name : `Resume_${nextId}.pdf`;
-      const sizeBytes = uploaded instanceof File ? uploaded.size : 145_000;
-      const created = {
-        id: nextId,
-        name,
-        created_at: new Date().toISOString(),
-        is_primary: scoped.resumes.length === 0,
-        warnings: [],
-        size_bytes: sizeBytes,
-      };
-      scoped.resumes.unshift(created);
-      return HttpResponse.json(created, { status: 201 });
-    }),
-
-    http.patch(`${baseUrl}/students/me/resumes/:id/`, async ({ params, request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const id = Number(params.id);
-      const scoped = getScopedStudentState(getMockDb(), account);
-      const target = scoped.resumes.find((r) => r.id === id);
-      if (!target) return HttpResponse.json({ message: "Not found" }, { status: 404 });
-      for (const r of scoped.resumes) {
-        r.is_primary = r.id === id;
-      }
-      return HttpResponse.json(target);
-    }),
-
-    http.delete(`${baseUrl}/students/me/resumes/:id/`, async ({ params, request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const id = Number(params.id);
-      const scoped = getScopedStudentState(getMockDb(), account);
-      scoped.resumes = scoped.resumes.filter((r) => r.id !== id);
-      return new HttpResponse(null, { status: 204 });
-    }),
-
-    http.get(`${baseUrl}/students/me/resumes/:id/download/`, async ({ params, request }) => {
-      await mockDelay();
-      if (!findAccountFromAuthHeader(request)) {
-        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      }
-      return HttpResponse.json({
-        url: `https://example.invalid/signed-resume-${params.id}.pdf`,
-        expires_in: 300,
       });
     }),
 

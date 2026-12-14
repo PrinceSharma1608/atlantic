@@ -14,7 +14,9 @@ export const DEFAULT_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 
 export const ALLOWED_PROXY_PREFIXES = [
   "/accounts/",
-  "/students/",
+  "/biodata/",
+  "/files/",
+  "/students/me/dashboard/",
   "/jobs/",
   "/applications/",
   "/offers/",

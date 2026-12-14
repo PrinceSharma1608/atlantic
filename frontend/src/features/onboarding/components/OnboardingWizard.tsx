@@ -1,574 +1,1159 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
-import { AlertTriangle, LogOut, Moon, Sun } from "lucide-react";
 import { motion } from "framer-motion";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Lock,
+  LogOut,
+  Moon,
+  Sun,
+} from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
+import { toast } from "@/components/feedback/toaster";
 import { fadeUp } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
-import { toast } from "@/components/feedback/toaster";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FileDropzone } from "@/components/ui/FileDropzone";
+import { Stepper } from "@/components/ui/Stepper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FileDropzone } from "@/components/ui/FileDropzone";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Stepper } from "@/components/ui/Stepper";
 import { isApiError, useLogoutMutation } from "@/features/auth/hooks/use-auth";
 import {
-  useOnboardingProfile,
-  useSaveOnboardingMutation,
-  useUploadOnboardingResumeMutation,
+  useAcademicDetailsQuery,
+  useDegreesQuery,
+  usePersonalDetailsQuery,
+  useProgramsQuery,
+  useQualificationsQuery,
+  useResumesQuery,
+  useSaveAcademicDetailsMutation,
+  useSavePersonalDetailsMutation,
+  useSaveQualificationMutation,
+  useSaveResumeMutation,
+  useUploadFileMutation,
 } from "@/features/onboarding/hooks/use-onboarding";
-import { linksSchema, personalDetailsSchema } from "@/lib/validation/schemas";
-import type { User } from "@/types/domain";
+import { deriveOnboardingStep } from "@/lib/biodata/completeness";
+import { capabilities } from "@/lib/config/capabilities";
+import { MAX_RESUME_BYTES } from "@/lib/config/constants";
+import { getSemesterCountForDegree } from "@/lib/config/semester-slots";
+import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
+import { isFieldPopulated, isMaskedIdentityValue, pickNullOnlyPayload } from "@/lib/utils/null-only";
+import {
+  aadhaarValidator,
+  dobValidator,
+  genderValidator,
+  indianPhoneValidator,
+  nameValidator,
+  panValidator,
+  personalEmailValidator,
+  qualificationFormSchema,
+  sgpaValidator,
+  yearValidator,
+} from "@/lib/validation/schemas";
+import type { BiodataQualification, QualificationType, User } from "@/types/domain";
+
+const LOCK_TOOLTIP = "Set already. Contact the placement cell to correct.";
 
 const ONBOARDING_STEPS = [
-  { id: "personal", title: "Personal details", description: "Name, phone, WhatsApp, DOB" },
-  { id: "links", title: "Profiles & links", description: "Optional · pending backend" },
-  { id: "resume", title: "Resume", description: "PDF upload (max 2 MB)" },
+  { id: "personal", title: "Personal details", description: "Contact, DOB & identity" },
+  { id: "academic", title: "Academic details", description: "Program & semester SGPAs" },
+  {
+    id: "documents",
+    title: "Documents",
+    description: capabilities.fileManager ? "Class 10, 12 & resume" : "Complete later on profile",
+  },
 ];
-
-type PersonalValues = z.infer<typeof personalDetailsSchema>;
-type LinksValues = z.infer<typeof linksSchema>;
 
 export interface OnboardingWizardProps {
   initialUser: User;
 }
 
-/** Resumable 3-step onboarding wizard aligned with backend Student profile fields. */
+function LockBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-muted)]"
+      title={LOCK_TOOLTIP}
+    >
+      <Lock className="size-3" aria-hidden="true" />
+      Locked
+    </span>
+  );
+}
+
+interface QualQuickCardProps {
+  type: Extract<QualificationType, "CLASS_10" | "CLASS_12">;
+  label: string;
+  existing?: BiodataQualification;
+  onSaved: () => void;
+}
+
+function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCardProps) {
+  const uploadFile = useUploadFileMutation();
+  const saveQualification = useSaveQualificationMutation();
+
+  const [board, setBoard] = useState("");
+  const [passingYear, setPassingYear] = useState("");
+  const [percentage, setPercentage] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const hasDocument = Boolean(existing && existing.documents.length > 0);
+  const boardLocked = isFieldPopulated(existing?.boardOrUniversity);
+  const yearLocked = isFieldPopulated(existing?.passingYear);
+  const pctLocked = isFieldPopulated(existing?.percentage);
+
+  const handleSave = async () => {
+    setErrorText(null);
+    if (!file) {
+      setErrorText("Attach your marksheet before saving");
+      return;
+    }
+
+    const effectiveBoard = boardLocked ? (existing?.boardOrUniversity ?? "") : board.trim();
+    const effectiveYear = yearLocked ? String(existing?.passingYear ?? "") : passingYear.trim();
+    const effectivePct = pctLocked ? String(existing?.percentage ?? "") : percentage.trim();
+
+    if (!effectiveBoard) {
+      setErrorText("Enter board or university name");
+      return;
+    }
+
+    const parsed = qualificationFormSchema.safeParse({
+      qualificationType: type,
+      boardOrUniversity: effectiveBoard,
+      passingYear: effectiveYear,
+      percentage: effectivePct,
+    });
+    if (!parsed.success) {
+      setErrorText(parsed.error.issues[0]?.message ?? "Check qualification details");
+      return;
+    }
+
+    try {
+      const uploaded = await uploadFile.mutateAsync(file);
+      await saveQualification.mutateAsync({
+        qualificationId: existing?.qualificationId,
+        qualificationType: existing ? undefined : type,
+        boardOrUniversity: boardLocked ? undefined : effectiveBoard,
+        passingYear: yearLocked || !effectiveYear ? undefined : Number(effectiveYear),
+        percentage: pctLocked || !effectivePct ? undefined : Number(effectivePct),
+        fileIds: [uploaded.fileId],
+      });
+      setFile(null);
+      toast.success(`${label} uploaded and linked`);
+      onSaved();
+    } catch (error) {
+      if (isApiError(error)) {
+        const firstFieldMsg = error.fields ? Object.values(error.fields)[0]?.[0] : undefined;
+        setErrorText(firstFieldMsg ?? error.message);
+      } else {
+        setErrorText("Could not save qualification");
+      }
+    }
+  };
+
+  const pending = uploadFile.isPending || saveQualification.isPending;
+
+  return (
+    <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold">{label}</p>
+        {hasDocument ? (
+          <Badge variant="success">
+            <CheckCircle2 className="mr-1 size-3.5" aria-hidden="true" />
+            Uploaded
+          </Badge>
+        ) : (
+          <Badge variant="neutral">Pending</Badge>
+        )}
+      </div>
+
+      {hasDocument && existing ? (
+        <p className="text-xs text-[var(--fg-muted)]">
+          {existing.boardOrUniversity ?? label}
+          {existing.passingYear ? ` · ${existing.passingYear}` : ""}
+          {isFieldPopulated(existing.percentage) ? ` · ${formatDecimal(existing.percentage)}%` : ""}
+          {` · File: ${existing.documents[0]?.fileName ?? "Attached"}`}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor={`${type}-board`} className="text-xs">
+                Board
+              </Label>
+              <Input
+                id={`${type}-board`}
+                value={boardLocked ? (existing?.boardOrUniversity ?? "") : board}
+                disabled={boardLocked}
+                placeholder="CBSE"
+                onChange={(e) => setBoard(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`${type}-year`} className="text-xs">
+                Passing year
+              </Label>
+              <Input
+                id={`${type}-year`}
+                inputMode="numeric"
+                value={yearLocked ? String(existing?.passingYear ?? "") : passingYear}
+                disabled={yearLocked}
+                placeholder="2023"
+                onChange={(e) => setPassingYear(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`${type}-pct`} className="text-xs">
+                Percentage (%)
+              </Label>
+              <Input
+                id={`${type}-pct`}
+                inputMode="decimal"
+                value={pctLocked ? formatDecimal(existing?.percentage) : percentage}
+                disabled={pctLocked}
+                placeholder="92.50"
+                onChange={(e) => setPercentage(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <FileDropzone
+            file={file}
+            onFileChange={setFile}
+            maxBytes={MAX_RESUME_BYTES}
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            allowedExtensions={[".pdf", ".png", ".jpg", ".jpeg"]}
+            invalidTypeMessage="Upload a PDF, PNG, or JPG file."
+            label={`Attach ${label} marksheet (PDF/JPG/PNG, max 2 MB)`}
+            disabled={pending}
+          />
+
+          {errorText ? (
+            <p className="text-xs text-[var(--danger)]" role="alert">
+              {errorText}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end">
+            <Button type="button" size="sm" onClick={handleSave} loading={pending}>
+              Save {label}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Resumable 3-step onboarding wizard aligned with Sprint 02 Biodata endpoints. */
 export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const router = useRouter();
   const { resolvedTheme, toggleTheme } = useTheme();
   const logout = useLogoutMutation();
-  const { data: profile } = useOnboardingProfile();
-  const saveStep = useSaveOnboardingMutation();
-  const uploadResume = useUploadOnboardingResumeMutation();
 
-  const [step, setStep] = useState(() => Math.min(2, Math.max(0, initialUser.onboardingStep)));
-  const [sameAsPhone, setSameAsPhone] = useState(false);
-  const [resumeFile, setResumeFile] = useState<File | null>(null);
-  const [setAsPrimary, setSetAsPrimary] = useState(true);
+  const personalQuery = usePersonalDetailsQuery();
+  const academicQuery = useAcademicDetailsQuery();
+  const qualificationsQuery = useQualificationsQuery();
+  const resumesQuery = useResumesQuery();
+  const degreesQuery = useDegreesQuery();
+
+  const savePersonal = useSavePersonalDetailsMutation();
+  const saveAcademic = useSaveAcademicDetailsMutation();
+  const uploadFile = useUploadFileMutation();
+  const saveResume = useSaveResumeMutation();
+
+  const personal = personalQuery.data;
+  const academic = academicQuery.data;
+  const qualifications = qualificationsQuery.data ?? [];
+  const resumes = resumesQuery.data ?? [];
+
+  const [manualStep, setManualStep] = useState<0 | 1 | 2 | null>(null);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
-  const personalForm = useForm<PersonalValues>({
-    resolver: zodResolver(personalDetailsSchema),
-    mode: "onBlur",
-    defaultValues: {
-      fullName: initialUser.fullName || "",
-      gender: "male",
-      phone: "",
-      whatsappNumber: "",
-      dateOfBirth: "",
-      personalEmail: "",
-    },
-  });
+  // Step 1 drafts (only submitted for fields that are currently null on backend)
+  const [nameDraft, setNameDraft] = useState("");
+  const [personalEmailDraft, setPersonalEmailDraft] = useState("");
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [whatsappDraft, setWhatsappDraft] = useState("");
+  const [sameAsPhone, setSameAsPhone] = useState(false);
+  const [dobDraft, setDobDraft] = useState("");
+  const [genderDraft, setGenderDraft] = useState("");
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [aadhaarDraft, setAadhaarDraft] = useState("");
+  const [panDraft, setPanDraft] = useState("");
+  const [personalErrors, setPersonalErrors] = useState<Record<string, string>>({});
 
-  const linksForm = useForm<LinksValues>({
-    resolver: zodResolver(linksSchema),
-    mode: "onBlur",
-    defaultValues: {
-      linkedinUrl: "",
-      githubUrl: "",
-      portfolioUrl: "",
-    },
-  });
+  // Step 2 drafts
+  const [selectedDegreeId, setSelectedDegreeId] = useState<number | null>(null);
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
+  const [admissionYearDraft, setAdmissionYearDraft] = useState("");
+  const [graduationYearDraft, setGraduationYearDraft] = useState("");
+  const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
+  const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
-  const phoneValue = useWatch({ control: personalForm.control, name: "phone" });
+  // Step 3 resume draft
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (sameAsPhone) {
-      personalForm.setValue("whatsappNumber", phoneValue ?? "", {
-        shouldValidate: Boolean(phoneValue),
-      });
+  const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
+  const programsQuery = useProgramsQuery(activeDegreeId);
+  const degrees = degreesQuery.data ?? [];
+  const programs = programsQuery.data ?? [];
+
+  const derivedStep =
+    personal && academic
+      ? deriveOnboardingStep({
+          personal,
+          academic,
+          qualifications,
+          resumes,
+          fileManagerReady: capabilities.fileManager,
+        })
+      : (Math.min(2, Math.max(0, initialUser.onboardingStep)) as 0 | 1 | 2);
+
+  const step = manualStep ?? (derivedStep === "complete" ? 2 : derivedStep);
+
+  // Determine semester count based on chosen or saved degree_code.
+  const activeDegreeCode =
+    academic?.degreeCode ??
+    degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ??
+    null;
+  const semesterCount = getSemesterCountForDegree(activeDegreeCode);
+
+  const savedSemesterMap = new Map<number, number | string | null>();
+  for (const row of academic?.semesterResults ?? []) {
+    savedSemesterMap.set(row.semester, row.sgpa);
+  }
+
+  const handlePersonalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const nameLocked = Boolean(personal?.name && personal.name.trim().length > 0);
+    const emailLocked = Boolean(personal?.personalEmail?.trim());
+    const phoneLocked = Boolean(personal?.phoneNo?.trim());
+    const whatsappLocked = Boolean(personal?.whatsappNo?.trim());
+    const dobLocked = Boolean(personal?.dateOfBirth?.trim());
+    const genderLocked = Boolean(personal?.gender?.trim());
+    const aadhaarLocked =
+      isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
+    const panLocked =
+      isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+
+    if (!nameLocked) {
+      const check = nameValidator.safeParse(nameDraft);
+      if (!check.success) nextErrors.name = check.error.issues[0]?.message ?? "Required";
     }
-  }, [sameAsPhone, phoneValue, personalForm]);
-
-  useEffect(() => {
-    if (!profile) return;
-    if (!personalForm.formState.isDirty) {
-      personalForm.reset({
-        fullName: profile.fullName || initialUser.fullName || "",
-        gender:
-          profile.gender === "female" ||
-          profile.gender === "other" ||
-          profile.gender === "prefer_not_to_say"
-            ? profile.gender
-            : "male",
-        phone: profile.phone ?? "",
-        whatsappNumber: profile.whatsappNumber ?? "",
-        dateOfBirth: profile.dateOfBirth ?? "",
-        personalEmail: profile.personalEmail ?? "",
-      });
+    if (!emailLocked) {
+      const check = personalEmailValidator.safeParse(personalEmailDraft);
+      if (!check.success) nextErrors.personalEmail = check.error.issues[0]?.message ?? "Invalid";
     }
-    if (!linksForm.formState.isDirty) {
-      linksForm.reset({
-        linkedinUrl: profile.linkedinUrl ?? "",
-        githubUrl: profile.githubUrl ?? "",
-        portfolioUrl: profile.portfolioUrl ?? "",
-      });
+    if (!phoneLocked) {
+      const check = indianPhoneValidator.safeParse(phoneDraft);
+      if (!check.success) nextErrors.phoneNo = check.error.issues[0]?.message ?? "Invalid";
     }
-  }, [profile, initialUser.fullName, personalForm, linksForm]);
-
-  const hasUnsavedChanges =
-    personalForm.formState.isDirty || linksForm.formState.isDirty || resumeFile !== null;
-
-  useEffect(() => {
-    if (!hasUnsavedChanges) return;
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges]);
-
-  const handlePersonalSubmit = async (values: PersonalValues) => {
-    try {
-      await saveStep.mutateAsync({ ...values, onboardingStep: 1 });
-      personalForm.reset(values);
-      toast.success("Personal details saved");
-      setStep(1);
-    } catch (error) {
-      toast.error("Could not save details", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+    const effectiveWhatsapp = sameAsPhone
+      ? (phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft.trim())
+      : whatsappDraft.trim();
+    if (!whatsappLocked && effectiveWhatsapp) {
+      const check = indianPhoneValidator.safeParse(effectiveWhatsapp);
+      if (!check.success) nextErrors.whatsappNo = check.error.issues[0]?.message ?? "Invalid";
     }
-  };
-
-  const handleLinksSubmit = async (values: LinksValues) => {
-    try {
-      await saveStep.mutateAsync({ ...values, onboardingStep: 2 });
-      linksForm.reset(values);
-      toast.success("Links saved");
-      setStep(2);
-    } catch (error) {
-      toast.error("Could not save links", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+    if (!dobLocked) {
+      const check = dobValidator.safeParse(dobDraft);
+      if (!check.success) nextErrors.dateOfBirth = check.error.issues[0]?.message ?? "Invalid";
     }
-  };
-
-  const handleSkipLinks = async () => {
-    try {
-      await saveStep.mutateAsync({ onboardingStep: 2 });
-      setStep(2);
-    } catch (error) {
-      toast.error("Could not advance", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+    if (!genderLocked) {
+      const check = genderValidator.safeParse(genderDraft);
+      if (!check.success) nextErrors.gender = check.error.issues[0]?.message ?? "Required";
     }
-  };
-
-  const handleFinish = async (skipResume: boolean) => {
-    try {
-      if (!skipResume && resumeFile) {
-        await uploadResume.mutateAsync({ file: resumeFile, setAsPrimary });
-      }
-      await saveStep.mutateAsync({ onboardingStep: 3, onboardingComplete: true });
-      setResumeFile(null);
-      toast.success("You're all set!", "Welcome to MUJ Kite.");
-      router.replace("/home");
-      router.refresh();
-    } catch (error) {
-      toast.error("Could not finish onboarding", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+    if (!aadhaarLocked && aadhaarDraft.trim()) {
+      const check = aadhaarValidator.safeParse(aadhaarDraft);
+      if (!check.success) nextErrors.aadhaarNo = check.error.issues[0]?.message ?? "Invalid";
     }
-  };
+    if (!panLocked && panDraft.trim()) {
+      const check = panValidator.safeParse(panDraft);
+      if (!check.success) nextErrors.panNo = check.error.issues[0]?.message ?? "Invalid";
+    }
 
-  const handleRequestLogout = () => {
-    if (hasUnsavedChanges) {
-      setExitConfirmOpen(true);
+    if (Object.keys(nextErrors).length > 0) {
+      setPersonalErrors(nextErrors);
       return;
     }
-    logout.mutate();
+    setPersonalErrors({});
+
+    const payload = pickNullOnlyPayload(
+      personal,
+      {
+        name: nameLocked ? undefined : nameDraft.trim(),
+        personalEmail: emailLocked ? undefined : personalEmailDraft.trim(),
+        phoneNo: phoneLocked ? undefined : phoneDraft.trim(),
+        whatsappNo: whatsappLocked || !effectiveWhatsapp ? undefined : effectiveWhatsapp,
+        dateOfBirth: dobLocked ? undefined : dobDraft.trim(),
+        gender: genderLocked ? undefined : genderDraft,
+        aadhaarNo:
+          aadhaarLocked || !aadhaarDraft.trim() || isMaskedIdentityValue(aadhaarDraft)
+            ? undefined
+            : aadhaarDraft.trim(),
+        panNo:
+          panLocked || !panDraft.trim() || isMaskedIdentityValue(panDraft)
+            ? undefined
+            : panDraft.trim().toUpperCase(),
+      },
+      [
+        "name",
+        "personalEmail",
+        "phoneNo",
+        "whatsappNo",
+        "dateOfBirth",
+        "gender",
+        "aadhaarNo",
+        "panNo",
+      ] as const,
+    );
+
+    if (Object.keys(payload).length === 0) {
+      toast.info("Nothing new to save");
+      setManualStep(1);
+      return;
+    }
+
+    try {
+      await savePersonal.mutateAsync(payload);
+      toast.success("Personal details saved");
+      setManualStep(1);
+    } catch (error) {
+      if (isApiError(error)) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(error.fields ?? {})) {
+          if (msgs[0]) mapped[k] = msgs[0];
+        }
+        setPersonalErrors(mapped);
+        if (Object.keys(mapped).length === 0) {
+          toast.error(error.message);
+        }
+      } else {
+        toast.error("Could not save personal details");
+      }
+    }
   };
 
-  const isBusy = saveStep.isPending || uploadResume.isPending;
+  const handleAcademicSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const programLocked = isFieldPopulated(academic?.programId);
+    const admLocked = isFieldPopulated(academic?.admissionYear);
+    const gradLocked = isFieldPopulated(academic?.graduationYear);
+
+    if (!programLocked && !selectedProgramId) {
+      nextErrors.programId = "Select your degree and program";
+    }
+
+    const effectiveAdm = admLocked ? academic?.admissionYear : Number(admissionYearDraft);
+    if (!admLocked) {
+      const check = yearValidator.safeParse(admissionYearDraft);
+      if (!check.success) nextErrors.admissionYear = check.error.issues[0]?.message ?? "Invalid";
+    }
+
+    const effectiveGrad = gradLocked ? academic?.graduationYear : Number(graduationYearDraft);
+    if (!gradLocked) {
+      const check = yearValidator.safeParse(graduationYearDraft);
+      if (!check.success) nextErrors.graduationYear = check.error.issues[0]?.message ?? "Invalid";
+    }
+
+    if (
+      typeof effectiveAdm === "number" &&
+      Number.isInteger(effectiveAdm) &&
+      typeof effectiveGrad === "number" &&
+      Number.isInteger(effectiveGrad) &&
+      effectiveGrad < effectiveAdm
+    ) {
+      nextErrors.graduationYear = "Graduation year cannot be before admission year";
+    }
+
+    const newSemesters: Array<{ semester: number; sgpa: number }> = [];
+    for (let sem = 1; sem <= semesterCount; sem += 1) {
+      const saved = savedSemesterMap.get(sem);
+      if (toFiniteNumber(saved) !== null) continue;
+      const raw = (sgpaDrafts[sem] ?? "").trim();
+      if (!raw) continue;
+      const check = sgpaValidator.safeParse(raw);
+      if (!check.success) {
+        nextErrors[`sgpa_${sem}`] = check.error.issues[0]?.message ?? "Invalid SGPA";
+      } else {
+        newSemesters.push({ semester: sem, sgpa: Number(raw) });
+      }
+    }
+
+    const hasExistingSgpa = Array.from(savedSemesterMap.values()).some(
+      (v) => toFiniteNumber(v) !== null,
+    );
+    if (!hasExistingSgpa && newSemesters.length === 0) {
+      nextErrors.semesterResults = "Enter at least one semester SGPA";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setAcademicErrors(nextErrors);
+      return;
+    }
+    setAcademicErrors({});
+
+    const payload = {
+      ...(programLocked || !selectedProgramId ? {} : { programId: selectedProgramId }),
+      ...(admLocked ? {} : { admissionYear: Number(admissionYearDraft) }),
+      ...(gradLocked ? {} : { graduationYear: Number(graduationYearDraft) }),
+      ...(newSemesters.length > 0 ? { semesterResults: newSemesters } : {}),
+    };
+
+    if (Object.keys(payload).length === 0) {
+      toast.info("Nothing new to save");
+      setManualStep(2);
+      return;
+    }
+
+    try {
+      await saveAcademic.mutateAsync(payload);
+      toast.success("Academic details saved");
+      setManualStep(2);
+    } catch (error) {
+      if (isApiError(error)) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(error.fields ?? {})) {
+          if (msgs[0]) mapped[k] = msgs[0];
+        }
+        setAcademicErrors(mapped);
+        if (Object.keys(mapped).length === 0) {
+          toast.error(error.message);
+        }
+      } else {
+        toast.error("Could not save academic details");
+      }
+    }
+  };
+
+  const handleResumeUpload = async () => {
+    setResumeError(null);
+    if (!resumeFile) {
+      setResumeError("Select a PDF resume first");
+      return;
+    }
+    try {
+      const uploaded = await uploadFile.mutateAsync(resumeFile);
+      await saveResume.mutateAsync([uploaded.fileId]);
+      setResumeFile(null);
+      toast.success("Resume uploaded");
+    } catch (error) {
+      if (isApiError(error)) {
+        const firstMsg = error.fields ? Object.values(error.fields)[0]?.[0] : undefined;
+        setResumeError(firstMsg ?? error.message);
+      } else {
+        setResumeError("Could not upload resume");
+      }
+    }
+  };
+
+  const class10 = qualifications.find((q) => q.qualificationType === "CLASS_10");
+  const class12 = qualifications.find((q) => q.qualificationType === "CLASS_12");
+  const docsReady =
+    Boolean(class10 && class10.documents.length > 0) &&
+    Boolean(class12 && class12.documents.length > 0) &&
+    resumes.length > 0;
+
+  const personalNamePopulated = Boolean(personal?.name && personal.name.trim().length > 0);
+  const personalEmailPopulated = Boolean(personal?.personalEmail?.trim());
+  const phonePopulated = Boolean(personal?.phoneNo?.trim());
+  const whatsappPopulated = Boolean(personal?.whatsappNo?.trim());
+  const dobPopulated = Boolean(personal?.dateOfBirth?.trim());
+  const genderPopulated = Boolean(personal?.gender?.trim());
+  const aadhaarPopulated =
+    isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
+  const panPopulated =
+    isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+
+  const programPopulated = isFieldPopulated(academic?.programId);
+  const admPopulated = isFieldPopulated(academic?.admissionYear);
+  const gradPopulated = isFieldPopulated(academic?.graduationYear);
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <header className="border-b border-border bg-surface/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 md:px-8">
-          <div className="flex items-center gap-2.5 font-semibold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
-              K
-            </span>
-            <span className="text-base tracking-tight">MUJ Kite · Setup</span>
-          </div>
-
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--fg)]">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+          <Logo />
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
               onClick={toggleTheme}
-              aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted-foreground hover:bg-surface-muted hover:text-foreground"
             >
               {resolvedTheme === "dark" ? (
-                <Sun className="h-5 w-5" aria-hidden="true" />
+                <Sun className="size-4" aria-hidden="true" />
               ) : (
-                <Moon className="h-5 w-5" aria-hidden="true" />
+                <Moon className="size-4" aria-hidden="true" />
               )}
-            </button>
-            <Button type="button" variant="ghost" size="sm" onClick={handleRequestLogout}>
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Log out</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExitConfirmOpen(true)}
+            >
+              <LogOut className="size-3.5" aria-hidden="true" />
+              Sign out
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pt-6 pb-28 md:px-8 md:py-10">
-        <div className="grid gap-8 md:grid-cols-[260px_1fr]">
-          <aside aria-label="Onboarding steps">
-            <Stepper steps={ONBOARDING_STEPS} currentStep={step} orientation="responsive" />
-          </aside>
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Complete your Atlantic profile
+          </h1>
+          <p className="text-sm text-[var(--fg-muted)]">
+            Your progress saves as you complete each step. Any field saved to your profile locks
+            automatically — contact the placement cell if a correction is needed later.
+          </p>
+        </div>
 
-          <Card className="p-5 md:p-7">
-            {step === 0 ? (
-              <motion.form
-                key="step-0"
-                variants={fadeUp}
-                initial="hidden"
-                animate="show"
-                onSubmit={personalForm.handleSubmit(handlePersonalSubmit)}
-                className="space-y-4"
-                noValidate
-              >
-                <div className="mb-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                    Personal details
-                  </h1>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Enter your official name, contact numbers, and date of birth.
-                  </p>
-                </div>
+        <Stepper steps={ONBOARDING_STEPS} currentStep={step} />
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="onb-full-name">Full name</Label>
-                  <Input
-                    id="onb-full-name"
-                    autoComplete="name"
-                    placeholder="Enter your full name"
-                    aria-invalid={personalForm.formState.errors.fullName ? "true" : undefined}
-                    {...personalForm.register("fullName")}
-                  />
-                  {personalForm.formState.errors.fullName ? (
-                    <p role="alert" className="text-xs font-medium text-danger">
-                      {personalForm.formState.errors.fullName.message}
-                    </p>
-                  ) : null}
-                </div>
-
+        <motion.div variants={fadeUp} initial="hidden" animate="show" key={step}>
+          {step === 0 ? (
+            <Card className="p-6">
+              <form onSubmit={handlePersonalSubmit} className="space-y-4" noValidate>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="onb-phone">Phone number</Label>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-name">Full name *</Label>
+                      {personalNamePopulated ? <LockBadge /> : null}
+                    </div>
                     <Input
-                      id="onb-phone"
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      placeholder="9876543210"
-                      aria-invalid={personalForm.formState.errors.phone ? "true" : undefined}
-                      {...personalForm.register("phone")}
+                      id="ob-name"
+                      value={personalNamePopulated ? (personal?.name ?? "") : nameDraft}
+                      disabled={personalNamePopulated}
+                      title={personalNamePopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="Aarav Sharma"
+                      onChange={(e) => setNameDraft(e.target.value)}
                     />
-                    {personalForm.formState.errors.phone ? (
-                      <p role="alert" className="text-xs font-medium text-danger">
-                        {personalForm.formState.errors.phone.message}
-                      </p>
+                    {personalErrors.name ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.name}</p>
                     ) : null}
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="onb-whatsapp">WhatsApp number</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-personal-email">Personal email *</Label>
+                      {personalEmailPopulated ? <LockBadge /> : null}
+                    </div>
                     <Input
-                      id="onb-whatsapp"
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder="9876543210"
-                      disabled={sameAsPhone}
-                      aria-invalid={
-                        personalForm.formState.errors.whatsappNumber ? "true" : undefined
+                      id="ob-personal-email"
+                      type="email"
+                      value={
+                        personalEmailPopulated
+                          ? (personal?.personalEmail ?? "")
+                          : personalEmailDraft
                       }
-                      {...personalForm.register("whatsappNumber")}
+                      disabled={personalEmailPopulated}
+                      title={personalEmailPopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="name@gmail.com"
+                      onChange={(e) => setPersonalEmailDraft(e.target.value)}
                     />
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={sameAsPhone}
-                        onChange={(e) => setSameAsPhone(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-border accent-primary"
-                      />
-                      <span>Same as phone number</span>
-                    </label>
-                    {personalForm.formState.errors.whatsappNumber ? (
-                      <p role="alert" className="text-xs font-medium text-danger">
-                        {personalForm.formState.errors.whatsappNumber.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="onb-dob">Date of birth</Label>
-                    <Input
-                      id="onb-dob"
-                      type="date"
-                      autoComplete="bday"
-                      aria-invalid={personalForm.formState.errors.dateOfBirth ? "true" : undefined}
-                      {...personalForm.register("dateOfBirth")}
-                    />
-                    {personalForm.formState.errors.dateOfBirth ? (
-                      <p role="alert" className="text-xs font-medium text-danger">
-                        {personalForm.formState.errors.dateOfBirth.message}
-                      </p>
+                    {personalErrors.personalEmail ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.personalEmail}</p>
                     ) : null}
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="onb-gender">Gender</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-gender">Gender *</Label>
+                      {genderPopulated ? <LockBadge /> : null}
+                    </div>
                     <select
-                      id="onb-gender"
-                      className="flex min-h-11 w-full rounded-sm border border-border bg-surface px-3.5 py-2 text-[15px] text-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      {...personalForm.register("gender")}
+                      id="ob-gender"
+                      value={genderPopulated ? (personal?.gender ?? "") : genderDraft}
+                      disabled={genderPopulated}
+                      title={genderPopulated ? LOCK_TOOLTIP : undefined}
+                      onChange={(e) => setGenderDraft(e.target.value)}
+                      className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-70"
                     >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
+                      <option value="">Select gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
                     </select>
+                    {personalErrors.gender ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.gender}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-phone">Mobile number *</Label>
+                      {phonePopulated ? <LockBadge /> : null}
+                    </div>
+                    <Input
+                      id="ob-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={phonePopulated ? (personal?.phoneNo ?? "") : phoneDraft}
+                      disabled={phonePopulated}
+                      title={phonePopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="9876543210"
+                      onChange={(e) => setPhoneDraft(e.target.value)}
+                    />
+                    {personalErrors.phoneNo ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.phoneNo}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-whatsapp">WhatsApp number</Label>
+                      {whatsappPopulated ? (
+                        <LockBadge />
+                      ) : (
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--fg-muted)]">
+                          <input
+                            type="checkbox"
+                            checked={sameAsPhone}
+                            onChange={(e) => {
+                              setSameAsPhone(e.target.checked);
+                              if (e.target.checked) {
+                                setWhatsappDraft(
+                                  phonePopulated ? (personal?.phoneNo ?? "") : phoneDraft,
+                                );
+                              }
+                            }}
+                            className="size-3.5 accent-[var(--accent)]"
+                          />
+                          Same as phone
+                        </label>
+                      )}
+                    </div>
+                    <Input
+                      id="ob-whatsapp"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={
+                        whatsappPopulated
+                          ? (personal?.whatsappNo ?? "")
+                          : sameAsPhone
+                            ? phonePopulated
+                              ? (personal?.phoneNo ?? "")
+                              : phoneDraft
+                            : whatsappDraft
+                      }
+                      disabled={whatsappPopulated || sameAsPhone}
+                      title={whatsappPopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="9876543210"
+                      onChange={(e) => setWhatsappDraft(e.target.value)}
+                    />
+                    {personalErrors.whatsappNo ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.whatsappNo}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-dob">Date of birth *</Label>
+                      {dobPopulated ? <LockBadge /> : null}
+                    </div>
+                    <Input
+                      id="ob-dob"
+                      type="date"
+                      value={dobPopulated ? (personal?.dateOfBirth ?? "") : dobDraft}
+                      disabled={dobPopulated}
+                      title={dobPopulated ? LOCK_TOOLTIP : undefined}
+                      onChange={(e) => setDobDraft(e.target.value)}
+                    />
+                    {personalErrors.dateOfBirth ? (
+                      <p className="text-xs text-[var(--danger)]">{personalErrors.dateOfBirth}</p>
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="onb-personal-email">Personal email (optional)</Label>
-                  <Input
-                    id="onb-personal-email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="name@gmail.com"
-                    aria-invalid={personalForm.formState.errors.personalEmail ? "true" : undefined}
-                    {...personalForm.register("personalEmail")}
-                  />
-                  {personalForm.formState.errors.personalEmail ? (
-                    <p role="alert" className="text-xs font-medium text-danger">
-                      {personalForm.formState.errors.personalEmail.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md md:static md:flex md:justify-end md:border-0 md:bg-transparent md:p-0 md:pt-4">
-                  <Button type="submit" size="lg" loading={isBusy} className="w-full md:w-auto">
-                    Continue
-                  </Button>
-                </div>
-              </motion.form>
-            ) : null}
-
-            {step === 1 ? (
-              <motion.form
-                key="step-1"
-                variants={fadeUp}
-                initial="hidden"
-                animate="show"
-                onSubmit={linksForm.handleSubmit(handleLinksSubmit)}
-                className="space-y-4"
-                noValidate
-              >
-                <div className="mb-2 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                      Profiles &amp; links
-                    </h1>
-                    <Badge variant="neutral">Optional · Pending backend support</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    Add your developer or portfolio links if you like, or skip straight to your
-                    resume.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="onb-linkedin">LinkedIn URL (optional)</Label>
-                  <Input
-                    id="onb-linkedin"
-                    type="url"
-                    placeholder="https://linkedin.com/in/your-handle"
-                    aria-invalid={linksForm.formState.errors.linkedinUrl ? "true" : undefined}
-                    {...linksForm.register("linkedinUrl")}
-                  />
-                  {linksForm.formState.errors.linkedinUrl ? (
-                    <p role="alert" className="text-xs font-medium text-danger">
-                      {linksForm.formState.errors.linkedinUrl.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="onb-github">GitHub URL (optional)</Label>
-                  <Input
-                    id="onb-github"
-                    type="url"
-                    placeholder="https://github.com/your-handle"
-                    aria-invalid={linksForm.formState.errors.githubUrl ? "true" : undefined}
-                    {...linksForm.register("githubUrl")}
-                  />
-                  {linksForm.formState.errors.githubUrl ? (
-                    <p role="alert" className="text-xs font-medium text-danger">
-                      {linksForm.formState.errors.githubUrl.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="onb-portfolio">Portfolio URL (optional)</Label>
-                  <Input
-                    id="onb-portfolio"
-                    type="url"
-                    placeholder="https://your-site.dev"
-                    aria-invalid={linksForm.formState.errors.portfolioUrl ? "true" : undefined}
-                    {...linksForm.register("portfolioUrl")}
-                  />
-                  {linksForm.formState.errors.portfolioUrl ? (
-                    <p role="alert" className="text-xs font-medium text-danger">
-                      {linksForm.formState.errors.portfolioUrl.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="pb-safe fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md md:static md:justify-between md:border-0 md:bg-transparent md:p-0 md:pt-4">
-                  <Button
+                {/* Collapsed optional identity details (Aadhaar / PAN with autocomplete off) */}
+                <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40">
+                  <button
                     type="button"
-                    variant="secondary"
-                    size="lg"
-                    disabled={isBusy}
-                    onClick={() => setStep(0)}
+                    aria-expanded={identityOpen}
+                    onClick={() => setIdentityOpen((prev) => !prev)}
+                    className="flex min-h-11 w-full items-center justify-between px-4 py-2 text-left text-sm font-medium"
                   >
-                    Back
+                    <span>Optional identity details (Aadhaar &amp; PAN)</span>
+                    {identityOpen ? (
+                      <ChevronUp className="size-4 text-[var(--fg-muted)]" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="size-4 text-[var(--fg-muted)]" aria-hidden="true" />
+                    )}
+                  </button>
+                  {identityOpen ? (
+                    <div className="grid gap-4 border-t border-[var(--border)] p-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="ob-aadhaar">Aadhaar number</Label>
+                          {aadhaarPopulated ? <LockBadge /> : null}
+                        </div>
+                        <Input
+                          id="ob-aadhaar"
+                          autoComplete="off"
+                          inputMode="numeric"
+                          maxLength={12}
+                          value={aadhaarPopulated ? (personal?.aadhaarNo ?? "") : aadhaarDraft}
+                          disabled={aadhaarPopulated}
+                          title={aadhaarPopulated ? LOCK_TOOLTIP : undefined}
+                          placeholder="12 digits (starts 2–9)"
+                          onChange={(e) => setAadhaarDraft(e.target.value)}
+                        />
+                        {personalErrors.aadhaarNo ? (
+                          <p className="text-xs text-[var(--danger)]">{personalErrors.aadhaarNo}</p>
+                        ) : null}
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="ob-pan">PAN number</Label>
+                          {panPopulated ? <LockBadge /> : null}
+                        </div>
+                        <Input
+                          id="ob-pan"
+                          autoComplete="off"
+                          maxLength={10}
+                          value={panPopulated ? (personal?.panNo ?? "") : panDraft}
+                          disabled={panPopulated}
+                          title={panPopulated ? LOCK_TOOLTIP : undefined}
+                          placeholder="ABCDE1234F"
+                          onChange={(e) => setPanDraft(e.target.value.toUpperCase())}
+                        />
+                        {personalErrors.panNo ? (
+                          <p className="text-xs text-[var(--danger)]">{personalErrors.panNo}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <Button type="submit" loading={savePersonal.isPending}>
+                    Save and continue
                   </Button>
-                  <div className="flex flex-1 justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="lg"
-                      disabled={isBusy}
-                      onClick={() => void handleSkipLinks()}
-                    >
-                      Skip
-                    </Button>
-                    <Button type="submit" size="lg" loading={isBusy}>
-                      Continue
-                    </Button>
+                </div>
+              </form>
+            </Card>
+          ) : null}
+
+          {step === 1 ? (
+            <Card className="p-6">
+              <form onSubmit={handleAcademicSubmit} className="space-y-5" noValidate>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {programPopulated ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="ob-degree-ro">Degree</Label>
+                          <LockBadge />
+                        </div>
+                        <Input
+                          id="ob-degree-ro"
+                          value={`${academic?.degreeName ?? ""} (${academic?.degreeCode ?? ""})`}
+                          disabled
+                          title={LOCK_TOOLTIP}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="ob-program-ro">Specialization &amp; mode</Label>
+                          <LockBadge />
+                        </div>
+                        <Input
+                          id="ob-program-ro"
+                          value={`${academic?.specialization ?? ""} · ${academic?.mode ?? ""}`}
+                          disabled
+                          title={LOCK_TOOLTIP}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="ob-degree">Degree *</Label>
+                        <select
+                          id="ob-degree"
+                          value={selectedDegreeId ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value ? Number(e.target.value) : null;
+                            setSelectedDegreeId(val);
+                            setSelectedProgramId(null);
+                          }}
+                          className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                        >
+                          <option value="">Select degree</option>
+                          {degrees.map((d) => (
+                            <option key={d.degreeId} value={d.degreeId}>
+                              {d.degreeName} ({d.degreeCode})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="ob-program">Program / Specialization *</Label>
+                        <select
+                          id="ob-program"
+                          value={selectedProgramId ?? ""}
+                          disabled={!selectedDegreeId || programsQuery.isLoading}
+                          onChange={(e) =>
+                            setSelectedProgramId(e.target.value ? Number(e.target.value) : null)
+                          }
+                          className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
+                        >
+                          <option value="">Select program</option>
+                          {programs.map((p) => (
+                            <option key={p.programId} value={p.programId}>
+                              {p.specialization} ({p.mode})
+                            </option>
+                          ))}
+                        </select>
+                        {academicErrors.programId ? (
+                          <p className="text-xs text-[var(--danger)]">{academicErrors.programId}</p>
+                        ) : null}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-adm-year">Admission year *</Label>
+                      {admPopulated ? <LockBadge /> : null}
+                    </div>
+                    <Input
+                      id="ob-adm-year"
+                      inputMode="numeric"
+                      value={admPopulated ? String(academic?.admissionYear ?? "") : admissionYearDraft}
+                      disabled={admPopulated}
+                      title={admPopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="2024"
+                      onChange={(e) => setAdmissionYearDraft(e.target.value)}
+                    />
+                    {academicErrors.admissionYear ? (
+                      <p className="text-xs text-[var(--danger)]">{academicErrors.admissionYear}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="ob-grad-year">Graduation year *</Label>
+                      {gradPopulated ? <LockBadge /> : null}
+                    </div>
+                    <Input
+                      id="ob-grad-year"
+                      inputMode="numeric"
+                      value={
+                        gradPopulated ? String(academic?.graduationYear ?? "") : graduationYearDraft
+                      }
+                      disabled={gradPopulated}
+                      title={gradPopulated ? LOCK_TOOLTIP : undefined}
+                      placeholder="2028"
+                      onChange={(e) => setGraduationYearDraft(e.target.value)}
+                    />
+                    {academicErrors.graduationYear ? (
+                      <p className="text-xs text-[var(--danger)]">{academicErrors.graduationYear}</p>
+                    ) : null}
                   </div>
                 </div>
-              </motion.form>
-            ) : null}
 
-            {step === 2 ? (
-              <motion.div
-                key="step-2"
-                variants={fadeUp}
-                initial="hidden"
-                animate="show"
-                className="space-y-5"
-              >
-                <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                    Upload your resume
-                  </h1>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Add a PDF resume (up to 2 MB) to apply quickly when drives open.
-                  </p>
-                </div>
-
-                <FileDropzone
-                  file={resumeFile}
-                  onFileChange={setResumeFile}
-                  disabled={isBusy}
-                />
-
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={setAsPrimary}
-                    onChange={(e) => setSetAsPrimary(e.target.checked)}
-                    className="h-4 w-4 rounded border-border accent-primary"
-                  />
-                  <span>Set as primary resume</span>
-                </label>
-
-                {!resumeFile ? (
-                  <div
-                    role="note"
-                    className="flex items-start gap-2.5 rounded-md border border-warning/35 bg-warning-soft p-3.5 text-xs text-warning-soft-foreground"
-                  >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      You can skip this step for now, but applying to placement drives requires at
-                      least one uploaded resume.
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label>Semester SGPAs (at least one semester required)</Label>
+                    <span className="text-xs text-[var(--fg-muted)]">
+                      0.00 to 10.00 · up to 2 decimals
                     </span>
                   </div>
-                ) : null}
+                  <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                    {Array.from({ length: semesterCount }, (_, i) => i + 1).map((sem) => {
+                      const existingSgpa = savedSemesterMap.get(sem);
+                      const isLocked = toFiniteNumber(existingSgpa) !== null;
+                      return (
+                        <div key={sem} className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <Label htmlFor={`ob-sem-${sem}`} className="text-xs">
+                              Sem {sem}
+                            </Label>
+                            {isLocked ? (
+                              <span title={LOCK_TOOLTIP} className="inline-flex">
+                                <Lock
+                                  className="size-3 text-[var(--fg-muted)]"
+                                  aria-label={LOCK_TOOLTIP}
+                                />
+                              </span>
+                            ) : null}
+                          </div>
+                          <Input
+                            id={`ob-sem-${sem}`}
+                            inputMode="decimal"
+                            value={isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")}
+                            disabled={isLocked}
+                            title={isLocked ? LOCK_TOOLTIP : undefined}
+                            placeholder="8.50"
+                            onChange={(e) =>
+                              setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
+                            }
+                          />
+                          {academicErrors[`sgpa_${sem}`] ? (
+                            <p className="text-[11px] text-[var(--danger)]">
+                              {academicErrors[`sgpa_${sem}`]}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {academicErrors.semesterResults ? (
+                    <p className="text-xs text-[var(--danger)]" role="alert">
+                      {academicErrors.semesterResults}
+                    </p>
+                  ) : null}
+                </div>
 
-                <div className="pb-safe fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md md:static md:justify-between md:border-0 md:bg-transparent md:p-0 md:pt-4">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="lg"
-                    disabled={isBusy}
-                    onClick={() => setStep(1)}
-                  >
+                <div className="flex items-center justify-between pt-2">
+                  <Button type="button" variant="outline" onClick={() => setManualStep(0)}>
                     Back
                   </Button>
-                  <div className="flex flex-1 justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="lg"
-                      disabled={isBusy}
-                      onClick={() => handleFinish(true)}
-                    >
-                      Skip for now
-                    </Button>
-                    <Button
-                      type="button"
-                      size="lg"
-                      loading={isBusy}
-                      disabled={!resumeFile}
-                      onClick={() => handleFinish(false)}
-                    >
-                      Finish setup
-                    </Button>
+                  <Button type="submit" loading={saveAcademic.isPending}>
+                    Save and continue
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          ) : null}
+
+          {step === 2 ? (
+            <Card className="space-y-5 p-6">
+              {capabilities.fileManager ? (
+                <>
+                  <QualificationQuickCard
+                    type="CLASS_10"
+                    label="Class 10 qualification"
+                    existing={class10}
+                    onSaved={() => void qualificationsQuery.refetch()}
+                  />
+                  <QualificationQuickCard
+                    type="CLASS_12"
+                    label="Class 12 qualification"
+                    existing={class12}
+                    onSaved={() => void qualificationsQuery.refetch()}
+                  />
+
+                  <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">Resume (PDF)</p>
+                      {resumes.length > 0 ? (
+                        <Badge variant="success">{resumes.length} uploaded</Badge>
+                      ) : (
+                        <Badge variant="neutral">Pending</Badge>
+                      )}
+                    </div>
+                    {resumes.length > 0 ? (
+                      <p className="text-xs text-[var(--fg-muted)]">
+                        Latest: {resumes[0]?.fileName}
+                      </p>
+                    ) : null}
+                    <FileDropzone
+                      file={resumeFile}
+                      onFileChange={setResumeFile}
+                      maxBytes={MAX_RESUME_BYTES}
+                      label="Attach PDF resume (max 2 MB)"
+                      disabled={uploadFile.isPending || saveResume.isPending}
+                    />
+                    {resumeError ? (
+                      <p className="text-xs text-[var(--danger)]" role="alert">
+                        {resumeError}
+                      </p>
+                    ) : null}
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!resumeFile}
+                        loading={uploadFile.isPending || saveResume.isPending}
+                        onClick={handleResumeUpload}
+                      >
+                        Upload resume
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-5">
+                  <Info className="mt-0.5 size-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">Document upload is coming soon</p>
+                    <p className="text-sm text-[var(--fg-muted)]">
+                      Finish adding your Class 10 marksheet, Class 12 marksheet, and resume later
+                      from your profile once File Manager opens.
+                    </p>
                   </div>
                 </div>
-              </motion.div>
-            ) : null}
-          </Card>
-        </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <Button type="button" variant="outline" onClick={() => setManualStep(1)}>
+                  Back
+                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      router.push("/home");
+                      router.refresh();
+                    }}
+                  >
+                    Finish later
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={capabilities.fileManager && !docsReady}
+                    onClick={() => {
+                      toast.success("Welcome to MUJ ATLANTIC!");
+                      router.push("/home");
+                      router.refresh();
+                    }}
+                  >
+                    Complete onboarding
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ) : null}
+        </motion.div>
       </main>
 
       <ConfirmDialog
         open={exitConfirmOpen}
         onOpenChange={setExitConfirmOpen}
-        title="Leave onboarding?"
-        description="You have unsaved changes on this step. Logging out now will discard them."
-        confirmLabel="Log out anyway"
-        variant="danger"
-        onConfirm={() => {
-          setExitConfirmOpen(false);
-          logout.mutate();
+        title="Sign out now?"
+        description="Any fields you already saved remain on your profile. You will resume at your first incomplete step on next login."
+        confirmLabel="Sign out"
+        onConfirm={async () => {
+          await logout.mutateAsync();
+          router.push("/login");
+          router.refresh();
         }}
+        loading={logout.isPending}
       />
     </div>
   );

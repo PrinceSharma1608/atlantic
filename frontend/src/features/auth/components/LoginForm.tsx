@@ -79,7 +79,7 @@ export function LoginForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Log in to MUJ Kite</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Log in to MUJ ATLANTIC</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Access placement drives, applications, and announcements.
         </p>

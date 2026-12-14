@@ -1,14 +1,19 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import { StatusBadge } from "@/components/domain/StatusBadge";
-import { formatCgpa } from "@/lib/utils/format";
+import { formatCgpa, toFiniteNumber } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
-import type { Eligibility, EligibilityRules, StudentAcademics, StudentProfile } from "@/types/domain";
+import type {
+  AcademicDetails,
+  BiodataQualification,
+  Eligibility,
+  EligibilityRules,
+} from "@/types/domain";
 
 export interface EligibilityPanelProps {
   eligibility: Eligibility;
   rules: EligibilityRules;
-  profile?: StudentProfile;
-  academics?: StudentAcademics;
+  academics?: AcademicDetails;
+  qualifications?: BiodataQualification[];
 }
 
 interface RuleCheckRow {
@@ -19,14 +24,17 @@ interface RuleCheckRow {
 }
 
 function getQualificationPercentage(
-  profile: StudentProfile | undefined,
-  qualType: "10th" | "12th",
+  qualifications: BiodataQualification[] | undefined,
+  qualType: "CLASS_10" | "CLASS_12",
 ): number | null {
-  const qual = profile?.qualifications.find((q) => q.type === qualType);
+  const qual = qualifications?.find((q) => q.qualificationType === qualType);
   if (!qual) return null;
-  if (qual.percentage !== null) return qual.percentage;
-  if (qual.cgpa !== null && qual.scale) {
-    return Number(((qual.cgpa / qual.scale) * 100).toFixed(1));
+  const pct = toFiniteNumber(qual.percentage);
+  if (pct !== null) return pct;
+  const cgpa = toFiniteNumber(qual.cgpa);
+  const scale = toFiniteNumber(qual.cgpaScale);
+  if (cgpa !== null && scale !== null && scale > 0) {
+    return Number(((cgpa / scale) * 100).toFixed(1));
   }
   return null;
 }
@@ -35,17 +43,18 @@ function getQualificationPercentage(
 export function EligibilityPanel({
   eligibility,
   rules,
-  profile,
   academics,
+  qualifications,
 }: EligibilityPanelProps) {
   const rows: RuleCheckRow[] = [];
+  const cgpaVal = toFiniteNumber(academics?.cgpa);
 
   if (rules.minCgpa !== null) {
     rows.push({
       label: "Minimum CGPA",
       requirement: `≥ ${formatCgpa(rules.minCgpa)}`,
-      actual: academics ? formatCgpa(academics.cgpa) : "—",
-      passed: academics ? academics.cgpa >= rules.minCgpa : null,
+      actual: cgpaVal !== null ? formatCgpa(cgpaVal) : "Awaiting",
+      passed: cgpaVal !== null ? cgpaVal >= rules.minCgpa : null,
     });
   }
 
@@ -59,25 +68,27 @@ export function EligibilityPanel({
   }
 
   if (rules.branches.length > 0) {
+    const spec = academics?.specialization;
     rows.push({
       label: "Eligible branches",
       requirement: rules.branches.join(", "),
-      actual: profile ? profile.specialization : "—",
-      passed: profile ? rules.branches.includes(profile.specialization) : null,
+      actual: spec ?? "—",
+      passed: spec ? rules.branches.includes(spec) : null,
     });
   }
 
   if (rules.batches.length > 0) {
+    const grad = academics?.graduationYear;
     rows.push({
       label: "Graduation batch",
       requirement: rules.batches.join(", "),
-      actual: profile ? String(profile.graduationYear) : "—",
-      passed: profile ? rules.batches.includes(profile.graduationYear) : null,
+      actual: grad ? String(grad) : "—",
+      passed: grad ? rules.batches.includes(grad) : null,
     });
   }
 
   if (rules.min10th !== null) {
-    const tenthPct = getQualificationPercentage(profile, "10th");
+    const tenthPct = getQualificationPercentage(qualifications, "CLASS_10");
     rows.push({
       label: "10th percentage",
       requirement: `≥ ${rules.min10th}%`,
@@ -87,7 +98,7 @@ export function EligibilityPanel({
   }
 
   if (rules.min12th !== null) {
-    const twelfthPct = getQualificationPercentage(profile, "12th");
+    const twelfthPct = getQualificationPercentage(qualifications, "CLASS_12");
     rows.push({
       label: "12th percentage",
       requirement: `≥ ${rules.min12th}%`,

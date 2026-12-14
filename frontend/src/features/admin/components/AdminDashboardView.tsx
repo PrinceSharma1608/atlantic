@@ -4,7 +4,9 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, FileSpreadsheet, ShieldAlert, Users } from "lucide-react";
 import { motion } from "framer-motion";
 import { StatCard } from "@/components/data/StatCard";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { ErrorState } from "@/components/feedback/ErrorState";
+import { capabilities } from "@/lib/config/capabilities";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { staggerContainer } from "@/components/motion/variants";
@@ -29,6 +31,18 @@ export function AdminDashboardView() {
     flagged: "flagged",
   });
   const importsQuery = useAdminImportsQuery();
+
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Placement Overview" description="TPO Administration" />
+        <ComingSoonState
+          title="TPO admin overview is coming soon"
+          description="Placement cell metrics and imports will connect once admin backend endpoints are live."
+        />
+      </div>
+    );
+  }
 
   const isLoading =
     allStudents.isPending ||

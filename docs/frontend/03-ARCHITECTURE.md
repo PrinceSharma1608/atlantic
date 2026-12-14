@@ -80,7 +80,7 @@ app/ (routes)  →  features/  →  components/  →  lib/
 - Mutations invalidate by key; optimistic updates only for mark-read and save-job.
 
 ## Auth layer
-- `src/proxy.ts` (Next.js 16): reads `kite_session`; if absent/expired (JWT `exp` decoded, not verified) redirect to `/login?next=…`; role check by path prefix (`/admin` needs `role=tpo` from JWT claims).
+- `src/proxy.ts` (Next.js 16): reads `atlantic_session`; if absent/expired (JWT `exp` decoded, not verified) redirect to `/login?next=…`; role check by path prefix (`/admin` needs `role=tpo` from JWT claims).
 - `lib/auth/session.ts` (server): `getSession()` returns `{ token, user }` for server components.
 - `features/auth/useSession()` (client): wraps `GET /api/auth/session` (returns user or 401).
 - After login the user is routed by state: `must_change_password` → set-password; `!onboarding_complete` → onboarding; otherwise `next` or `/home`.
@@ -117,10 +117,11 @@ app/ (routes)  →  features/  →  components/  →  lib/
 `.env.example`:
 ```
 BACKEND_URL=http://127.0.0.1:8000
-NEXT_PUBLIC_APP_NAME="MUJ Kite"
+NEXT_PUBLIC_APP_NAME="MUJ ATLANTIC"
 NEXT_PUBLIC_USE_MOCKS=false
+NEXT_PUBLIC_FILE_MANAGER_READY=false
 NEXT_PUBLIC_SENTRY_DSN=
-SESSION_COOKIE_NAME=kite_session
+SESSION_COOKIE_NAME=atlantic_session
 ALLOWED_EMAIL_DOMAIN=muj.manipal.edu
 ```
 `BACKEND_URL` is server-only; the browser never sees it.

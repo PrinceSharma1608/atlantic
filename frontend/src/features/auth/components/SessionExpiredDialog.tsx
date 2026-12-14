@@ -59,7 +59,7 @@ export function SessionExpiredDialog() {
           }
         }}
         title="Your 1-hour session has ended"
-        description="For your security, MUJ Kite sessions expire after 1 hour without automatic background renewal."
+        description="For your security, MUJ ATLANTIC sessions expire after 1 hour without automatic background renewal."
         maxWidthClassName="md:max-w-md"
         footer={
           <>

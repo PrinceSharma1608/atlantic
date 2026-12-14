@@ -5,13 +5,15 @@ import Link from "next/link";
 import { ArrowLeft, CalendarClock, CheckCircle2, MapPin } from "lucide-react";
 import { EligibilityPanel } from "@/components/domain/EligibilityPanel";
 import { StatusBadge } from "@/components/domain/StatusBadge";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { ErrorState } from "@/components/feedback/ErrorState";
+import { capabilities } from "@/lib/config/capabilities";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useJobDetailQuery } from "@/features/jobs/hooks/use-jobs";
-import { useAcademicsQuery, useProfileQuery } from "@/features/profile/hooks/use-profile";
+import { useAcademicDetailsQuery, useQualificationsQuery } from "@/features/profile/hooks/use-profile";
 import { isApiError } from "@/lib/api/errors";
 import { formatDate, formatRelativeDate } from "@/lib/utils/date";
 import { formatCtcLpa, formatStipend } from "@/lib/utils/format";
@@ -25,9 +27,18 @@ export interface JobDetailViewProps {
 /** Full drive detail panel shared by desktop right pane and mobile `/jobs/[id]` route. */
 export function JobDetailView({ jobId, showBackLink = false }: JobDetailViewProps) {
   const jobQuery = useJobDetailQuery(jobId);
-  const profileQuery = useProfileQuery();
-  const academicsQuery = useAcademicsQuery();
+  const academicsQuery = useAcademicDetailsQuery();
+  const qualsQuery = useQualificationsQuery();
   const [applyOpen, setApplyOpen] = useState(false);
+
+  if (!capabilities.mockModules) {
+    return (
+      <ComingSoonState
+        title="Drive details coming soon"
+        description="Job drive details will be available once backend placement drive tables launch."
+      />
+    );
+  }
 
   if (jobQuery.isPending) {
     return <CardListSkeleton rows={4} />;
@@ -107,8 +118,8 @@ export function JobDetailView({ jobId, showBackLink = false }: JobDetailViewProp
       <EligibilityPanel
         eligibility={job.eligibility}
         rules={job.eligibilityRules}
-        profile={profileQuery.data}
         academics={academicsQuery.data}
+        qualifications={qualsQuery.data}
       />
 
       <Card className="space-y-2">

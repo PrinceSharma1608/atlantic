@@ -116,64 +116,142 @@ export interface Qualification {
   verified: boolean;
 }
 
-export interface StudentProfile {
+export interface PersonalDetails {
   regNo: string;
-  fullName: string;
-  gender: string;
-  dateOfBirth: string;
-  mujEmail: string;
-  phone: string;
-  whatsappNumber: string;
-  degree: DegreeInfo;
-  specialization: string;
-  mode: string;
-  currentSemester: number;
-  admissionYear: number;
-  graduationYear: number;
-  lateralEntry: boolean;
-  educationGapYears: number;
-  profileVerified: boolean;
-  verifiedAt: string | null;
-  qualifications: Qualification[];
-  // Proposed fields without a backing table in database/models.py yet
-  personalEmail: string;
-  linkedinUrl: string;
-  githubUrl: string;
-  portfolioUrl: string;
-  flag: {
-    isFlagged: boolean;
-    comment: string;
-  };
+  name: string | null;
+  email: string;
+  personalEmail: string | null;
+  phoneNo: string | null;
+  whatsappNo: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  aadhaarNo: string | null;
+  panNo: string | null;
 }
 
-/** Derive UI profile status badge from backend `profileVerified` + optional flag. */
+export interface AcademicSemesterResult {
+  semester: number;
+  sgpa: number | string | null;
+}
+
+export interface AcademicDetails {
+  regNo: string;
+  programId: number | null;
+  degreeId: number | null;
+  degreeCode: string | null;
+  degreeName: string | null;
+  specialization: string | null;
+  mode: string | null;
+  admissionYear: number | null;
+  graduationYear: number | null;
+  cgpa: number | string | null;
+  activeBacklogs: number;
+  totalBacklogs: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  profileVerified: number;
+  verifiedAt: string | null;
+  semesterResults: AcademicSemesterResult[];
+}
+
+export interface DegreeOption {
+  degreeId: number;
+  degreeCode: string;
+  degreeName: string;
+  level: string;
+}
+
+export interface ProgramOption {
+  programId: number;
+  degreeId: number;
+  specialization: string;
+  mode: string;
+  degreeCode: string;
+  degreeName: string;
+}
+
+export type QualificationType =
+  | "CLASS_10"
+  | "CLASS_12"
+  | "DIPLOMA"
+  | "UG"
+  | "PG"
+  | "PHD"
+  | "OTHER";
+
+export interface QualificationDocument {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface BiodataQualification {
+  qualificationId: number;
+  qualificationType: QualificationType;
+  qualificationTitle: string | null;
+  institutionName: string | null;
+  boardOrUniversity: string | null;
+  admissionYear: number | null;
+  passingYear: number | null;
+  percentage: number | string | null;
+  cgpa: number | string | null;
+  cgpaScale: number | string | null;
+  verified: number;
+  updatedAt: string;
+  documents: QualificationDocument[];
+}
+
+export interface ResumeFile {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface UploadedFileRef {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface BiodataPersonalSaveResponse {
+  message: string;
+  updatedFields: string[];
+}
+
+export interface BiodataAcademicSaveResponse {
+  message: string;
+  updatedFields: string[];
+  insertedSemesters: number[];
+}
+
+export interface BiodataQualificationSaveResponse {
+  message: string;
+  qualificationId: number;
+  updatedFields: string[];
+  attachedFiles: number[];
+}
+
+export interface BiodataResumeSaveResponse {
+  message: string;
+  attachedFiles: number[];
+}
+
+/** Derive UI profile verification badge from numeric `profileVerified` (0/1). */
 export function deriveProfileStatus(
-  profile: Pick<StudentProfile, "profileVerified" | "flag">,
-): "verified" | "flagged" | "pending" {
-  if (profile.profileVerified) return "verified";
-  if (profile.flag.isFlagged) return "flagged";
-  return "pending";
+  academic: Pick<AcademicDetails, "profileVerified"> | null | undefined,
+): "verified" | "pending" {
+  return academic?.profileVerified === 1 ? "verified" : "pending";
 }
 
 export interface SemesterRecord {
   semester: number;
   sgpa: number;
-}
-
-export interface StudentAcademics {
-  cgpa: number;
-  activeBacklogs: number;
-  totalBacklogs: number;
-  lateralEntry: boolean;
-  educationGapYears: number;
-  admissionYear: number;
-  graduationYear: number;
-  profileVerified: boolean;
-  verifiedAt: string | null;
-  // Proposed display metadata (not yet in database/models.py)
-  updatedForSemester: number;
-  updatedAt: string;
-  semesters: SemesterRecord[];
 }
 
 export interface CompletenessItem {
@@ -183,8 +261,10 @@ export interface CompletenessItem {
   href: string;
 }
 
-export interface StudentCompleteness {
+export interface ProfileCompleteness {
   percent: number;
+  completedCount: number;
+  totalCount: number;
   items: CompletenessItem[];
 }
 
@@ -208,15 +288,6 @@ export interface StudentDashboard {
   profileStatus: "pending" | "verified" | "flagged";
   upcoming: UpcomingItem[];
   recentActivity: ActivityItem[];
-}
-
-export interface ResumeItem {
-  id: number;
-  name: string;
-  createdAt: string;
-  isPrimary: boolean;
-  warnings: string[];
-  sizeBytes: number;
 }
 
 export interface PlacementCycle {

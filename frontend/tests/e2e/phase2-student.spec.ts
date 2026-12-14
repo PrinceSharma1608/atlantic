@@ -39,14 +39,51 @@ async function createOnboardedStudent(
   await page.getByRole("button", { name: /Save password and continue/i }).click();
 
   await expect(page).toHaveURL(/\/onboarding$/);
-  await page.getByLabel("Full name", { exact: true }).fill("Rohan Kapoor");
-  await page.getByLabel("Phone number", { exact: true }).fill("9876543210");
-  await page.getByLabel("Same as phone number").check();
-  await page.getByLabel("Date of birth", { exact: true }).fill("2006-05-14");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("#ob-name").fill("Rohan Kapoor");
+  await page.locator("#ob-personal-email").fill("rohan.kapoor@gmail.com");
+  await page.locator("#ob-gender").selectOption("Male");
+  await page.locator("#ob-phone").fill("9876543210");
+  await page.getByLabel("Same as phone").check();
+  await page.locator("#ob-dob").fill("2006-05-14");
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: /Skip for now/i }).click();
+  await page.locator("#ob-degree").selectOption("1");
+  await page.locator("#ob-program").selectOption("1");
+  await page.locator("#ob-adm-year").fill("2024");
+  await page.locator("#ob-grad-year").fill("2028");
+  await page.locator("#ob-sem-1").fill("8.60");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+
+  await page.locator("#CLASS_10-board").fill("CBSE");
+  await page.locator("#CLASS_10-year").fill("2022");
+  await page.locator("#CLASS_10-pct").fill("92.00");
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "Class10.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%10"),
+  });
+  await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
+  await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
+
+  await page.locator("#CLASS_12-board").fill("CBSE");
+  await page.locator("#CLASS_12-year").fill("2024");
+  await page.locator("#CLASS_12-pct").fill("89.00");
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "Class12.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%12"),
+  });
+  await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
+  await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
+
+  await page.locator('input[type="file"]').last().setInputFiles({
+    name: "Rohan_CV.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%CV"),
+  });
+  await page.getByRole("button", { name: "Upload resume" }).click();
+  await expect(page.getByText(/Latest: Rohan_CV\.pdf/i)).toBeVisible();
+  await page.getByRole("button", { name: "Complete onboarding" }).click();
   await expect(page).toHaveURL(/\/home$/);
 
   return email;
@@ -199,29 +236,20 @@ test.describe("Phase 2: Student Core", () => {
     page,
     request,
     baseURL,
-  }, testInfo) => {
+  }) => {
     const origin = baseURL ?? "http://127.0.0.1:3100";
     await createOnboardedStudent(request, page, origin, "profuser");
 
     await page.goto("/profile");
-    await expect(page.getByRole("heading", { level: 1, name: "My Profile" })).toBeVisible();
-    await expect(page.getByText(/Updated for Semester 4/i).first()).toBeVisible();
-    await expect(page.getByText(/Prior Qualifications/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Rohan Kapoor" })).toBeVisible();
+    await expect(page.getByText("Official CGPA")).toBeVisible();
+    await expect(page.getByText(/Qualifications & marksheets/i).first()).toBeVisible();
     await waitForMotionToSettle(page);
 
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual(
       [],
     );
-
-    if (
-      process.env.PW_SCREENSHOT_DIR &&
-      (testInfo.project.name === "desktop-1280" || testInfo.project.name === "mobile-375")
-    ) {
-      await page.screenshot({
-        path: `${process.env.PW_SCREENSHOT_DIR}/profile-${testInfo.project.name}.png`,
-      });
-    }
 
     // Request academic correction
     await page.getByRole("button", { name: /Request correction/i }).first().click();
@@ -232,38 +260,17 @@ test.describe("Phase 2: Student Core", () => {
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(page.getByText(/Correction request sent/i)).toBeVisible();
 
-    // Resume warnings + upload + set primary + delete
-    const warnBtn = page.getByRole("button", { name: /Resume warnings:/i });
-    await warnBtn.click();
-    await expect(page.getByText("Missing portfolio link")).toBeVisible();
-
+    // Sprint 02 Resume upload + Coming soon download + delete (no warnings/primary)
     await page.getByRole("button", { name: /Upload resume/i }).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: "Rohan_Updated.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n%Resume"),
     });
-    await page.getByRole("button", { name: "Upload PDF" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Upload", exact: true }).click();
     await expect(page.getByText("Rohan_Updated.pdf")).toBeVisible();
 
-    // Set newly uploaded resume as primary
-    await page.getByRole("button", { name: "Actions for Rohan_Updated.pdf" }).click();
-    const setPrimaryMenu = page.getByRole("menuitem", { name: "Set as primary" });
-    if (await setPrimaryMenu.isVisible()) {
-      await setPrimaryMenu.click();
-    } else {
-      await page.getByRole("button", { name: "Set as primary" }).click();
-    }
-    await expect(page.getByText(/Primary resume updated/i)).toBeVisible();
-
-    // Delete the uploaded resume
-    await page.getByRole("button", { name: "Actions for Rohan_Updated.pdf" }).click();
-    const deleteMenu = page.getByRole("menuitem", { name: "Delete" });
-    if (await deleteMenu.isVisible()) {
-      await deleteMenu.click();
-    } else {
-      await page.getByRole("button", { name: "Delete resume" }).click();
-    }
+    await page.getByRole("button", { name: "Delete Rohan_Updated.pdf" }).click();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByText("Rohan_Updated.pdf")).toHaveCount(0);
 

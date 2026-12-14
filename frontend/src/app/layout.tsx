@@ -12,10 +12,13 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "MUJ Kite",
-    template: "%s · MUJ Kite",
+    default: "MUJ ATLANTIC",
+    template: "%s · MUJ ATLANTIC",
   },
   description: "Manipal University Jaipur Training & Placement Portal",
+  icons: {
+    icon: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -27,7 +30,7 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (function() {
   try {
-    var raw = localStorage.getItem("kite-ui-prefs");
+    var raw = localStorage.getItem("atlantic-ui-prefs");
     var pref = "system";
     if (raw) {
       var parsed = JSON.parse(raw);

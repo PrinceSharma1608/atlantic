@@ -2,10 +2,14 @@
 export const qk = {
   me: ["me"] as const,
   dashboard: ["dashboard"] as const,
-  profile: ["profile"] as const,
-  academics: ["academics"] as const,
-  completeness: ["completeness"] as const,
-  resumes: ["resumes"] as const,
+  biodata: {
+    personal: ["biodata", "personal"] as const,
+    academic: ["biodata", "academic"] as const,
+    qualifications: ["biodata", "qualifications"] as const,
+    resumes: ["biodata", "resumes"] as const,
+    degrees: ["biodata", "degrees"] as const,
+    programs: (degreeId?: number | null) => ["biodata", "programs", degreeId ?? "all"] as const,
+  },
   cycles: ["cycles"] as const,
   jobs: {
     all: ["jobs"] as const,

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, FileText, Star } from "lucide-react";
+import { AlertCircle, CheckCircle2, FileText } from "lucide-react";
 import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,8 +46,7 @@ function ApplyDialogForm({
   const submitLockRef = useRef(false);
 
   const resumeList = resumes.data ?? [];
-  const defaultResumeId =
-    (resumeList.find((r) => r.isPrimary) ?? resumeList[0])?.id ?? null;
+  const defaultResumeId = resumeList[0]?.fileId ?? null;
   const activeResumeId = selectedResumeId ?? defaultResumeId;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -138,10 +137,10 @@ function ApplyDialogForm({
         ) : (
           <div className="space-y-2" role="radiogroup" aria-label="Select resume">
             {resumeList.map((res) => {
-              const checked = activeResumeId === res.id;
+              const checked = activeResumeId === res.fileId;
               return (
                 <label
-                  key={res.id}
+                  key={res.fileId}
                   className={cn(
                     "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-sm border p-3 transition-colors",
                     checked ? "border-primary bg-primary-soft/30" : "border-border bg-surface",
@@ -152,23 +151,17 @@ function ApplyDialogForm({
                       type="radio"
                       name="resume_id"
                       checked={checked}
-                      onChange={() => setSelectedResumeId(res.id)}
+                      onChange={() => setSelectedResumeId(res.fileId)}
                       className="h-4 w-4 accent-primary"
                     />
                     <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">{res.name}</p>
+                      <p className="truncate text-sm font-medium text-foreground">{res.fileName}</p>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatFileSize(res.sizeBytes)}
+                        {formatFileSize(res.fileSize)}
                       </p>
                     </div>
                   </div>
-                  {res.isPrimary ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary-soft-foreground">
-                      <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                      <span>Primary</span>
-                    </span>
-                  ) : null}
                 </label>
               );
             })}

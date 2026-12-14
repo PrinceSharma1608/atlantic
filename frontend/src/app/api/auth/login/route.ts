@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { LogonResponseDto, MeResponseDto } from "@/types/api";
-import { BFF_JSON_TIMEOUT_MS } from "@/lib/config/constants";
-import { getServerEnv } from "@/lib/config/env";
-import { decodeJwtPayload, userFromJwtClaims } from "@/lib/auth/jwt";
+import type { LogonResponseDto } from "@/types/api";
+import { resolveUserFromToken } from "@/lib/auth/session";
 import {
   errorJsonResponse,
   forwardToBackend,
@@ -51,41 +49,18 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const claims = decodeJwtPayload(token);
-    const jwtUser = claims ? userFromJwtClaims(claims) : null;
-
-    // Fetch /accounts/me/ solely for full_name and onboarding flags; role & user_id come from JWT.
-    const { backendUrl } = getServerEnv();
-    let meDto: MeResponseDto | null = null;
-
-    try {
-      const meRes = await fetch(`${backendUrl}/accounts/me/`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          "X-Request-Id": requestId,
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
-      });
-      if (meRes.ok) {
-        meDto = (await meRes.json()) as MeResponseDto;
-      }
-    } catch {
-      // Fallback to JWT defaults below
-    }
+    const { user } = await resolveUserFromToken(token, requestId);
 
     const response = NextResponse.json(
       {
         user: {
-          id: jwtUser?.id ?? "",
-          email: meDto?.email ?? jwtUser?.email ?? "",
-          role: jwtUser?.role ?? "student",
-          full_name: meDto?.full_name ?? jwtUser?.fullName ?? "",
-          must_change_password: meDto?.must_change_password ?? jwtUser?.mustChangePassword ?? false,
-          onboarding_step: meDto?.onboarding_step ?? jwtUser?.onboardingStep ?? 0,
-          onboarding_complete: meDto?.onboarding_complete ?? jwtUser?.onboardingComplete ?? false,
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          full_name: user.fullName,
+          must_change_password: user.mustChangePassword,
+          onboarding_step: user.onboardingStep,
+          onboarding_complete: user.onboardingComplete,
         },
       },
       { status: 200 },

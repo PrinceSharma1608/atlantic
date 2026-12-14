@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Moon, Sun } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
 import { useTheme } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils/cn";
 
@@ -28,11 +29,8 @@ export function AuthShell({
     return (
       <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
         <header className="flex h-16 items-center justify-between px-4 md:px-8">
-          <Link href="/login" className="flex min-h-11 items-center gap-2.5 font-semibold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
-              K
-            </span>
-            <span className="text-base tracking-tight">MUJ Kite</span>
+          <Link href="/login" className="flex min-h-11 items-center font-semibold">
+            <Logo />
           </Link>
 
           <button
@@ -80,14 +78,13 @@ export function AuthShell({
           aria-hidden="true"
         />
 
-        <div className="relative z-10 flex items-center gap-3 text-white">
-          <span className="flex h-10 w-10 items-center justify-center rounded-sm bg-primary text-base font-bold text-primary-foreground shadow-card">
-            K
-          </span>
-          <div>
-            <p className="text-base font-bold tracking-tight">MUJ Kite</p>
-            <p className="text-xs text-white/80">Training & Placement Cell</p>
-          </div>
+        <div className="relative z-10 text-white">
+          <Logo
+            size="lg"
+            subtitle="Training & Placement Cell"
+            wordmarkClassName="text-base text-white"
+            subtitleClassName="text-white/80"
+          />
         </div>
 
         <div className="relative z-10 max-w-md space-y-3 text-white">
@@ -122,12 +119,9 @@ export function AuthShell({
         <div className="flex items-center justify-between">
           <Link
             href="/login"
-            className="flex min-h-11 items-center gap-2.5 font-semibold text-white lg:text-foreground"
+            className="flex min-h-11 items-center font-semibold text-white lg:text-foreground"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
-              K
-            </span>
-            <span className="text-base tracking-tight">MUJ Kite</span>
+            <Logo wordmarkClassName="text-white lg:text-foreground" />
           </Link>
 
           <button
