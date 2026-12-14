@@ -34,7 +34,8 @@ INSTALLED_APPS = [
     'drf_spectacular',
     #myapps
    'accounts',
-    'database'
+    'database',
+    'biodata',
     
 ]
 
