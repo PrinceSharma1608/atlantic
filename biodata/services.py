@@ -1,0 +1,1512 @@
+
+import re
+
+from collections.abc import Mapping
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from cryptography.fernet import Fernet
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from django.core.validators import validate_email
+from django.core.exceptions import (
+    ValidationError as DjangoValidationError
+)
+
+from rest_framework.exceptions import (
+    ValidationError,
+    NotFound,
+    PermissionDenied
+)
+
+from database.models import (
+    Students,
+    StudentPersonal,
+    StudentAcademics,
+    StudentSemesterResults,
+    StudentQualifications,
+    Degrees,
+    Programs,
+    Files,
+    QualificationDocuments,
+    StudentResumes
+)
+
+
+# ==================================================
+# 1. CONSTANTS
+# ==================================================
+
+PERSONAL_FIELDS = [
+    "personal_email",
+    "phone_no",
+    "whatsapp_no",
+    "date_of_birth",
+    "gender",
+    "aadhaar_no",
+    "pan_no"
+]
+
+ACADEMIC_FIELDS = [
+    "program_id",
+    "admission_year",
+    "graduation_year",
+    "cgpa",
+    "active_backlogs",
+    "total_backlogs",
+    "lateral_entry",
+    "education_gap_years",
+    "profile_verified",
+    "verified_at"
+]
+
+QUALIFICATION_FIELDS = [
+    "qualification_id",
+    "qualification_type",
+    "qualification_title",
+    "institution_name",
+    "board_or_university",
+    "admission_year",
+    "passing_year",
+    "percentage",
+    "cgpa",
+    "cgpa_scale",
+    "verified",
+    "updated_at"
+]
+
+QUALIFICATION_TYPES = {
+    "CLASS_10",
+    "CLASS_12",
+    "DIPLOMA",
+    "UG",
+    "PG",
+    "PHD",
+    "OTHER"
+}
+
+MAX_BIGINT = 9223372036854775807
+
+
+# ==================================================
+# 2. VALIDATORS
+# ==================================================
+
+def invalid(field, message):
+
+    raise ValidationError({
+        field: message
+    })
+
+
+def validate_payload(data):
+
+    if not isinstance(data, Mapping):
+        raise ValidationError("Expected a JSON object")
+
+
+def validate_text(value, field, max_length):
+
+    if not isinstance(value, str):
+        invalid(field, "Must be a string")
+
+    value = value.strip()
+
+    if not value or len(value) > max_length:
+        invalid(field, "Invalid length")
+
+    return value
+
+
+def validate_regex(value, field, pattern):
+
+    if not isinstance(value, str):
+        invalid(field, "Must be a string")
+
+    if not re.fullmatch(pattern, value):
+        invalid(field, "Invalid format")
+
+    return value
+
+
+def validate_email_address(value, field):
+
+    value = validate_text(value, field, 254)
+
+    try:
+        validate_email(value)
+
+    except DjangoValidationError:
+        invalid(field, "Invalid email address")
+
+    return value
+
+
+def validate_phone(value, field):
+
+    return validate_regex(
+        value,
+        field,
+        r"[6-9][0-9]{9}"
+    )
+
+
+def validate_aadhaar(value, field):
+
+    return validate_regex(
+        value,
+        field,
+        r"[2-9][0-9]{11}"
+    )
+
+
+def validate_pan(value, field):
+
+    return validate_regex(
+        value,
+        field,
+        r"[A-Z]{5}[0-9]{4}[A-Z]"
+    )
+
+
+def validate_integer(
+    value,
+    field,
+    minimum=0,
+    maximum=2147483647
+):
+
+    if isinstance(value, bool):
+        invalid(field, "Must be an integer")
+
+    if not isinstance(value, (int, str)):
+        invalid(field, "Must be an integer")
+
+    if not re.fullmatch(r"-?[0-9]+", str(value)):
+        invalid(field, "Must be an integer")
+
+    try:
+        value = int(value)
+
+    except (ValueError, OverflowError):
+        invalid(field, "Invalid integer")
+
+    if not minimum <= value <= maximum:
+        invalid(
+            field,
+            f"Must be between {minimum} and {maximum}"
+        )
+
+    return value
+
+
+def validate_decimal(
+    value,
+    field,
+    minimum=0,
+    maximum=10
+):
+
+    if isinstance(value, bool):
+        invalid(field, "Invalid decimal value")
+
+    try:
+        value = Decimal(str(value))
+
+    except (InvalidOperation, ValueError):
+        invalid(field, "Invalid decimal value")
+
+    if not value.is_finite():
+        invalid(field, "Invalid decimal value")
+
+    minimum = Decimal(str(minimum))
+    maximum = Decimal(str(maximum))
+
+    if not minimum <= value <= maximum:
+        invalid(
+            field,
+            f"Must be between {minimum} and {maximum}"
+        )
+
+    if value.as_tuple().exponent < -2:
+        invalid(
+            field,
+            "Maximum two decimal places allowed"
+        )
+
+    return value
+
+
+def validate_boolean(value, field):
+
+    if not isinstance(value, bool):
+        invalid(field, "Must be true or false")
+
+    return value
+
+
+def validate_date_of_birth(value, field):
+
+    validate_regex(
+        value,
+        field,
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    )
+
+    try:
+        value = date.fromisoformat(value)
+
+    except ValueError:
+        invalid(field, "Invalid date")
+
+    if value > date.today():
+        invalid(field, "Date cannot be in the future")
+
+    return value
+
+
+def validate_year(value, field):
+
+    return validate_integer(
+        value,
+        field,
+        1900,
+        2100
+    )
+
+
+def validate_program(value, field):
+
+    program_id = validate_integer(
+        value,
+        field,
+        1
+    )
+
+    if not Programs.objects.filter(
+        program_id=program_id,
+        is_active=True
+    ).exists():
+
+        invalid(field, "Invalid or inactive program")
+
+    return program_id
+
+
+def validate_qualification_type(value):
+
+    if (
+        not isinstance(value, str)
+        or value not in QUALIFICATION_TYPES
+    ):
+
+        invalid(
+            "qualification_type",
+            "Invalid qualification type"
+        )
+
+    return value
+
+
+# ==================================================
+# 3. ENCRYPTION AND MASKING
+# ==================================================
+
+def encrypt_value(value):
+
+    cipher = Fernet(
+        settings.FIELD_ENCRYPTION_KEY
+    )
+
+    return cipher.encrypt(
+        value.encode()
+    ).decode()
+
+
+def decrypt_value(value):
+
+    cipher = Fernet(
+        settings.FIELD_ENCRYPTION_KEY
+    )
+
+    return cipher.decrypt(
+        value.encode()
+    ).decode()
+
+
+def mask_value(value):
+
+    if value is None:
+        return None
+
+    value = decrypt_value(value)
+
+    return "*" * (len(value) - 4) + value[-4:]
+
+
+# ==================================================
+# 4. COMMON STUDENT FUNCTIONS
+# ==================================================
+
+def student_exists(reg_no):
+
+    return Students.objects.filter(
+        reg_no=reg_no,
+        is_active=True
+    ).exists()
+
+
+def lock_student(reg_no):
+
+    student = Students.objects.select_for_update().filter(
+        reg_no=reg_no,
+        is_active=True
+    ).first()
+
+    if student is None:
+        raise NotFound("Student not found")
+
+    return student
+
+
+# ==================================================
+# 5. COMMON NULL-ONLY UPDATE FUNCTION
+# ==================================================
+
+def fill_null_fields(instance, data, rules):
+
+    updated_fields = []
+
+    for field, validator in rules.items():
+
+        # Field not present in JSON
+        if field not in data:
+            continue
+
+        # Existing value cannot be modified
+        if getattr(instance, field) is not None:
+            continue
+
+        # Ignore incoming NULL values
+        if data[field] is None:
+            continue
+
+        value = validator(
+            data[field],
+            field
+        )
+
+        setattr(
+            instance,
+            field,
+            value
+        )
+
+        updated_fields.append(field)
+
+    return updated_fields
+
+
+# ==================================================
+# 6. PERSONAL DETAILS - GET
+# ==================================================
+
+def get_personal_details(reg_no):
+
+    student = Students.objects.filter(
+        reg_no=reg_no,
+        is_active=True
+    ).values(
+        "reg_no",
+        "name",
+        "email"
+    ).first()
+
+    if student is None:
+        raise NotFound("Student not found")
+
+    personal = StudentPersonal.objects.filter(
+        reg_no=reg_no
+    ).values(
+        *PERSONAL_FIELDS
+    ).first()
+
+    if personal is None:
+
+        personal = dict.fromkeys(
+            PERSONAL_FIELDS,
+            None
+        )
+
+    personal["aadhaar_no"] = mask_value(
+        personal["aadhaar_no"]
+    )
+
+    personal["pan_no"] = mask_value(
+        personal["pan_no"]
+    )
+
+    student.update(personal)
+
+    return student
+
+
+# ==================================================
+# 7. PERSONAL DETAILS - POST
+# ==================================================
+
+@transaction.atomic
+def save_personal_details(reg_no, data):
+
+    validate_payload(data)
+
+    student = lock_student(reg_no)
+
+    updated_fields = []
+
+    # Name belongs to students table
+    if (
+        student.name is None
+        and data.get("name") is not None
+    ):
+
+        student.name = validate_text(
+            data["name"],
+            "name",
+            150
+        )
+
+        student.save(
+            update_fields=["name"]
+        )
+
+        updated_fields.append("name")
+
+    personal = StudentPersonal.objects.filter(
+        reg_no=reg_no
+    ).first()
+
+    if personal is None:
+
+        personal = StudentPersonal(
+            reg_no_id=reg_no
+        )
+
+    rules = {
+
+        "personal_email":
+            validate_email_address,
+
+        "phone_no":
+            validate_phone,
+
+        "whatsapp_no":
+            validate_phone,
+
+        "date_of_birth":
+            validate_date_of_birth,
+
+        "gender":
+            lambda value, field:
+                validate_text(value, field, 20),
+
+        "aadhaar_no":
+            lambda value, field:
+                encrypt_value(
+                    validate_aadhaar(value, field)
+                ),
+
+        "pan_no":
+            lambda value, field:
+                encrypt_value(
+                    validate_pan(value, field)
+                )
+    }
+
+    fields = fill_null_fields(
+        personal,
+        data,
+        rules
+    )
+
+    if fields:
+
+        if personal._state.adding:
+
+            personal.save(
+                force_insert=True
+            )
+
+        else:
+
+            personal.save(
+                update_fields=fields
+            )
+
+        updated_fields.extend(fields)
+
+    return {
+        "message": "Personal details saved",
+        "updated_fields": updated_fields
+    }
+
+
+# ==================================================
+# 8. ACADEMIC DETAILS - GET
+# ==================================================
+
+def get_academic_details(reg_no):
+
+    academic = StudentAcademics.objects.filter(
+        reg_no=reg_no
+    ).values(
+        *ACADEMIC_FIELDS,
+
+        degree_id=F(
+            "program__degree_id"
+        ),
+
+        degree_code=F(
+            "program__degree__degree_code"
+        ),
+
+        degree_name=F(
+            "program__degree__degree_name"
+        ),
+
+        specialization=F(
+            "program__specialization"
+        ),
+
+        mode=F(
+            "program__mode"
+        )
+
+    ).first()
+
+    if academic is None:
+
+        academic = dict.fromkeys(
+            ACADEMIC_FIELDS + [
+                "degree_id",
+                "degree_code",
+                "degree_name",
+                "specialization",
+                "mode"
+            ],
+            None
+        )
+
+    academic["reg_no"] = reg_no
+
+    academic["semester_results"] = list(
+
+        StudentSemesterResults.objects.filter(
+            reg_no=reg_no
+        ).values(
+            "semester",
+            "sgpa"
+        ).order_by("semester")
+
+    )
+
+    return academic
+
+
+# ==================================================
+# 9. CGPA CALCULATION
+# ==================================================
+
+def calculate_cgpa(reg_no):
+
+    semester_gpas = dict(
+        StudentSemesterResults.objects.filter(
+            reg_no=reg_no,
+            sgpa__isnull=False
+        ).values_list("semester", "sgpa")
+    )
+
+    # TODO: Define semester-wise credits.
+
+    # TODO: Map each SGPA to its respective
+    # semester credits using the semester number.
+
+    # TODO: Implement the official CGPA formula.
+
+    return None
+
+# ==================================================
+# 10. ACADEMIC DETAILS - POST
+# ==================================================
+def save_semester_results(reg_no, semester_results):
+
+    inserted_semesters = []
+
+    for result in semester_results:
+
+        validate_payload(result)
+
+        if result.get("sgpa") is None:
+            continue
+
+        semester = validate_integer(
+            result.get("semester"),
+            "semester",
+            1,
+            32767
+        )
+
+        record = StudentSemesterResults.objects.filter(
+            reg_no=reg_no,
+            semester=semester
+        ).first()
+
+        # Ignore already populated SGPA
+        if record is not None and record.sgpa is not None:
+            continue
+
+        sgpa = validate_decimal(
+            result["sgpa"],
+            "sgpa",
+            0,
+            10
+        )
+
+        if record is None:
+
+            StudentSemesterResults.objects.create(
+                reg_no_id=reg_no,
+                semester=semester,
+                sgpa=sgpa
+            )
+
+        else:
+
+            updated_count = StudentSemesterResults.objects.filter(
+                reg_no=reg_no,
+                semester=semester,
+                sgpa__isnull=True
+            ).update(sgpa=sgpa)
+
+            if not updated_count:
+                continue
+
+        inserted_semesters.append(semester)
+
+    return inserted_semesters
+
+@transaction.atomic
+def save_academic_details(reg_no, data):
+
+    validate_payload(data)
+
+    lock_student(reg_no)
+
+    academic = StudentAcademics.objects.filter(
+        reg_no=reg_no
+    ).first()
+
+    if academic is None:
+
+        academic = StudentAcademics(
+
+            reg_no_id=reg_no,
+
+            active_backlogs=0,
+
+            total_backlogs=0,
+
+            lateral_entry=False,
+
+            education_gap_years=0,
+
+            profile_verified=0
+        )
+
+    # Only student-editable academic fields
+    rules = {
+
+        "program_id":
+            validate_program,
+
+        "admission_year":
+            validate_year,
+
+        "graduation_year":
+            validate_year,
+
+        "lateral_entry":
+            validate_boolean,
+
+        "education_gap_years":
+            lambda value, field:
+                validate_integer(
+                    value,
+                    field,
+                    0,
+                    32767
+                )
+    }
+
+    updated_fields = fill_null_fields(
+        academic,
+        data,
+        rules
+    )
+
+    # Validate academic years
+    if (
+        {"admission_year", "graduation_year"}
+        .intersection(updated_fields)
+        and academic.admission_year is not None
+        and academic.graduation_year is not None
+        and academic.graduation_year
+            < academic.admission_year
+    ):
+
+        invalid(
+            "graduation_year",
+            "Invalid graduation year"
+        )
+
+    # Retrieve incoming semester results
+    semester_results = data.get(
+        "semester_results"
+    )
+
+    if semester_results is None:
+        semester_results = []
+
+    if not isinstance(semester_results, list):
+
+        invalid(
+            "semester_results",
+            "Must be an array"
+        )
+
+    # Ignore incomplete SGPA entries.
+    pending_results = []
+    for result in semester_results:
+        validate_payload(result)
+        if result.get("sgpa") is not None:
+            pending_results.append(result)
+
+    # Save the parent record before inserting semester results.
+    if academic._state.adding:
+        if updated_fields or pending_results:
+            academic.save(force_insert=True)
+    elif updated_fields:
+        academic.save(update_fields=updated_fields)
+
+    # Save each SGPA against its actual semester number.
+    inserted_semesters = save_semester_results(
+        reg_no,
+        pending_results
+    )
+
+    # Recalculate CGPA only when an SGPA was saved.
+    if inserted_semesters:
+        cgpa = calculate_cgpa(reg_no)
+
+        # Preserve existing CGPA until the formula is implemented.
+        if cgpa is not None:
+            StudentAcademics.objects.filter(
+                reg_no=reg_no
+            ).update(cgpa=cgpa)
+
+    return {
+        "message": "Academic details saved",
+        "updated_fields": updated_fields,
+        "inserted_semesters": inserted_semesters
+    }
+
+
+# ==================================================
+# 11. FILE OWNERSHIP VALIDATION
+# ==================================================
+
+def validate_file_ids(reg_no, file_ids):
+
+    if file_ids is None:
+        return []
+
+    if not isinstance(file_ids, list):
+
+        invalid(
+            "file_ids",
+            "Must be an array"
+        )
+
+    file_ids = list(dict.fromkeys(
+
+        validate_integer(
+            file_id,
+            "file_id",
+            1,
+            MAX_BIGINT
+        )
+
+        for file_id in file_ids
+
+    ))
+
+    if not file_ids:
+        return []
+
+    # Ensure all uploaded files belong
+    # to the authenticated student
+    owned_files = set(
+
+        Files.objects.select_for_update().filter(
+
+            file_id__in=file_ids,
+
+            uploaded_by_student=reg_no
+
+        ).values_list(
+            "file_id",
+            flat=True
+        )
+
+    )
+
+    if set(file_ids) != owned_files:
+
+        invalid(
+            "file_ids",
+            "Invalid or unauthorized file"
+        )
+
+    return file_ids
+
+
+# ==================================================
+# 12. OTHER QUALIFICATIONS - GET
+# ==================================================
+
+def get_qualifications(reg_no):
+
+    qualifications = list(
+
+        StudentQualifications.objects.filter(
+
+            reg_no=reg_no
+
+        ).values(
+
+            *QUALIFICATION_FIELDS
+
+        ).order_by(
+
+            F("passing_year").asc(
+                nulls_last=True
+            ),
+
+            "qualification_id"
+        )
+
+    )
+
+    documents = QualificationDocuments.objects.filter(
+
+        qualification__reg_no=reg_no
+
+    ).values(
+
+        "qualification_id",
+
+        "file_id",
+
+        file_name=F(
+            "file__file_name"
+        ),
+
+        file_type=F(
+            "file__file_type"
+        ),
+
+        file_size=F(
+            "file__file_size"
+        ),
+
+        uploaded_at=F(
+            "file__uploaded_at"
+        )
+
+    ).order_by(
+        "file__uploaded_at"
+    )
+
+    document_map = {}
+
+    for document in documents:
+
+        qualification_id = document.pop(
+            "qualification_id"
+        )
+
+        document_map.setdefault(
+            qualification_id,
+            []
+        ).append(document)
+
+    for qualification in qualifications:
+
+        qualification["documents"] = (
+            document_map.get(
+                qualification["qualification_id"],
+                []
+            )
+        )
+
+    return qualifications
+
+
+# ==================================================
+# 13. OTHER QUALIFICATIONS - POST
+# ==================================================
+
+@transaction.atomic
+def save_qualification(reg_no, data):
+
+    validate_payload(data)
+
+    lock_student(reg_no)
+
+    qualification_id = data.get(
+        "qualification_id"
+    )
+
+    # ----------------------------------------------
+    # Update existing qualification
+    # ----------------------------------------------
+
+    if qualification_id is not None:
+
+        qualification_id = validate_integer(
+            qualification_id,
+            "qualification_id",
+            1,
+            MAX_BIGINT
+        )
+
+        qualification = (
+            StudentQualifications.objects
+            .select_for_update()
+            .filter(
+                qualification_id=qualification_id,
+                reg_no=reg_no
+            ).first()
+        )
+
+        if qualification is None:
+            raise NotFound(
+                "Qualification not found"
+            )
+
+        # Ignore modifications to verified records
+        if qualification.verified == 1:
+
+            return {
+                "message":
+                    "Qualification already verified",
+
+                "qualification_id":
+                    qualification_id,
+
+                "updated_fields": [],
+
+                "attached_files": []
+            }
+
+    # ----------------------------------------------
+    # Create new qualification
+    # ----------------------------------------------
+
+    else:
+
+        qualification_type = (
+            validate_qualification_type(
+                data.get("qualification_type")
+            )
+        )
+
+        # Prevent duplicate school qualifications
+        if qualification_type in {
+            "CLASS_10",
+            "CLASS_12"
+        }:
+
+            if StudentQualifications.objects.filter(
+
+                reg_no=reg_no,
+
+                qualification_type=qualification_type
+
+            ).exists():
+
+                invalid(
+                    "qualification_type",
+                    "Qualification already exists"
+                )
+
+        qualification = StudentQualifications(
+
+            reg_no_id=reg_no,
+
+            qualification_type=qualification_type,
+
+            verified=0
+        )
+
+    # ----------------------------------------------
+    # Allowed qualification fields
+    # ----------------------------------------------
+
+    rules = {
+
+        "qualification_title":
+            lambda value, field:
+                validate_text(value, field, 150),
+
+        "institution_name":
+            lambda value, field:
+                validate_text(value, field, 200),
+
+        "board_or_university":
+            lambda value, field:
+                validate_text(value, field, 200),
+
+        "admission_year":
+            validate_year,
+
+        "passing_year":
+            validate_year,
+
+        "percentage":
+            lambda value, field:
+                validate_decimal(
+                    value, field, 0, 100
+                ),
+
+        "cgpa":
+            lambda value, field:
+                validate_decimal(
+                    value, field, 0, 999.99
+                ),
+
+        "cgpa_scale":
+            lambda value, field:
+                validate_decimal(
+                    value, field, 0.01, 999.99
+                )
+    }
+
+    updated_fields = fill_null_fields(
+        qualification,
+        data,
+        rules
+    )
+
+    # Validate qualification years
+    if (
+        {"admission_year", "passing_year"}
+        .intersection(updated_fields)
+        and qualification.admission_year is not None
+        and qualification.passing_year is not None
+        and qualification.passing_year
+            < qualification.admission_year
+    ):
+
+        invalid(
+            "passing_year",
+            "Invalid passing year"
+        )
+
+    # Validate previous qualification CGPA
+    if (
+        {"cgpa", "cgpa_scale"}
+        .intersection(updated_fields)
+        and qualification.cgpa is not None
+        and qualification.cgpa_scale is not None
+        and qualification.cgpa
+            > qualification.cgpa_scale
+    ):
+
+        invalid(
+            "cgpa",
+            "CGPA exceeds its maximum scale"
+        )
+
+    # ----------------------------------------------
+    # Validate supporting documents
+    # ----------------------------------------------
+
+    file_ids = validate_file_ids(
+
+        reg_no,
+
+        data.get("file_ids")
+    )
+
+    # Every new qualification must have
+    # at least one supporting document
+    if qualification._state.adding and not file_ids:
+
+        invalid(
+            "file_ids",
+            "Supporting document required"
+        )
+
+    # ----------------------------------------------
+    # Save qualification
+    # ----------------------------------------------
+
+    if qualification._state.adding:
+
+        qualification.updated_at = timezone.now()
+
+        qualification.save(
+            force_insert=True
+        )
+
+    elif updated_fields or file_ids:
+
+        qualification.updated_at = timezone.now()
+
+        qualification.save(
+
+            update_fields=(
+                updated_fields + ["updated_at"]
+            )
+
+        )
+
+    # ----------------------------------------------
+    # Link supporting documents
+    # ----------------------------------------------
+
+    attached_files = []
+
+    for file_id in file_ids:
+
+        _, created = (
+            QualificationDocuments.objects
+            .get_or_create(
+
+                qualification_id=(
+                    qualification.qualification_id
+                ),
+
+                file_id=file_id
+
+            )
+        )
+
+        if created:
+            attached_files.append(file_id)
+
+    return {
+
+        "message":
+            "Qualification saved",
+
+        "qualification_id":
+            qualification.qualification_id,
+
+        "updated_fields":
+            updated_fields,
+
+        "attached_files":
+            attached_files
+    }
+
+
+# ==================================================
+# 14. OTHER QUALIFICATIONS - DELETE
+# ==================================================
+
+@transaction.atomic
+def delete_qualification(
+    reg_no,
+    qualification_id
+):
+
+    lock_student(reg_no)
+
+    qualification_id = validate_integer(
+
+        qualification_id,
+
+        "qualification_id",
+
+        1,
+
+        MAX_BIGINT
+    )
+
+    qualification = (
+        StudentQualifications.objects
+        .select_for_update()
+        .filter(
+
+            qualification_id=qualification_id,
+
+            reg_no=reg_no
+
+        ).first()
+    )
+
+    if qualification is None:
+        raise NotFound(
+            "Qualification not found"
+        )
+
+    # Verified qualification cannot be deleted
+    if qualification.verified == 1:
+
+        raise PermissionDenied(
+            "Verified qualification cannot be deleted"
+        )
+
+    # Remove document mappings
+    QualificationDocuments.objects.filter(
+
+        qualification_id=qualification_id
+
+    ).delete()
+
+    # Delete qualification
+    qualification.delete()
+
+    # Actual files remain in the master files table.
+    # Physical deletion is handled by filemanager
+    # after checking all remaining references.
+
+    return {
+        "message": "Qualification deleted",
+        "qualification_id": qualification_id
+    }
+
+
+# ==================================================
+# 15. DEGREES - GET
+# ==================================================
+
+def get_degrees():
+
+    return list(
+
+        Degrees.objects.values(
+
+            "degree_id",
+
+            "degree_code",
+
+            "degree_name",
+
+            "level"
+
+        ).order_by(
+            "level",
+            "degree_name"
+        )
+
+    )
+
+
+# ==================================================
+# 16. PROGRAMS - GET
+# ==================================================
+
+def get_programs(degree_id=None):
+
+    programs = Programs.objects.filter(
+        is_active=True
+    )
+
+    if degree_id is not None:
+
+        degree_id = validate_integer(
+
+            degree_id,
+
+            "degree_id",
+
+            1
+        )
+
+        programs = programs.filter(
+            degree_id=degree_id
+        )
+
+    return list(
+
+        programs.values(
+
+            "program_id",
+
+            "degree_id",
+
+            "specialization",
+
+            "mode",
+
+            degree_code=F(
+                "degree__degree_code"
+            ),
+
+            degree_name=F(
+                "degree__degree_name"
+            )
+
+        ).order_by(
+
+            "degree_name",
+
+            "specialization"
+
+        )
+
+    )
+
+
+# ==================================================
+# 17. RESUMES - GET
+# ==================================================
+
+def get_resumes(reg_no):
+
+    return list(
+
+        StudentResumes.objects.filter(
+
+            reg_no=reg_no
+
+        ).values(
+
+            "file_id",
+
+            file_name=F(
+                "file__file_name"
+            ),
+
+            file_type=F(
+                "file__file_type"
+            ),
+
+            file_size=F(
+                "file__file_size"
+            ),
+
+            uploaded_at=F(
+                "file__uploaded_at"
+            )
+
+        ).order_by(
+            "-file__uploaded_at"
+        )
+
+    )
+
+
+# ==================================================
+# 18. RESUMES - POST
+# ==================================================
+
+@transaction.atomic
+def save_resume(reg_no, data):
+
+    validate_payload(data)
+
+    lock_student(reg_no)
+
+    file_ids = validate_file_ids(
+
+        reg_no,
+
+        data.get("file_ids")
+    )
+
+    if not file_ids:
+
+        invalid(
+            "file_ids",
+            "At least one resume is required"
+        )
+
+    attached_files = []
+
+    for file_id in file_ids:
+
+        _, created = (
+            StudentResumes.objects.get_or_create(
+
+                reg_no_id=reg_no,
+
+                file_id=file_id
+
+            )
+        )
+
+        if created:
+            attached_files.append(file_id)
+
+    return {
+
+        "message": "Resumes saved",
+
+        "attached_files": attached_files
+    }
+
+
+# ==================================================
+# 19. RESUMES - DELETE
+# ==================================================
+
+@transaction.atomic
+def delete_resume(reg_no, file_id):
+
+    lock_student(reg_no)
+
+    file_id = validate_integer(
+
+        file_id,
+
+        "file_id",
+
+        1,
+
+        MAX_BIGINT
+    )
+
+    deleted_count, _ = (
+        StudentResumes.objects.filter(
+
+            reg_no=reg_no,
+
+            file_id=file_id
+
+        ).delete()
+    )
+
+    if deleted_count == 0:
+
+        raise NotFound(
+            "Resume not found"
+        )
+
+    # Only the resume mapping is removed.
+    # The master file is not physically deleted
+    # because it may have other references.
+
+    return {
+
+        "message": "Resume deleted",
+
+        "file_id": file_id
+    }

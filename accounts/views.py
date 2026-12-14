@@ -6,18 +6,27 @@ from django.utils import timezone
 from database.models import Students,EmailOtps, Tpo
 from .service import check, generate_password, reset_pw, send_pw, validate_email, validate_otp
 from .Auth import generate_token
+from django.db import connection, transaction
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 
 @permission_classes([AllowAny])
+
+
+
 class Signup(APIView):
 
     def post(self, request):
-        email = request.data.get("email")
-        if validate_email(email):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        regno = email.split("@")[0].split(".")[1]
+        email = request.data.get("email")
+
+        if validate_email(email):
+            return Response(
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        regno = email.split("@")[0].rsplit(".", 1)[1]
 
         if Students.objects.filter(reg_no=regno).exists():
             return Response(
@@ -25,14 +34,100 @@ class Signup(APIView):
                 status=status.HTTP_409_CONFLICT
             )
 
+        # Default values
+        name = None
+        program_id = None
+        joining_year = None
+
+        with connection.cursor() as cursor:
+
+            # Fetch student from master directory
+            cursor.execute("""
+                SELECT
+                    first_name,
+                    last_name,
+                    degree,
+                    course,
+                    specialization,
+                    joining_year
+                FROM master_directory
+                WHERE reg_no = %s
+                AND LOWER(email) = LOWER(%s)
+            """, [regno, email])
+
+            record = cursor.fetchone()
+
+            if record is not None:
+
+                (
+                    first_name,
+                    last_name,
+                    degree,
+                    course,
+                    specialization,
+                    joining_year
+                ) = record
+
+                name = " ".join(
+                    part.strip()
+                    for part in [first_name, last_name]
+                    if part and part.strip()
+                ) or None
+
+                # Find matching program
+                if degree and course:
+
+                    cursor.execute("""
+                        SELECT p.program_id
+                        FROM programs p
+                        JOIN degrees d
+                            ON p.degree_id = d.degree_id
+                        WHERE REGEXP_REPLACE(
+                            UPPER(d.degree_code),
+                            '[^A-Z0-9]', '', 'g'
+                        ) = REGEXP_REPLACE(
+                            UPPER(%s),
+                            '[^A-Z0-9]', '', 'g'
+                        )
+                        AND LOWER(TRIM(p.course_name))
+                            = LOWER(TRIM(%s))
+                        AND LOWER(NULLIF(TRIM(p.specialization), ''))
+                            IS NOT DISTINCT FROM
+                            LOWER(NULLIF(TRIM(%s), ''))
+                        AND p.mode = 'REGULAR'
+                        AND p.is_active = TRUE
+                    """, [degree, course, specialization])
+
+                    programs = cursor.fetchall()
+
+                    if len(programs) == 1:
+                        program_id = programs[0][0]
+
         password = generate_password()
-        Students.objects.create(
-        reg_no=regno,
-        email=email,
-        password=password,
-        is_active=True,
-          created_at=timezone.now()
-)
+
+        with transaction.atomic():
+
+            # Create student
+            Students.objects.create(
+                reg_no=regno,
+                name=name,
+                email=email,
+                password=password,
+                is_active=True,
+                created_at=timezone.now()
+            )
+
+            # Always create academic record
+            with connection.cursor() as cursor:
+
+                cursor.execute("""
+                    INSERT INTO student_academics (
+                        reg_no,
+                        program_id,
+                        admission_year
+                    )
+                    VALUES (%s, %s, %s)
+                """, [regno, program_id, joining_year])
 
         result = send_pw(password, email)
 
