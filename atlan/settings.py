@@ -37,6 +37,8 @@ INSTALLED_APPS = [
     'database',
     'biodata',
     'tpo',
+    'placements',
+    'dash',
     
 ]
 

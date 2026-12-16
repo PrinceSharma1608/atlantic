@@ -2,7 +2,8 @@ from django.utils import timezone
 import re
 from decimal import Decimal, InvalidOperation
 from django.utils.dateparse import parse_date, parse_datetime
-from database.models import Degrees, Programs, JobPostings
+from database.models import Degrees, Programs, JobPostings, JobApplications
+from rest_framework.exceptions import ValidationError
 
 
 def create_job_posting(data, tpo):
@@ -597,3 +598,757 @@ def validate_job_configuration(
         raise ValueError(
             "A positive CTC is required for package-based eligibility"
         )
+
+    from database.models import JobPostings, JobApplications
+from rest_framework.exceptions import NotFound
+
+
+def get_job_applicants(
+    job_id,
+    reg_no=None,
+    round_id=None,
+    status=None
+):
+
+    job = JobPostings.objects.filter(
+        job_id=job_id
+    ).first()
+
+    if not job:
+        raise NotFound("Job not found")
+
+    queryset = (
+        JobApplications.objects
+        .filter(job_id=job_id)
+        .select_related("reg_no")
+    )
+
+    if reg_no is not None:
+        queryset = queryset.filter(reg_no_id=reg_no)
+
+    if round_id is not None:
+
+        try:
+            round_id = int(round_id)
+        except (ValueError, TypeError):
+            raise ValidationError("Invalid round ID")
+
+        valid_rounds = {
+            item["round_id"]
+            for item in (job.recruitment_timeline or [])
+        }
+
+        if round_id not in valid_rounds:
+            raise ValidationError("Round does not exist")
+
+        queryset = queryset.filter(
+            current_round=round_id
+        )
+
+    if status is not None:
+
+        status = status.upper()
+
+        valid_statuses = {
+            "APPLIED",
+            "SHORTLISTED",
+            "REJECTED",
+            "WITHDRAWN",
+            "SELECTED",
+            "PLACED",
+            "OFFER_DECLINED"
+        }
+
+        if status not in valid_statuses:
+            raise ValidationError("Invalid application status")
+
+        queryset = queryset.filter(status=status)
+
+    applications = list(
+        queryset.order_by("applied_at")
+    )
+
+    columns = [
+        {"key": "application_id", "label": "Application ID"},
+        {"key": "reg_no", "label": "Registration Number"},
+        {"key": "name", "label": "Student Name"},
+        {"key": "status", "label": "Status"},
+        {"key": "current_round", "label": "Current Round"},
+        {"key": "applied_at", "label": "Applied At"}
+    ]
+
+    # Fetch original and additional application fields.
+
+    fields = list(job.application_fields or [])
+
+    for update in job.updates or []:
+        fields.extend(update.get("fields", []))
+
+    field_labels = {}
+
+    for field in fields:
+        field_labels[field["id"]] = field["label"]
+
+    # Preserve historical answers even if a field
+    # is no longer present in the form definition.
+
+    for application in applications:
+
+        for field_id in (application.answers or {}):
+            field_labels.setdefault(field_id, field_id)
+
+    for field_id, label in field_labels.items():
+
+        columns.append({
+            "key": f"answer_{field_id}",
+            "label": label
+        })
+
+    # Map recruitment round IDs to names.
+
+    rounds = {
+        item["round_id"]: item["name"]
+        for item in (job.recruitment_timeline or [])
+    }
+
+    rows = []
+
+    for application in applications:
+
+        row = {
+            "application_id": application.application_id,
+            "reg_no": application.reg_no_id,
+            "name": application.reg_no.name,
+            "status": application.status,
+            "current_round": rounds.get(
+                application.current_round
+            ),
+            "applied_at": application.applied_at
+        }
+
+        answers = application.answers or {}
+
+        for field_id in field_labels:
+
+            row[f"answer_{field_id}"] = answers.get(field_id)
+
+        rows.append(row)
+
+    return {
+        "job_id": job.job_id,
+        "company_name": job.company_name,
+        "job_title": job.job_title,
+        "total_applications": len(rows),
+        "columns": columns,
+        "rows": rows
+    }
+
+
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from rest_framework.exceptions import NotFound
+
+from database.models import JobPostings, JobApplications
+
+
+@transaction.atomic
+def manage_job(job_id, data):
+
+    job = (
+        JobPostings.objects
+        .select_for_update()
+        .filter(job_id=job_id)
+        .first()
+    )
+
+    if not job:
+        raise NotFound("Job not found")
+
+    if not isinstance(data, dict) or not data:
+        raise ValueError("Invalid request body")
+
+    editable_fields = {
+        "company_name",
+        "job_title",
+        "job_description",
+        "ctc",
+        "job_details",
+        "eligibility_criteria",
+        "application_fields",
+        "recruitment_timeline",
+        "opens_at",
+        "closes_at",
+        "status"
+    }
+
+    unknown_fields = set(data) - editable_fields
+
+    if unknown_fields:
+        raise ValueError(
+            f"Invalid fields: {', '.join(sorted(unknown_fields))}"
+        )
+
+    old_status = job.status
+    new_status = data.get("status", old_status)
+
+    # ========================================
+    # STATUS TRANSITIONS
+    # ========================================
+
+    allowed_transitions = {
+        "DRAFT": ["DRAFT", "PUBLISHED"],
+        "PUBLISHED": ["PUBLISHED", "CLOSED"],
+        "CLOSED": ["CLOSED", "PUBLISHED", "COMPLETED"],
+        "COMPLETED": ["COMPLETED"]
+    }
+
+    if new_status not in allowed_transitions[old_status]:
+        raise ValueError(
+            f"Cannot change status from {old_status} to {new_status}"
+        )
+
+    # ========================================
+    # BASIC JOB DETAILS
+    # ========================================
+
+    for field in ["company_name", "job_title"]:
+
+        if field in data:
+
+            value = data[field]
+
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or len(value.strip()) > 255
+            ):
+                raise ValueError(f"Invalid {field}")
+
+            setattr(job, field, value.strip())
+
+    if "job_description" in data:
+
+        value = data["job_description"]
+
+        if value is not None and not isinstance(value, str):
+            raise ValueError("Invalid job description")
+
+        job.job_description = value
+
+    # ========================================
+    # CTC
+    # ========================================
+
+    if "ctc" in data:
+
+        if data["ctc"] is None:
+            job.ctc = None
+
+        else:
+
+            try:
+
+                ctc = Decimal(str(data["ctc"]))
+
+                if (
+                    not ctc.is_finite()
+                    or ctc < 0
+                    or ctc >= Decimal("10000000000")
+                    or ctc != ctc.quantize(Decimal("0.01"))
+                ):
+                    raise ValueError("Invalid CTC")
+
+                job.ctc = ctc
+
+            except (InvalidOperation, TypeError):
+                raise ValueError("Invalid CTC")
+
+    # ========================================
+    # DYNAMIC JSON FIELDS
+    # ========================================
+
+    json_fields = {
+        "job_details": dict,
+        "eligibility_criteria": dict,
+        "application_fields": list,
+        "recruitment_timeline": list
+    }
+
+    for field, expected_type in json_fields.items():
+
+        if field not in data:
+            continue
+
+        value = data[field]
+
+        if not isinstance(value, expected_type):
+            raise ValueError(f"Invalid format for {field}")
+
+        # Published application forms cannot be
+        # modified directly. Use JobUpdates instead.
+
+        if (
+            field == "application_fields"
+            and old_status != "DRAFT"
+            and value != job.application_fields
+        ):
+            raise ValueError(
+                "Use additional information requests "
+                "to modify published application forms"
+            )
+
+        if field == "recruitment_timeline":
+
+            validate_recruitment_timeline(value)
+
+            new_round_ids = {
+                item["round_id"]
+                for item in value
+            }
+
+            used_round_ids = set()
+
+            applications = (
+                JobApplications.objects
+                .filter(job_id=job_id)
+                .values("current_round", "status_history")
+            )
+
+            for application in applications:
+
+                if application["current_round"] is not None:
+                    used_round_ids.add(
+                        application["current_round"]
+                    )
+
+                for history in application["status_history"] or []:
+
+                    round_id = history.get("round_id")
+
+                    if round_id is not None:
+                        used_round_ids.add(round_id)
+
+            if used_round_ids - new_round_ids:
+                raise ValueError(
+                    "Recruitment rounds already used "
+                    "by applicants cannot be removed"
+                )
+
+        setattr(job, field, value)
+
+    # ========================================
+    # APPLICATION DATES
+    # ========================================
+
+    previous_closes_at = job.closes_at
+
+    for field in ["opens_at", "closes_at"]:
+
+        if field not in data:
+            continue
+
+        value = data[field]
+
+        if value is None:
+
+            setattr(job, field, None)
+            continue
+
+        try:
+
+            parsed = parse_datetime(value)
+
+            if parsed is None:
+                raise ValueError
+
+            if timezone.is_naive(parsed):
+                parsed = timezone.make_aware(parsed)
+
+        except (ValueError, TypeError):
+            raise ValueError(f"Invalid {field}")
+
+        setattr(job, field, parsed)
+
+    if job.opens_at and job.closes_at:
+
+        if job.closes_at <= job.opens_at:
+            raise ValueError(
+                "Closing date must be after opening date"
+            )
+
+    # ========================================
+    # PUBLISH AND REOPEN VALIDATION
+    # ========================================
+
+    if new_status == "PUBLISHED":
+
+        if not job.opens_at or not job.closes_at:
+            raise ValueError("Application dates are required")
+
+        if (
+            old_status != "PUBLISHED"
+            or "closes_at" in data
+            or "opens_at" in data
+        ):
+
+            if job.closes_at <= timezone.now():
+                raise ValueError(
+                    "Application deadline must be in the future"
+                )
+
+    if old_status == "CLOSED" and new_status == "PUBLISHED":
+
+        if "closes_at" not in data:
+            raise ValueError(
+                "Provide a new deadline to reopen the job"
+            )
+
+        if (
+            previous_closes_at
+            and job.closes_at <= previous_closes_at
+        ):
+            raise ValueError(
+                "New deadline must extend the previous deadline"
+            )
+
+    # ========================================
+    # VALIDATE COMPLETE JOB CONFIGURATION
+    # ========================================
+
+    validate_job_configuration(
+        eligibility_criteria=job.eligibility_criteria,
+        application_fields=job.application_fields,
+        recruitment_timeline=job.recruitment_timeline,
+        ctc=job.ctc,
+        job_status=new_status
+    )
+
+    job.status = new_status
+    job.updated_at = timezone.now()
+
+    job.save()
+
+    return job
+
+
+# ============================================
+# DELETE DRAFT JOB
+# ============================================
+
+@transaction.atomic
+def delete_job(job_id):
+
+    job = (
+        JobPostings.objects
+        .select_for_update()
+        .filter(job_id=job_id)
+        .first()
+    )
+
+    if not job:
+        raise NotFound("Job not found")
+
+    if job.status != "DRAFT":
+        raise ValueError("Only draft jobs can be deleted")
+
+    if JobApplications.objects.filter(job_id=job_id).exists():
+        raise ValueError("Jobs containing applications cannot be deleted")
+
+    job.delete()
+
+
+    from django.db import transaction
+from django.utils import timezone
+
+from rest_framework.exceptions import NotFound, ValidationError
+
+from database.models import JobPostings, JobApplications
+
+
+@transaction.atomic
+def update_job_applicants(job_id, data, tpo_id):
+
+    if not isinstance(data, dict):
+        raise ValidationError("Invalid request body")
+
+    reg_nos = data.get("reg_nos")
+    new_status = data.get("status")
+    round_id = data.get("round_id")
+    reject_remaining = data.get("reject_remaining", False)
+
+    # ============================================
+    # REQUEST VALIDATION
+    # ============================================
+
+    if not isinstance(reg_nos, list) or not reg_nos:
+        raise ValidationError("Registration numbers are required")
+
+    for reg_no in reg_nos:
+
+        if (
+            not isinstance(reg_no, str)
+            or len(reg_no) != 10
+            or not reg_no.isascii()
+            or not reg_no.isdigit()
+        ):
+            raise ValidationError(
+                f"Invalid registration number: {reg_no}"
+            )
+
+    reg_nos = set(reg_nos)
+
+    if new_status not in (
+        "SHORTLISTED",
+        "REJECTED",
+        "SELECTED"
+    ):
+        raise ValidationError("Invalid application status")
+
+    if type(reject_remaining) is not bool:
+        raise ValidationError(
+            "reject_remaining must be a boolean"
+        )
+
+    if round_id is not None and type(round_id) is not int:
+        raise ValidationError("Invalid round ID")
+
+    if new_status == "REJECTED" and reject_remaining:
+        raise ValidationError(
+            "reject_remaining cannot be used with REJECTED"
+        )
+
+    # ============================================
+    # FETCH JOB
+    # ============================================
+
+    job = (
+        JobPostings.objects
+        .select_for_update()
+        .filter(job_id=job_id)
+        .first()
+    )
+
+    if not job:
+        raise NotFound("Job not found")
+
+    if job.status not in ("PUBLISHED", "CLOSED"):
+        raise ValidationError(
+            "Recruitment results cannot be updated "
+            "for this job"
+        )
+
+    # ============================================
+    # FETCH DYNAMIC RECRUITMENT ROUNDS
+    # ============================================
+
+    timeline = job.recruitment_timeline or []
+
+    round_ids = [
+        item["round_id"]
+        for item in timeline
+    ]
+
+    round_names = {
+        item["round_id"]: item["name"]
+        for item in timeline
+    }
+
+    source_round = None
+    source_status = "APPLIED"
+    target_round = None
+
+    # ============================================
+    # SHORTLIST FOR A ROUND
+    # ============================================
+
+    if new_status == "SHORTLISTED":
+
+        if round_id not in round_ids:
+            raise ValidationError("Round does not exist")
+
+        round_index = round_ids.index(round_id)
+
+        target_round = round_id
+
+        # First round: shortlist from APPLIED.
+        # Subsequent rounds: shortlist from previous round.
+
+        if round_index > 0:
+
+            source_round = round_ids[round_index - 1]
+            source_status = "SHORTLISTED"
+
+    # ============================================
+    # REJECT STUDENTS
+    # ============================================
+
+    elif new_status == "REJECTED":
+
+        if round_id is not None:
+
+            if round_id not in round_ids:
+                raise ValidationError("Round does not exist")
+
+            source_round = round_id
+            source_status = "SHORTLISTED"
+
+        target_round = source_round
+
+    # ============================================
+    # FINAL SELECTION
+    # ============================================
+
+    elif new_status == "SELECTED":
+
+        if round_ids:
+
+            source_round = round_ids[-1]
+            source_status = "SHORTLISTED"
+            target_round = source_round
+
+        if round_id is not None and round_id != source_round:
+            raise ValidationError(
+                "Final selection must occur after the last round"
+            )
+
+    # ============================================
+    # FETCH CANDIDATES FROM RELEVANT STAGE
+    # ============================================
+
+    candidates = list(
+        JobApplications.objects
+        .select_for_update()
+        .filter(
+            job_id=job_id,
+            status=source_status,
+            current_round=source_round
+        )
+    )
+
+    candidate_map = {
+        application.reg_no_id: application
+        for application in candidates
+    }
+
+    # ============================================
+    # VALIDATE ALL REGISTRATION NUMBERS
+    # ============================================
+
+    invalid_students = reg_nos - set(candidate_map)
+
+    if invalid_students:
+
+        raise ValidationError({
+            "message": (
+                "Some students do not belong to "
+                "the required recruitment stage"
+            ),
+            "invalid_reg_nos": sorted(invalid_students)
+        })
+
+    # ============================================
+    # UPDATE STATUS AND HISTORY
+    # ============================================
+
+    now = timezone.now()
+
+    updated_applications = []
+
+    updated_students = []
+    rejected_students = []
+
+    def change_status(application, status, round_id):
+
+        application.status = status
+        application.current_round = round_id
+        application.updated_at = now
+
+        history = list(
+            application.status_history or []
+        )
+
+        history.append({
+            "status": status,
+            "round_id": round_id,
+            "timestamp": now.isoformat(),
+            "performed_by": tpo_id,
+            "performed_by_role": "tpo"
+        })
+
+        application.status_history = history
+
+        if status == "REJECTED":
+            application.edit_allowed = False
+
+        updated_applications.append(application)
+
+    # ============================================
+    # UPDATE SELECTED STUDENTS
+    # ============================================
+
+    for reg_no in sorted(reg_nos):
+
+        application = candidate_map[reg_no]
+
+        change_status(
+            application,
+            new_status,
+            target_round
+        )
+
+        updated_students.append(reg_no)
+
+    # ============================================
+    # OPTIONALLY REJECT REMAINING STUDENTS
+    # ============================================
+
+    if reject_remaining:
+
+        for application in candidates:
+
+            if application.reg_no_id in reg_nos:
+                continue
+
+            change_status(
+                application,
+                "REJECTED",
+                source_round
+            )
+
+            rejected_students.append(
+                application.reg_no_id
+            )
+
+    # ============================================
+    # BULK DATABASE UPDATE
+    # ============================================
+
+    JobApplications.objects.bulk_update(
+        updated_applications,
+        [
+            "status",
+            "current_round",
+            "status_history",
+            "edit_allowed",
+            "updated_at"
+        ],
+        batch_size=500
+    )
+
+    return {
+        "message": "Recruitment results published successfully",
+        "job_id": job_id,
+        "status": new_status,
+        "round_id": target_round,
+        "round_name": round_names.get(target_round),
+        "updated_count": len(updated_students),
+        "rejected_remaining_count": len(rejected_students),
+        "updated_students": updated_students,
+        "rejected_students": rejected_students
+    }
+
+

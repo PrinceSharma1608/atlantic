@@ -17,4 +17,6 @@ urlpatterns = [
     path("accounts/", include("accounts.urls")),
     path("biodata/", include("biodata.urls")),
     path("tpo/", include("tpo.urls")),
+    path("placements/", include("placements.urls")),
+    path("dash/", include("dash.urls")),
 ]
