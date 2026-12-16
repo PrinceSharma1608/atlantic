@@ -16,4 +16,5 @@ urlpatterns = [
     ), name='redoc'),
     path("accounts/", include("accounts.urls")),
     path("biodata/", include("biodata.urls")),
+    path("tpo/", include("tpo.urls")),
 ]
