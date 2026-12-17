@@ -371,3 +371,22 @@ class Tpo(models.Model):
     class Meta:
         managed = False
         db_table = 'tpo'
+
+
+class Notifications(models.Model):
+
+    notification_id = models.BigAutoField(primary_key=True)
+
+    type = models.CharField(max_length=20)
+
+    title = models.CharField(max_length=255)
+
+    message = models.TextField()
+
+    recipients = models.JSONField()
+
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "notifications"

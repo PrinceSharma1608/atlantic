@@ -2,19 +2,48 @@ from django.utils import timezone
 import re
 from decimal import Decimal, InvalidOperation
 from django.utils.dateparse import parse_date, parse_datetime
-from database.models import Degrees, Programs, JobPostings, JobApplications
+from database.models import Degrees, Programs, JobPostings, JobApplications, StudentPlacements
 from rest_framework.exceptions import ValidationError
+from django.db.models import Count
+from django.db import transaction
+from utils.notifications import send_notification
 
 
+EDITABLE_APPLICATION_STATUSES = ('APPLIED', 'SHORTLISTED', 'SELECTED')
+
+
+def is_edit_allowed(job, application=None):
+    return bool(job.edit_allowed and job.edit_closes_at
+                and timezone.now() < job.edit_closes_at
+                and job.status in ('PUBLISHED', 'CLOSED')
+                and (application is None or application.status in EDITABLE_APPLICATION_STATUSES))
+
+
+def _edit_deadline(value):
+    if value is None:
+        return None
+    try:
+        parsed = parse_datetime(value)
+        if parsed is None:
+            raise ValueError
+        return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
+    except (ValueError, TypeError):
+        raise ValidationError('Invalid edit_closes_at')
+
+
+def _validate_edit_config(enabled, deadline, status, check_future=False):
+    if type(enabled) is not bool:
+        raise ValidationError('edit_allowed must be a boolean')
+    if enabled and status == 'COMPLETED':
+        raise ValidationError('Completed jobs cannot enable editing')
+    if enabled and status != 'DRAFT' and deadline is None:
+        raise ValidationError('Editing deadline is required')
+    if enabled and check_future and deadline is not None and deadline <= timezone.now():
+        raise ValidationError('Editing deadline must be in the future')
+
+
+@transaction.atomic
 def create_job_posting(data, tpo):
-
-    validate_job_configuration(
-    eligibility_criteria=validated_fields["eligibility_criteria"],
-    application_fields=validated_fields["application_fields"],
-    recruitment_timeline=validated_fields["recruitment_timeline"],
-    ctc=ctc,
-    job_status=job_status
-)
 
     company_name = data.get("company_name")
     job_title = data.get("job_title")
@@ -105,9 +134,21 @@ def create_job_posting(data, tpo):
         if closes_at <= timezone.now():
             raise ValueError("Application deadline has expired")
 
+    validate_job_configuration(ctc=ctc, job_status=job_status,
+        eligibility_criteria=validated_fields['eligibility_criteria'],
+        application_fields=validated_fields['application_fields'],
+        recruitment_timeline=validated_fields['recruitment_timeline'])
+    if data.get('job_description') is not None and not isinstance(data['job_description'], str):
+        raise ValueError('Invalid job description')
+
+    edit_allowed = data.get('edit_allowed', False)
+    edit_closes_at = _edit_deadline(data.get('edit_closes_at', closes_at.isoformat() if closes_at else None))
+    if edit_closes_at is None:
+        edit_closes_at = closes_at
+    _validate_edit_config(edit_allowed, edit_closes_at, job_status, check_future=True)
     now = timezone.now()
 
-    return JobPostings.objects.create(
+    job = JobPostings.objects.create(
         company_name=company_name.strip(),
         job_title=job_title.strip(),
         job_description=data.get("job_description"),
@@ -116,12 +157,22 @@ def create_job_posting(data, tpo):
         updates=[],
         opens_at=opens_at,
         closes_at=closes_at,
+        edit_allowed=edit_allowed,
+        edit_closes_at=edit_closes_at,
         status=job_status,
         created_by=tpo,
         created_at=now,
         updated_at=now
     )
 
+    if job.status == "PUBLISHED":
+        _notify_job(
+            job, "New job opportunity",
+            "A new job has been published. Check the posting and eligibility requirements.",
+            {"all": True}
+        )
+
+    return job
 
 
 BIODATA_FIELDS = {
@@ -599,7 +650,6 @@ def validate_job_configuration(
             "A positive CTC is required for package-based eligibility"
         )
 
-    from database.models import JobPostings, JobApplications
 from rest_framework.exceptions import NotFound
 
 
@@ -674,7 +724,8 @@ def get_job_applicants(
         {"key": "name", "label": "Student Name"},
         {"key": "status", "label": "Status"},
         {"key": "current_round", "label": "Current Round"},
-        {"key": "applied_at", "label": "Applied At"}
+        {"key": "applied_at", "label": "Applied At"},
+        {"key": "edit_allowed", "label": "Editing Allowed"}
     ]
 
     # Fetch original and additional application fields.
@@ -723,7 +774,8 @@ def get_job_applicants(
             "current_round": rounds.get(
                 application.current_round
             ),
-            "applied_at": application.applied_at
+            "applied_at": application.applied_at,
+            "edit_allowed": is_edit_allowed(job, application)
         }
 
         answers = application.answers or {}
@@ -744,13 +796,9 @@ def get_job_applicants(
     }
 
 
-from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
-from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from rest_framework.exceptions import NotFound
 
 from database.models import JobPostings, JobApplications
 
@@ -782,6 +830,8 @@ def manage_job(job_id, data):
         "recruitment_timeline",
         "opens_at",
         "closes_at",
+        "edit_allowed",
+        "edit_closes_at",
         "status"
     }
 
@@ -793,6 +843,9 @@ def manage_job(job_id, data):
         )
 
     old_status = job.status
+    # Capture old values to avoid sending notifications for no-op PATCHes.
+    previous = {field: getattr(job, field) for field in editable_fields}
+    previous_edit_open = is_edit_allowed(job)
     new_status = data.get("status", old_status)
 
     # ========================================
@@ -806,7 +859,7 @@ def manage_job(job_id, data):
         "COMPLETED": ["COMPLETED"]
     }
 
-    if new_status not in allowed_transitions[old_status]:
+    if not isinstance(new_status, str) or new_status not in allowed_transitions[old_status]:
         raise ValueError(
             f"Cannot change status from {old_status} to {new_status}"
         )
@@ -1027,10 +1080,28 @@ def manage_job(job_id, data):
         job_status=new_status
     )
 
+    if 'edit_allowed' in data:
+        if type(data['edit_allowed']) is not bool:
+            raise ValidationError('edit_allowed must be a boolean')
+        job.edit_allowed = data['edit_allowed']
+    if 'edit_closes_at' in data:
+        job.edit_closes_at = _edit_deadline(data['edit_closes_at']) or job.closes_at
+    elif job.edit_closes_at is None:
+        job.edit_closes_at = job.closes_at
+    elif 'closes_at' in data and job.edit_closes_at == previous_closes_at:
+        job.edit_closes_at = job.closes_at
+    if new_status == 'COMPLETED':
+        if data.get('edit_allowed') is True:
+            raise ValidationError('Completed jobs cannot enable editing')
+        job.edit_allowed = False
+    _validate_edit_config(job.edit_allowed, job.edit_closes_at, new_status,
+                          check_future=(data.get('edit_allowed') is True or 'edit_closes_at' in data or old_status == 'DRAFT' and new_status == 'PUBLISHED'))
     job.status = new_status
     job.updated_at = timezone.now()
 
     job.save()
+
+    _notify_job_changes(job, previous, previous_edit_open)
 
     return job
 
@@ -1061,16 +1132,13 @@ def delete_job(job_id):
     job.delete()
 
 
-    from django.db import transaction
-from django.utils import timezone
 
 from rest_framework.exceptions import NotFound, ValidationError
 
-from database.models import JobPostings, JobApplications
 
 
 @transaction.atomic
-def update_job_applicants(job_id, data, tpo_id):
+def _update_recruitment_stage(job_id, data, tpo_id):
 
     if not isinstance(data, dict):
         raise ValidationError("Invalid request body")
@@ -1281,9 +1349,6 @@ def update_job_applicants(job_id, data, tpo_id):
 
         application.status_history = history
 
-        if status == "REJECTED":
-            application.edit_allowed = False
-
         updated_applications.append(application)
 
     # ============================================
@@ -1333,10 +1398,27 @@ def update_job_applicants(job_id, data, tpo_id):
             "status",
             "current_round",
             "status_history",
-            "edit_allowed",
             "updated_at"
         ],
         batch_size=500
+    )
+
+    # Distinct result notifications, limited to the affected registration numbers.
+    if new_status == "SHORTLISTED":
+        result_title = "Application shortlisted"
+        result_message = f"You have been shortlisted for {round_names[target_round]}."
+    elif new_status == "SELECTED":
+        result_title = "Final selection"
+        result_message = "Congratulations! You have been selected. Placement confirmation is pending."
+    else:
+        result_title = "Application rejected"
+        result_message = "Your application was not selected for further progression."
+
+    _notify_students(job, result_title, result_message, updated_students)
+    _notify_students(
+        job, "Application rejected",
+        "Your application was not selected for further progression.",
+        rejected_students
     )
 
     return {
@@ -1352,3 +1434,739 @@ def update_job_applicants(job_id, data, tpo_id):
     }
 
 
+
+# Remaining Phase 1 operations
+
+def get_job_details(job_id):
+    job = JobPostings.objects.filter(pk=job_id).first()
+    if job is None:
+        raise NotFound('Job not found')
+    result = {field.attname: getattr(job, field.attname) for field in job._meta.concrete_fields}
+    result['edit_window_open'] = is_edit_allowed(job)
+    return result
+
+
+def _locked_job(job_id):
+    job = JobPostings.objects.select_for_update().filter(pk=job_id).first()
+    if job is None:
+        raise NotFound('Job not found')
+    if job.status not in ('PUBLISHED', 'CLOSED'):
+        raise ValidationError('Job must be published or closed')
+    return job
+
+
+def _registration_numbers(values):
+    if not isinstance(values, list) or not values:
+        raise ValidationError('reg_nos must be a non-empty list')
+    if any(not isinstance(v, str) or not re.fullmatch(r'[0-9]{10}', v) for v in values):
+        raise ValidationError('Invalid registration number')
+    if len(set(values)) != len(values):
+        raise ValidationError('Duplicate registration numbers')
+    return values
+
+
+def _locked_applications(job_id, reg_nos, statuses):
+    apps = list(JobApplications.objects.select_for_update().filter(
+        job_id=job_id, reg_no_id__in=reg_nos, status__in=statuses
+    ).order_by('application_id'))
+    missing = set(reg_nos) - {a.reg_no_id for a in apps}
+    if missing:
+        raise ValidationError({'invalid_reg_nos': sorted(missing),
+                               'message': 'Application missing or ineligible for this operation'})
+    return apps
+
+
+def _record_status(app, new_status, tpo_id, now):
+    app.status = new_status
+    app.updated_at = now
+    app.status_history = [*(app.status_history or []), {
+        'status': new_status, 'round_id': app.current_round,
+        'timestamp': now.isoformat(), 'performed_by': tpo_id,
+        'performed_by_role': 'tpo'
+    }]
+
+
+@transaction.atomic
+def update_job_applicants(job_id, data, tpo_id):
+    if not isinstance(data, dict):
+        raise ValidationError('Invalid request body')
+    if 'edit_allowed' in data:
+        raise ValidationError('Configure editing through ManageJob instead')
+    if data.get('status') != 'OFFER_DECLINED':
+        return _update_recruitment_stage(job_id, data, tpo_id)
+    if set(data) != {'reg_nos', 'status'}:
+        raise ValidationError('Provide only reg_nos and status')
+    job = _locked_job(job_id)
+    reg_nos = _registration_numbers(data.get('reg_nos'))
+    apps = _locked_applications(job_id, reg_nos, ['SELECTED'])
+    now = timezone.now()
+    for app in apps:
+        _record_status(app, 'OFFER_DECLINED', tpo_id, now)
+    JobApplications.objects.bulk_update(apps, ['status', 'status_history', 'updated_at'])
+    _notify_students(
+        job, "Offer declined",
+        "TPO has recorded your offer as declined.",
+        reg_nos
+    )
+    return {'job_id': job_id, 'updated_count': len(apps), 'updated_students': reg_nos}
+
+
+@transaction.atomic
+def create_job_update(job_id, data):
+    job = _locked_job(job_id)
+    if not isinstance(data, dict) or set(data) != {'fields'}:
+        raise ValidationError('Provide fields only')
+    fields = data['fields']
+    if not isinstance(fields, list) or not fields:
+        raise ValidationError('fields must be a non-empty list')
+    updates = list(job.updates or [])
+    all_fields = list(job.application_fields or [])
+    for update in updates:
+        all_fields.extend(update['fields'])
+    validate_application_fields(all_fields + fields)
+    update = {'update_id': max((u['update_id'] for u in updates), default=0) + 1,
+              'created_at': timezone.now().isoformat(), 'fields': fields}
+    job.updates = updates + [update]
+    job.updated_at = timezone.now()
+    job.save(update_fields=['updates', 'updated_at'])
+
+    _notify_students(
+        job, "Additional information required",
+        "New application fields have been requested. Open your application to review the request.",
+        _job_recipient_numbers(job.job_id, UPDATE_RECIPIENT_STATUSES)
+    )
+    return update
+
+
+def _placement_amount(value, field):
+    if value is None:
+        return None
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        amount = Decimal(str(value))
+        if not amount.is_finite() or not 0 <= amount < Decimal('10000000000') or amount != amount.quantize(Decimal('0.01')):
+            raise ValueError
+        return amount
+    except (ValueError, TypeError, InvalidOperation):
+        raise ValidationError(f'Invalid {field}')
+
+
+@transaction.atomic
+def confirm_placements(job_id, data, tpo_id):
+    job = _locked_job(job_id)
+    if not isinstance(data, dict) or set(data) != {'placements'}:
+        raise ValidationError('Provide placements list')
+    rows = data['placements']
+    if not isinstance(rows, list) or not rows or any(not isinstance(r, dict) for r in rows):
+        raise ValidationError('Invalid placements list')
+    reg_nos = _registration_numbers([r.get('reg_no') for r in rows])
+    apps = _locked_applications(job_id, reg_nos, ['SELECTED'])
+    if StudentPlacements.objects.filter(job_id=job_id, reg_no__in=reg_nos).exists():
+        raise ValidationError('Placement already exists')
+    now = timezone.now()
+    records = []
+    for row in rows:
+        if set(row) - {'reg_no', 'ctc', 'stipend', 'placement_details'}:
+            raise ValidationError('Unknown placement fields')
+        ctc = _placement_amount(row.get('ctc', job.ctc), 'ctc')
+        stipend = _placement_amount(row.get('stipend'), 'stipend')
+        details = row.get('placement_details', {})
+        if not isinstance(details, dict):
+            raise ValidationError('placement_details must be an object')
+        records.append(StudentPlacements(job_id=job_id, reg_no=row['reg_no'], ctc=ctc,
+            stipend=stipend, placement_details=details, placed_at=now, updated_at=now))
+    StudentPlacements.objects.bulk_create(records)
+    for app in apps:
+        _record_status(app, 'PLACED', tpo_id, now)
+    JobApplications.objects.bulk_update(apps, ['status', 'status_history', 'updated_at'])
+    _notify_students(
+        job, "Placement confirmed",
+        "Congratulations! Your placement has been confirmed. View your placement record for the final package.",
+        reg_nos
+    )
+    return {'job_id': job_id, 'confirmed_count': len(records), 'confirmed_students': reg_nos}
+
+
+def get_placement_results(job_id):
+    get_job_details(job_id)
+    rows = list(StudentPlacements.objects.filter(job_id=job_id).order_by('reg_no').values())
+    names = dict(JobApplications.objects.filter(job_id=job_id, reg_no_id__in=[r['reg_no'] for r in rows]).values_list('reg_no_id', 'reg_no__name'))
+    for row in rows:
+        row['name'] = names.get(row['reg_no'])
+    return {'job_id': job_id, 'total_placements': len(rows), 'rows': rows}
+
+
+def get_all_jobs():
+    counts = dict(JobApplications.objects.values('job_id').annotate(total=Count('application_id')).values_list('job_id', 'total'))
+    jobs = list(JobPostings.objects.select_related('created_by').order_by('-created_at', '-job_id'))
+    rows = [{'job_id': job.job_id, 'job_title': job.job_title,
+             'company_name': job.company_name, 'created_by': job.created_by.name,
+             'status': job.status, 'created_at': job.created_at,
+             'total_applications': counts.get(job.job_id, 0),
+             'edit_allowed': job.edit_allowed, 'edit_closes_at': job.edit_closes_at,
+             'edit_window_open': is_edit_allowed(job)} for job in jobs]
+    return {'total_jobs': len(rows), 'jobs': rows}
+
+# ============================================
+# PHASE 6 — NOTIFICATION TRIGGERS / ANNOUNCEMENTS
+# ============================================
+
+# These are the same application statuses covered by the existing edit
+# and pending-update workflows. Recipient matching is intentionally deferred.
+UPDATE_RECIPIENT_STATUSES = ("APPLIED", "SHORTLISTED", "SELECTED", "PLACED")
+
+
+def _job_recipient_numbers(job_id, statuses):
+    return list(JobApplications.objects.filter(
+        job_id=job_id, status__in=statuses
+    ).order_by("reg_no_id").values_list("reg_no_id", flat=True))
+
+
+def _notify_job(job, title, message, recipients):
+    # Keep the table simple: identify the job in the message without adding
+    # new columns or defining a recipient-matching scheme.
+    return send_notification(
+        title=title,
+        message=f"{job.company_name} — {job.job_title} (Job ID: {job.job_id}). {message}",
+        recipients=recipients,
+        type="NOTIFICATION",
+    )
+
+
+def _notify_students(job, title, message, reg_nos):
+    recipients = sorted(set(reg_nos))
+    if not recipients:
+        return None
+    return _notify_job(job, title, message, {"reg_nos": recipients})
+
+
+def _notify_job_changes(job, previous, previous_edit_open):
+    old_status = previous["status"]
+    if job.status == "DRAFT":
+        return
+
+    # Publication, reopening and closure affect the public job listing.
+    # Use the agreed public audience marker; resolve its semantics later.
+    if old_status == "DRAFT" and job.status == "PUBLISHED":
+        _notify_job(job, "New job opportunity",
+                    "A new job has been published. Check the posting and eligibility requirements.",
+                    {"all": True})
+        return
+
+    if old_status != job.status:
+        if job.status == "PUBLISHED":
+            _notify_job(job, "Applications reopened",
+                        f"Applications have reopened. New deadline: {job.closes_at.isoformat()}.",
+                        {"all": True})
+        elif job.status == "CLOSED":
+            _notify_job(job, "Applications closed",
+                        "New applications are no longer accepted.", {"all": True})
+        elif job.status == "COMPLETED":
+            _notify_students(
+                job, "Recruitment completed",
+                "Recruitment has been completed. Check your application status.",
+                _job_recipient_numbers(job.job_id, UPDATE_RECIPIENT_STATUSES + ("REJECTED", "OFFER_DECLINED"))
+            )
+
+    # Public changes affect potential applicants as well as existing ones.
+    # Separate the schedule and edit-window events because their audiences
+    # are narrower and must not be broadcast as personal invitations.
+    public_fields = (
+        ("company_name", "company name"),
+        ("job_title", "job title"),
+        ("job_description", "job description"),
+        ("ctc", "advertised CTC"),
+        ("job_details", "job details"),
+        ("eligibility_criteria", "eligibility criteria"),
+        ("opens_at", "application opening time"),
+        ("closes_at", "application deadline"),
+    )
+    changes = [label for field, label in public_fields
+               if previous[field] != getattr(job, field)]
+    if changes:
+        message = "Updated: " + ", ".join(changes) + ". Check the latest job details."
+        if previous["closes_at"] != job.closes_at and job.closes_at:
+            message += f" Application deadline: {job.closes_at.isoformat()}."
+        title = "Job details updated"
+        if (previous["closes_at"] and job.closes_at
+                and job.closes_at > previous["closes_at"]):
+            title = "Application deadline extended"
+        if job.status == "PUBLISHED":
+            _notify_job(job, title, message, {"all": True})
+        else:
+            _notify_students(job, title, message,
+                             _job_recipient_numbers(job.job_id, UPDATE_RECIPIENT_STATUSES))
+
+    if previous["recruitment_timeline"] != job.recruitment_timeline:
+        _notify_students(
+            job, "Recruitment schedule updated",
+            "The recruitment rounds or schedule have changed. Check the latest timeline.",
+            _job_recipient_numbers(job.job_id, UPDATE_RECIPIENT_STATUSES)
+        )
+
+    edit_open = is_edit_allowed(job)
+    edit_deadline_changed = previous["edit_closes_at"] != job.edit_closes_at
+    if edit_open and (not previous_edit_open or edit_deadline_changed):
+        _notify_students(
+            job, "Application editing enabled" if not previous_edit_open else "Application editing deadline updated",
+            f"You may modify your application until {job.edit_closes_at.isoformat()}.",
+            _job_recipient_numbers(job.job_id, EDITABLE_APPLICATION_STATUSES)
+        )
+    elif previous_edit_open and not edit_open:
+        _notify_students(
+            job, "Application editing closed",
+            "Application editing is no longer available.",
+            _job_recipient_numbers(job.job_id, EDITABLE_APPLICATION_STATUSES)
+        )
+
+
+@transaction.atomic
+def create_announcement(data):
+    if not isinstance(data, dict) or set(data) != {"title", "message", "recipients"}:
+        raise ValidationError({"message": "Provide title, message and recipients only"})
+
+    announcement = send_notification(
+        title=data["title"],
+        message=data["message"],
+        recipients=data["recipients"],
+        type="ANNOUNCEMENT",
+    )
+
+    return {
+        "notification_id": announcement.notification_id,
+        "type": announcement.type,
+        "title": announcement.title,
+        "message": announcement.message,
+        "recipients": announcement.recipients,
+        "created_at": announcement.created_at,
+    }
+
+
+
+from collections import defaultdict
+from statistics import median
+from django.db.models import F
+from database.models import Students
+
+
+def calculate_report_statistics(total_students, placements):
+
+    placed_students = len({
+        row["reg_no"] for row in placements
+    })
+
+    packages = [
+        row["ctc"]
+        for row in placements
+        if row["ctc"] is not None
+    ]
+
+    return {
+        "total_students": total_students,
+        "placed_students": placed_students,
+        "unplaced_students": total_students - placed_students,
+        "total_placements": len(placements),
+
+        "placement_percentage": round(
+            placed_students * 100 / total_students, 2
+        ) if total_students else 0,
+
+        "highest_ctc": max(packages) if packages else None,
+        "lowest_ctc": min(packages) if packages else None,
+
+        "average_ctc": round(
+            sum(packages) / len(packages), 2
+        ) if packages else None,
+
+        "median_ctc": round(
+            median(packages), 2
+        ) if packages else None
+    }
+
+
+def generate_report(data):
+
+    if not isinstance(data, dict):
+        raise ValidationError("Invalid request body")
+
+    if set(data) - {"filters", "columns", "group_by"}:
+        raise ValidationError("Unknown report parameters")
+
+    filters = data.get("filters", {})
+    columns = data.get("columns")
+    group_by = data.get("group_by")
+
+    if not isinstance(filters, dict):
+        raise ValidationError("filters must be an object")
+
+    allowed_filters = {
+        "batches",
+        "graduation_years",
+        "degree_ids",
+        "program_ids",
+        "companies",
+        "job_ids",
+        "job_types",
+        "placement_status",
+        "min_ctc",
+        "max_ctc",
+        "date_from",
+        "date_to"
+    }
+
+    if set(filters) - allowed_filters:
+        raise ValidationError("Invalid report filters")
+
+    # ==========================================
+    # STUDENT COHORT
+    # ==========================================
+
+    students = Students.objects.filter(is_active=True)
+
+    student_filters = {
+        "batches": "studentacademics__admission_year__in",
+        "graduation_years": "studentacademics__graduation_year__in",
+        "degree_ids": "studentacademics__program__degree_id__in",
+        "program_ids": "studentacademics__program_id__in"
+    }
+
+    for field, lookup in student_filters.items():
+
+        if field in filters:
+
+            values = filters[field]
+
+            if not isinstance(values, list) or not all(
+                type(value) is int and value > 0
+                for value in values
+            ):
+                raise ValidationError(f"Invalid {field}")
+
+            if values:
+                students = students.filter(**{lookup: values})
+
+    student_rows = list(
+        students.order_by("reg_no").values(
+            "reg_no",
+            "name",
+            "email",
+
+            batch=F("studentacademics__admission_year"),
+            graduation_year=F("studentacademics__graduation_year"),
+
+            degree_id=F("studentacademics__program__degree_id"),
+            degree=F(
+                "studentacademics__program__degree__degree_name"
+            ),
+
+            program_id=F("studentacademics__program_id"),
+            program=F("studentacademics__program__course_name"),
+            specialization=F(
+                "studentacademics__program__specialization"
+            ),
+
+            cgpa=F("studentacademics__cgpa"),
+            active_backlogs=F("studentacademics__active_backlogs"),
+            total_backlogs=F("studentacademics__total_backlogs")
+        )
+    )
+
+    student_map = {
+        student["reg_no"]: student
+        for student in student_rows
+    }
+
+    # ==========================================
+    # PLACEMENT FILTERS
+    # ==========================================
+
+    placements = StudentPlacements.objects.filter(
+        reg_no__in=students.values("reg_no")
+    )
+
+    placement_filters = {
+        "companies": "job__company_name__in",
+        "job_ids": "job_id__in",
+        "job_types": "job__job_details__job_type__in"
+    }
+
+    for field, lookup in placement_filters.items():
+
+        if field not in filters:
+            continue
+
+        values = filters[field]
+
+        if not isinstance(values, list):
+            raise ValidationError(f"Invalid {field}")
+
+        if field == "job_ids":
+            valid = all(
+                type(value) is int and value > 0
+                for value in values
+            )
+        else:
+            valid = all(
+                isinstance(value, str) and value.strip()
+                for value in values
+            )
+
+        if not valid:
+            raise ValidationError(f"Invalid {field}")
+
+        if values:
+            placements = placements.filter(**{lookup: values})
+
+    min_ctc = _placement_amount(
+        filters.get("min_ctc"), "min_ctc"
+    )
+
+    max_ctc = _placement_amount(
+        filters.get("max_ctc"), "max_ctc"
+    )
+
+    if min_ctc is not None and max_ctc is not None:
+        if min_ctc > max_ctc:
+            raise ValidationError("Invalid CTC range")
+
+    if min_ctc is not None:
+        placements = placements.filter(ctc__gte=min_ctc)
+
+    if max_ctc is not None:
+        placements = placements.filter(ctc__lte=max_ctc)
+
+    dates = {}
+
+    for field in ("date_from", "date_to"):
+
+        if field not in filters:
+            continue
+
+        try:
+            value = parse_date(filters[field])
+
+            if value is None:
+                raise ValueError
+
+        except (TypeError, ValueError):
+            raise ValidationError(f"Invalid {field}")
+
+        dates[field] = value
+
+    if "date_from" in dates and "date_to" in dates:
+        if dates["date_from"] > dates["date_to"]:
+            raise ValidationError("Invalid date range")
+
+    if "date_from" in dates:
+        placements = placements.filter(
+            placed_at__date__gte=dates["date_from"]
+        )
+
+    if "date_to" in dates:
+        placements = placements.filter(
+            placed_at__date__lte=dates["date_to"]
+        )
+
+    placement_rows = list(
+        placements.order_by("reg_no", "placement_id").values(
+            "placement_id",
+            "reg_no",
+            "job_id",
+            "ctc",
+            "stipend",
+            "placement_details",
+            "placed_at",
+
+            company_name=F("job__company_name"),
+            job_title=F("job__job_title"),
+            job_type=F("job__job_details__job_type")
+        )
+    )
+
+    # job_type is taken from job_details["job_type"].
+    # Missing job types remain null.
+
+    placements_by_student = defaultdict(list)
+
+    for placement in placement_rows:
+
+        if not isinstance(placement["job_type"], str):
+            placement["job_type"] = None
+
+        placements_by_student[
+            placement["reg_no"]
+        ].append(placement)
+
+    # ==========================================
+    # OVERALL STATISTICS
+    # ==========================================
+
+    summary = calculate_report_statistics(
+        len(student_rows),
+        placement_rows
+    )
+
+    # ==========================================
+    # GROUPED STATISTICS
+    # ==========================================
+
+    grouped_statistics = []
+
+    student_group_fields = {
+        "batch",
+        "graduation_year",
+        "degree",
+        "degree_id",
+        "program",
+        "program_id",
+        "specialization"
+    }
+
+    placement_group_fields = {
+        "company_name",
+        "job_type"
+    }
+
+    if group_by is not None:
+
+        if not isinstance(group_by, str) or group_by not in (
+            student_group_fields | placement_group_fields
+        ):
+            raise ValidationError("Invalid group_by field")
+
+        grouped_placements = defaultdict(list)
+        grouped_students = defaultdict(int)
+
+        if group_by in student_group_fields:
+
+            for student in student_rows:
+                grouped_students[student[group_by]] += 1
+
+            for placement in placement_rows:
+
+                student = student_map[placement["reg_no"]]
+
+                grouped_placements[
+                    student[group_by]
+                ].append(placement)
+
+        else:
+
+            for placement in placement_rows:
+
+                group = placement[group_by]
+
+                grouped_placements[group].append(placement)
+                grouped_students[group] = len(student_rows)
+
+        for group, total in grouped_students.items():
+
+            grouped_statistics.append({
+                group_by: group,
+                **calculate_report_statistics(
+                    total,
+                    grouped_placements[group]
+                )
+            })
+
+    # ==========================================
+    # STUDENT-WISE REPORT
+    # ==========================================
+
+    placement_status = filters.get("placement_status", "ALL")
+
+    if placement_status not in ("ALL", "PLACED", "UNPLACED"):
+        raise ValidationError("Invalid placement_status")
+
+    placement_fields = [
+        "placement_id",
+        "job_id",
+        "company_name",
+        "job_title",
+        "job_type",
+        "ctc",
+        "stipend",
+        "placement_details",
+        "placed_at"
+    ]
+
+    empty_placement = dict.fromkeys(placement_fields)
+
+    allowed_columns = {
+        "reg_no",
+        "name",
+        "email",
+        "batch",
+        "graduation_year",
+        "degree_id",
+        "degree",
+        "program_id",
+        "program",
+        "specialization",
+        "cgpa",
+        "active_backlogs",
+        "total_backlogs",
+        "placement_status",
+        *placement_fields
+    }
+
+    if columns is not None:
+
+        if not isinstance(columns, list) or not all(
+            isinstance(column, str)
+            and column in allowed_columns
+            for column in columns
+        ):
+            raise ValidationError("Invalid report columns")
+
+    rows = []
+
+    for student in student_rows:
+
+        student_placements = placements_by_student.get(
+            student["reg_no"], []
+        )
+
+        status = "PLACED" if student_placements else "UNPLACED"
+
+        if placement_status != "ALL" and placement_status != status:
+            continue
+
+        if student_placements:
+
+            for placement in student_placements:
+
+                rows.append({
+                    **student,
+                    **placement,
+                    "placement_status": status
+                })
+
+        else:
+
+            rows.append({
+                **student,
+                **empty_placement,
+                "placement_status": status
+            })
+
+    if columns is not None:
+
+        rows = [
+            {
+                column: row.get(column)
+                for column in columns
+            }
+            for row in rows
+        ]
+
+    return {
+        "generated_at": timezone.now(),
+        "filters": filters,
+        "group_by": group_by,
+        "summary": summary,
+        "grouped_statistics": grouped_statistics,
+        "total_rows": len(rows),
+        "rows": rows
+    }
