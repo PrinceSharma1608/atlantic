@@ -1,10 +1,4 @@
-﻿# This is an auto-generated Django model module.
-# You'll have to do the following manually to clean this up:
-#   * Rearrange models' order
-#   * Make sure each model has one field with primary_key=True
-#   * Make sure each ForeignKey and OneToOneField has `on_delete` set to the desired behavior
-#   * Remove `managed = False` lines if you wish to allow Django to create, modify, and delete the table
-# Feel free to rename the models, but don't rename db_table values or field names.
+﻿
 from django.db import models
 
 
@@ -196,6 +190,9 @@ class JobPostings(models.Model):
     created_by = models.ForeignKey('Tpo', models.DO_NOTHING, db_column='created_by')
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
+    edit_opens_at = models.DateTimeField(blank=True, null=True)
+    edit_closes_at = models.DateTimeField(blank=True, null=True)
+    edit_allowed = models.BooleanField()
 
     class Meta:
         managed = False
@@ -277,9 +274,27 @@ class StudentPersonal(models.Model):
 class StudentPlacements(models.Model):
     placement_id = models.BigAutoField(primary_key=True)
     reg_no = models.CharField(max_length=10)
-    job = models.ForeignKey(JobApplications, models.DO_NOTHING, to_field='job_id')
-    ctc = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
-    stipend = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+
+    job = models.ForeignKey(
+        JobPostings,
+        models.DO_NOTHING,
+        db_constraint=False
+    )
+
+    ctc = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True
+    )
+
+    stipend = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True
+    )
+
     placement_details = models.JSONField()
     placed_at = models.DateTimeField()
     updated_at = models.DateTimeField()
