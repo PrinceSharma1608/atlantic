@@ -11,7 +11,9 @@ import {
   Clock,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
@@ -78,6 +80,21 @@ function getInitialAnchorDate(): Date {
 
 /** Placement calendar: desktop month grid + agenda panel; mobile week strip + agenda list + .ics export. */
 export function CalendarView() {
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Calendar" description="Placement tests, interviews & deadlines" />
+        <ComingSoonState
+          title="Placement calendar is coming soon"
+          description="Scheduled test dates and interview slots will appear here once backend events launch."
+        />
+      </div>
+    );
+  }
+  return <CalendarViewInner />;
+}
+
+function CalendarViewInner() {
   const supportsHover = useSupportsHover();
   const [initialAnchor] = useState<Date>(getInitialAnchorDate);
   const [monthCursor, setMonthCursor] = useState<Date>(

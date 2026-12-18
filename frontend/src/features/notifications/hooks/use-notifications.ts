@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { capabilities } from "@/lib/config/capabilities";
 import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/config/constants";
 import type { NotificationItem, Paginated } from "@/types/domain";
 
@@ -14,6 +15,7 @@ export function useUnreadCountQuery() {
     queryKey: qk.unread,
     queryFn: () => apiFetch<{ count: number }>("/notifications/unread-count/"),
     staleTime: 30_000,
+    enabled: capabilities.mockModules,
     refetchInterval: () =>
       typeof document !== "undefined" && document.visibilityState === "hidden"
         ? false
@@ -29,6 +31,7 @@ export function useNotificationsQuery(status: NotificationStatusTab, page = 1) {
         params: { status, page },
       }),
     staleTime: 30_000,
+    enabled: capabilities.mockModules,
   });
 }
 

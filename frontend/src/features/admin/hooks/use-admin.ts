@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { capabilities } from "@/lib/config/capabilities";
 import type {
   AcademicImportCommitResult,
   AcademicImportDryRun,
@@ -38,6 +39,7 @@ export function useAdminStudentsQuery(filters: AdminStudentFilters) {
         },
       }),
     staleTime: 30_000,
+    enabled: capabilities.mockModules,
   });
 }
 
@@ -46,6 +48,7 @@ export function useAdminImportsQuery() {
     queryKey: qk.admin.imports,
     queryFn: () => apiFetch<AcademicImportHistoryItem[]>("/admin/imports/"),
     staleTime: 30_000,
+    enabled: capabilities.mockModules,
   });
 }
 

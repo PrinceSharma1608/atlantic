@@ -9,32 +9,33 @@ import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/ui/FileDropzone";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
-import { isApiError } from "@/lib/api/errors";
 import {
   useDeleteResumeMutation,
-  useResumeDownloadMutation,
   useResumesQuery,
-  useSetPrimaryResumeMutation,
-  useUploadResumeMutation,
+  useSaveResumeMutation,
+  useUploadFileMutation,
 } from "@/features/profile/hooks/use-profile";
+import { isApiError } from "@/lib/api/errors";
+import { capabilities } from "@/lib/config/capabilities";
+import { MAX_RESUME_BYTES } from "@/lib/config/constants";
 import { ResumeCard } from "./ResumeCard";
 
-/** Resume management section with upload dialog, primary switching, and warnings. */
+/** Sprint 02 resume management section backed by /biodata/resumes/ and gated /files/. */
 export function ResumeSection() {
   const resumes = useResumesQuery();
-  const uploadResume = useUploadResumeMutation();
-  const setPrimary = useSetPrimaryResumeMutation();
+  const uploadFile = useUploadFileMutation();
+  const saveResume = useSaveResumeMutation();
   const deleteResume = useDeleteResumeMutation();
-  const getSignedUrl = useResumeDownloadMutation();
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || !capabilities.fileManager) return;
     try {
-      await uploadResume.mutateAsync(selectedFile);
-      toast.success("Resume uploaded", `${selectedFile.name} is ready.`);
+      const uploaded = await uploadFile.mutateAsync(selectedFile);
+      await saveResume.mutateAsync([uploaded.fileId]);
+      toast.success("Resume uploaded", `${selectedFile.name} is attached to your profile.`);
       setSelectedFile(null);
       setUploadOpen(false);
     } catch (error) {
@@ -45,22 +46,10 @@ export function ResumeSection() {
     }
   };
 
-  const handleSetPrimary = async (id: number) => {
+  const handleDelete = async (fileId: number) => {
     try {
-      await setPrimary.mutateAsync(id);
-      toast.success("Primary resume updated");
-    } catch (error) {
-      toast.error("Could not update primary resume", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    try {
-      await deleteResume.mutateAsync(id);
-      toast.success("Resume deleted");
+      await deleteResume.mutateAsync(fileId);
+      toast.success("Resume removed");
     } catch (error) {
       toast.error("Could not delete resume", {
         description: isApiError(error) ? error.message : undefined,
@@ -69,20 +58,23 @@ export function ResumeSection() {
     }
   };
 
-  const handleFetchSignedUrl = async (id: number): Promise<string> => {
-    const res = await getSignedUrl.mutateAsync(id);
-    return res.url;
-  };
-
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          PDF format, max 2 MB. Your primary resume is pre-selected when applying.
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-[var(--fg-muted)]">
+          {capabilities.fileManager
+            ? "PDF format, max 2 MB."
+            : "Document upload is coming soon."}
         </p>
-        <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!capabilities.fileManager}
+          title={!capabilities.fileManager ? "Document upload is coming soon" : undefined}
+          onClick={() => setUploadOpen(true)}
+        >
           <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-          <span>Upload resume</span>
+          <span>{capabilities.fileManager ? "Upload resume" : "Upload coming soon"}</span>
         </Button>
       </div>
 
@@ -98,19 +90,25 @@ export function ResumeSection() {
         <EmptyState
           icon={FileText}
           title="No resumes uploaded"
-          description="Upload at least one PDF resume before applying to placement drives."
-          action={{ label: "Upload resume", onClick: () => setUploadOpen(true) }}
+          description={
+            capabilities.fileManager
+              ? "Upload a PDF resume so it is linked to your placement profile."
+              : "Document upload is coming soon. Existing resumes will appear here."
+          }
+          action={
+            capabilities.fileManager
+              ? { label: "Upload resume", onClick: () => setUploadOpen(true) }
+              : undefined
+          }
         />
       ) : (
         <div className="space-y-3">
           {resumes.data.map((resume) => (
             <ResumeCard
-              key={resume.id}
+              key={resume.fileId}
               resume={resume}
-              busy={setPrimary.isPending || deleteResume.isPending}
-              onSetPrimary={(id) => void handleSetPrimary(id)}
+              busy={deleteResume.isPending}
               onDelete={(id) => void handleDelete(id)}
-              onFetchSignedUrl={handleFetchSignedUrl}
             />
           ))}
         </div>
@@ -118,33 +116,39 @@ export function ResumeSection() {
 
       <ResponsiveDialog
         open={uploadOpen}
-        onOpenChange={(next) => {
-          setUploadOpen(next);
-          if (!next) setSelectedFile(null);
+        onOpenChange={(open) => {
+          setUploadOpen(open);
+          if (!open) setSelectedFile(null);
         }}
         title="Upload resume"
         description="PDF only, up to 2 MB."
-        footer={
-          <>
-            <Button type="button" variant="secondary" onClick={() => setUploadOpen(false)}>
+      >
+        <div className="space-y-4">
+          <FileDropzone
+            file={selectedFile}
+            onFileChange={setSelectedFile}
+            maxBytes={MAX_RESUME_BYTES}
+            disabled={uploadFile.isPending || saveResume.isPending}
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setUploadOpen(false)}
+              disabled={uploadFile.isPending || saveResume.isPending}
+            >
               Cancel
             </Button>
             <Button
               type="button"
-              disabled={!selectedFile}
-              loading={uploadResume.isPending}
               onClick={() => void handleUpload()}
+              disabled={!selectedFile}
+              loading={uploadFile.isPending || saveResume.isPending}
             >
-              Upload PDF
+              Upload
             </Button>
-          </>
-        }
-      >
-        <FileDropzone
-          file={selectedFile}
-          onFileChange={setSelectedFile}
-          disabled={uploadResume.isPending}
-        />
+          </div>
+        </div>
       </ResponsiveDialog>
     </div>
   );

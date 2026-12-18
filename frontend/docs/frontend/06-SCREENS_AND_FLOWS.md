@@ -18,7 +18,7 @@ Post-login routing: `must_change_password` → set-password; `!onboarding_comple
 ## Auth screens
 
 ### /login
-- **Desktop:** split screen. Left: campus image with dark gradient and welcome copy. Right: card with MUJ logo, "MUJ Kite", email field, password field (label above input, show/hide), "Forgot password?" aligned right on the label row, primary "Log in" button, link "New here? Get your password".
+- **Desktop:** split screen. Left: campus image with dark gradient and welcome copy. Right: card with MUJ ATLANTIC logo, email field, password field (label above input, show/hide), "Forgot password?" aligned right on the label row, primary "Log in" button, link "New here? Get your password".
 - **Mobile:** single column over a blurred, darkened image (small WebP); card fills width with 16 px gutters; same fields; sticky-safe keyboard handling (button not hidden by keyboard).
 - Behavior: Zod validation on blur; submit disabled while pending; generic error "Invalid email or password"; 429 shows countdown.
 
@@ -115,3 +115,12 @@ Request form (category, subject, message), FAQ accordion, "My requests" list (wh
 - Session expiry: modal "Session expired. Log in again" preserving the return URL.
 - 404/403/500 pages with a clear route back.
 - Floating assistant (if added later) must avoid the sticky action bars and BottomNav.
+
+## Sprint 02 · Biodata & Rebrand Sync
+- **Brand:** `MUJ ATLANTIC`, `<Logo />` (`src/components/brand/Logo.tsx`), `atlantic_session` cookie.
+- **Onboarding (3 steps, data-derived):** (1) Personal (`name` only if missing, `personal_email`, `phone_no`, `whatsapp_no` with "Same as phone", `date_of_birth`, `gender`, collapsed optional Aadhaar/PAN with `autoComplete="off"`); (2) Academic (`degrees` → `programs`, `admission_year`, `graduation_year`, semester-keyed SGPAs); (3) Documents (`CLASS_10`, `CLASS_12`, resume when `capabilities.fileManager` is enabled, otherwise info card "Finish later from your profile").
+- **Profile & Resumes:** NULL-only locking (`"Set already. Contact the placement cell to correct."`), `"Nothing new to save"` on empty diffs, read-only official CGPA (`"Awaiting official calculation"` if null), 2-decimal formatting, `Asia/Kolkata` timestamps, no primary/warnings/download on resumes until File Manager launches.
+
+## Sprint 03 · Student Placement & TPO Jobs Screens
+- **Student `/jobs` & `/jobs/[id]/apply`:** Jobs list uses `is_application_open` and INR-to-LPA `ctc` formatting (`GET /placements/jobs/`). Clicking through opens `/jobs/[id]/apply` (`GET /placements/jobs/{id}/apply/`), showing `reasons[]` on 403 ineligible without expiring session, or rendering all 12 dynamic field types with `readonly` biodata fields locked.
+- **TPO `/admin/jobs`, `/admin/jobs/new`, `/admin/jobs/[id]`:** Create draft/published jobs with INR CTC (displayed as LPA), eligibility criteria, ordered `recruitment_timeline`, and `application_fields` builder; manage lifecycle transitions and draft-only deletion; filter dynamic `{columns, rows}` applicants grid, export CSV/XLSX with `= + - @` formula-injection protection, import CSV/XLSX `reg_nos` client-side with preview, and confirm `reject_remaining` before atomic `PATCH`.

@@ -12,6 +12,9 @@ export default async function OnboardingPage() {
   if (!session) {
     redirect("/login");
   }
+  if (session.user.role === "tpo") {
+    redirect("/admin/dashboard");
+  }
   if (session.user.mustChangePassword) {
     redirect("/first-login/set-password");
   }

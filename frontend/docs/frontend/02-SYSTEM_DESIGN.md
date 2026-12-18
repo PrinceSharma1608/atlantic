@@ -34,7 +34,7 @@ The browser never talks to Django directly. The Next.js server is a thin **backe
 **Login**
 1. Browser → `POST /api/auth/login {email, password}` (Next.js).
 2. Handler → `POST {BACKEND}/accounts/logon/`.
-3. On 200: handler sets `kite_session` cookie (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age derived from JWT `exp`), then calls `GET /accounts/me/` to return `{user}` to the browser.
+3. On 200: handler sets `atlantic_session` cookie (httpOnly, Secure, SameSite=Lax, Path=/, Max-Age derived from JWT `exp`), then resolves role & `user_id` from JWT claims (plus `GET /biodata/personal/` for students).
 4. On 401: returns `{ message }` with 401; UI shows a generic "Invalid email or password".
 
 **Authenticated data call**

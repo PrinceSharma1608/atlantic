@@ -10,6 +10,228 @@ export interface User {
   onboardingComplete: boolean;
 }
 
+export type JobPostingStatus = "DRAFT" | "PUBLISHED" | "CLOSED" | "COMPLETED";
+
+export type PlacementApplicationStatus =
+  | "APPLIED"
+  | "SHORTLISTED"
+  | "REJECTED"
+  | "WITHDRAWN"
+  | "SELECTED"
+  | "PLACED"
+  | "OFFER_DECLINED";
+
+export type PlacementRuleType =
+  | "UNPLACED_ONLY"
+  | "ALLOW_ALL"
+  | "PACKAGE_MULTIPLIER"
+  | "PACKAGE_INCREMENT"
+  | "MINIMUM_PACKAGE";
+
+export interface PlacementRuleConfig {
+  type: PlacementRuleType;
+  value?: number;
+}
+
+export interface EligibilityCriteriaConfig {
+  graduationBatches?: number[];
+  eligibleDegrees?: number[];
+  eligiblePrograms?: number[];
+  minCgpa?: number;
+  min10thPercentage?: number;
+  min12thPercentage?: number;
+  minDiplomaPercentage?: number;
+  maxActiveBacklogs?: number;
+  maxTotalBacklogs?: number;
+  maxEducationGapYears?: number;
+  allowLateralEntry?: boolean;
+  allowPlacedStudents?: boolean;
+  placementRule?: PlacementRuleConfig;
+}
+
+export type ApplicationFieldType =
+  | "text"
+  | "textarea"
+  | "tel"
+  | "number"
+  | "email"
+  | "url"
+  | "date"
+  | "select"
+  | "radio"
+  | "multiselect"
+  | "checkbox"
+  | "boolean";
+
+export interface ApplicationFieldConfig {
+  id: string;
+  label: string;
+  source?: "biodata" | "custom";
+  field?: string;
+  type?: ApplicationFieldType;
+  required?: boolean;
+  options?: string[];
+  value?: string | number | boolean | string[] | null;
+  readonly?: boolean;
+}
+
+export interface RecruitmentRound {
+  roundId: number;
+  name: string;
+  date?: string | null;
+}
+
+export interface PlacementJobUpdate {
+  updateId: number;
+  createdAt: string;
+  fields: ApplicationFieldConfig[];
+}
+
+export interface PlacementJob {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string | null;
+  ctc: number | string | null;
+  jobDetails: Record<string, unknown>;
+  eligibilityCriteria: EligibilityCriteriaConfig;
+  applicationFields: ApplicationFieldConfig[];
+  recruitmentTimeline: RecruitmentRound[];
+  updates: PlacementJobUpdate[];
+  opensAt: string | null;
+  closesAt: string | null;
+  status: Exclude<JobPostingStatus, "DRAFT">;
+  createdAt: string;
+  updatedAt: string;
+  isApplicationOpen: boolean;
+  editAllowed?: boolean;
+  editClosesAt?: string | null;
+  editWindowOpen?: boolean;
+}
+
+export interface PlacementJobListResponse {
+  totalJobs: number;
+  jobs: PlacementJob[];
+}
+
+export interface ApplyJobGetResponse {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  isEligible: boolean;
+  isApplicationOpen: boolean;
+  alreadyApplied: boolean;
+  applicationStatus: PlacementApplicationStatus | null;
+  canApply: boolean;
+  editAllowed?: boolean;
+  editClosesAt?: string | null;
+  canEdit?: boolean;
+  applicationFields: ApplicationFieldConfig[];
+}
+
+export interface ApplyJobPostResponse {
+  message: string;
+  applicationId: number;
+  jobId: number;
+  status: PlacementApplicationStatus;
+  appliedAt: string;
+}
+
+export interface TpoJobSummary {
+  jobId: number;
+  jobTitle: string;
+  companyName: string;
+  createdBy: string;
+  status: JobPostingStatus;
+  createdAt: string;
+  totalApplications: number;
+}
+
+export interface TpoJobListResponse {
+  totalJobs: number;
+  jobs: TpoJobSummary[];
+}
+
+export interface TpoCreateJobPayload {
+  companyName: string;
+  jobTitle: string;
+  jobDescription?: string | null;
+  ctc?: number | null;
+  jobDetails?: Record<string, unknown>;
+  eligibilityCriteria?: EligibilityCriteriaConfig;
+  applicationFields?: ApplicationFieldConfig[];
+  recruitmentTimeline?: RecruitmentRound[];
+  opensAt?: string | null;
+  closesAt?: string | null;
+  editAllowed?: boolean;
+  editClosesAt?: string | null;
+  status?: "DRAFT" | "PUBLISHED";
+}
+
+export interface TpoCreateJobResponse {
+  message: string;
+  jobId: number;
+  status: "DRAFT" | "PUBLISHED";
+}
+
+export interface TpoManageJobPayload {
+  companyName?: string;
+  jobTitle?: string;
+  jobDescription?: string | null;
+  ctc?: number | null;
+  jobDetails?: Record<string, unknown>;
+  eligibilityCriteria?: EligibilityCriteriaConfig;
+  applicationFields?: ApplicationFieldConfig[];
+  recruitmentTimeline?: RecruitmentRound[];
+  opensAt?: string | null;
+  closesAt?: string | null;
+  editAllowed?: boolean;
+  editClosesAt?: string | null;
+  status?: JobPostingStatus;
+}
+
+export interface TpoManageJobResponse {
+  message: string;
+  jobId: number;
+  status: JobPostingStatus;
+  updatedAt: string;
+}
+
+export interface TpoApplicantsColumn {
+  key: string;
+  label: string;
+}
+
+export type TpoApplicantRow = Record<string, string | number | boolean | string[] | null>;
+
+export interface TpoApplicantsResponse {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  totalApplications: number;
+  columns: TpoApplicantsColumn[];
+  rows: TpoApplicantRow[];
+}
+
+export interface TpoBulkApplicantActionPayload {
+  regNos: string[];
+  status: "SHORTLISTED" | "REJECTED" | "SELECTED" | "OFFER_DECLINED";
+  roundId?: number | null;
+  rejectRemaining?: boolean;
+}
+
+export interface TpoBulkApplicantActionResponse {
+  message: string;
+  jobId: number;
+  status: "SHORTLISTED" | "REJECTED" | "SELECTED" | "OFFER_DECLINED";
+  roundId?: number | null;
+  roundName?: string | null;
+  updatedCount: number;
+  rejectedRemainingCount?: number;
+  updatedStudents: string[];
+  rejectedStudents?: string[];
+}
+
 export type JobStatus = "open" | "closed" | "upcoming";
 export type JobType = "full_time" | "internship" | "internship_ppo";
 
@@ -36,37 +258,6 @@ export interface JobSummary {
   status: JobStatus;
   eligibility: Eligibility;
   applied: boolean;
-}
-
-export interface JobRound {
-  name: string;
-  description?: string;
-  scheduledAt: string | null;
-}
-
-export interface JobQuestion {
-  id: number;
-  label: string;
-  type: "text" | "textarea" | "select" | "boolean";
-  required: boolean;
-  options?: string[];
-}
-
-export interface EligibilityRules {
-  minCgpa: number | null;
-  maxBacklogs: number | null;
-  branches: string[];
-  batches: number[];
-  min10th: number | null;
-  min12th: number | null;
-}
-
-export interface JobDetail extends JobSummary {
-  description: string;
-  rounds: JobRound[];
-  eligibilityRules: EligibilityRules;
-  questions: JobQuestion[];
-  myApplication: Application | null;
 }
 
 export type ApplicationStatus =
@@ -116,64 +307,143 @@ export interface Qualification {
   verified: boolean;
 }
 
-export interface StudentProfile {
+export interface PersonalDetails {
   regNo: string;
-  fullName: string;
-  gender: string;
-  dateOfBirth: string;
-  mujEmail: string;
-  phone: string;
-  whatsappNumber: string;
-  degree: DegreeInfo;
-  specialization: string;
-  mode: string;
-  currentSemester: number;
-  admissionYear: number;
-  graduationYear: number;
-  lateralEntry: boolean;
-  educationGapYears: number;
-  profileVerified: boolean;
-  verifiedAt: string | null;
-  qualifications: Qualification[];
-  // Proposed fields without a backing table in database/models.py yet
-  personalEmail: string;
-  linkedinUrl: string;
-  githubUrl: string;
-  portfolioUrl: string;
-  flag: {
-    isFlagged: boolean;
-    comment: string;
-  };
+  name: string | null;
+  email: string;
+  personalEmail: string | null;
+  phoneNo: string | null;
+  whatsappNo: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  aadhaarNo: string | null;
+  panNo: string | null;
 }
 
-/** Derive UI profile status badge from backend `profileVerified` + optional flag. */
+export interface AcademicSemesterResult {
+  semester: number;
+  sgpa: number | string | null;
+}
+
+export interface AcademicDetails {
+  regNo: string;
+  programId: number | null;
+  degreeId: number | null;
+  degreeCode: string | null;
+  degreeName: string | null;
+  specialization: string | null;
+  mode: string | null;
+  admissionYear: number | null;
+  graduationYear: number | null;
+  cgpa: number | string | null;
+  activeBacklogs: number;
+  totalBacklogs: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  profileVerified: number;
+  verifiedAt: string | null;
+  semesterResults: AcademicSemesterResult[];
+}
+
+export interface DegreeOption {
+  degreeId: number;
+  degreeCode: string;
+  degreeName: string;
+  level: string;
+}
+
+export interface ProgramOption {
+  programId: number;
+  degreeId: number;
+  courseName?: string | null;
+  specialization: string | null;
+  mode: string;
+  degreeCode: string;
+  degreeName: string;
+}
+
+export type QualificationType =
+  | "CLASS_10"
+  | "CLASS_12"
+  | "DIPLOMA"
+  | "UG"
+  | "PG"
+  | "PHD"
+  | "OTHER";
+
+export interface QualificationDocument {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface BiodataQualification {
+  qualificationId: number;
+  qualificationType: QualificationType;
+  qualificationTitle: string | null;
+  institutionName: string | null;
+  boardOrUniversity: string | null;
+  admissionYear: number | null;
+  passingYear: number | null;
+  percentage: number | string | null;
+  cgpa: number | string | null;
+  cgpaScale: number | string | null;
+  verified: number;
+  updatedAt: string;
+  documents: QualificationDocument[];
+}
+
+export interface ResumeFile {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface UploadedFileRef {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+}
+
+export interface BiodataPersonalSaveResponse {
+  message: string;
+  updatedFields: string[];
+}
+
+export interface BiodataAcademicSaveResponse {
+  message: string;
+  updatedFields: string[];
+  insertedSemesters: number[];
+}
+
+export interface BiodataQualificationSaveResponse {
+  message: string;
+  qualificationId: number;
+  updatedFields: string[];
+  attachedFiles: number[];
+}
+
+export interface BiodataResumeSaveResponse {
+  message: string;
+  attachedFiles: number[];
+}
+
+/** Derive UI profile verification badge from numeric `profileVerified` (0/1). */
 export function deriveProfileStatus(
-  profile: Pick<StudentProfile, "profileVerified" | "flag">,
-): "verified" | "flagged" | "pending" {
-  if (profile.profileVerified) return "verified";
-  if (profile.flag.isFlagged) return "flagged";
-  return "pending";
+  academic: Pick<AcademicDetails, "profileVerified"> | null | undefined,
+): "verified" | "pending" {
+  return academic?.profileVerified === 1 ? "verified" : "pending";
 }
 
 export interface SemesterRecord {
   semester: number;
   sgpa: number;
-}
-
-export interface StudentAcademics {
-  cgpa: number;
-  activeBacklogs: number;
-  totalBacklogs: number;
-  lateralEntry: boolean;
-  educationGapYears: number;
-  admissionYear: number;
-  graduationYear: number;
-  profileVerified: boolean;
-  verifiedAt: string | null;
-  // Proposed display metadata (not yet in database/models.py)
-  updatedForSemester: number;
-  updatedAt: string;
-  semesters: SemesterRecord[];
 }
 
 export interface CompletenessItem {
@@ -183,8 +453,10 @@ export interface CompletenessItem {
   href: string;
 }
 
-export interface StudentCompleteness {
+export interface ProfileCompleteness {
   percent: number;
+  completedCount: number;
+  totalCount: number;
   items: CompletenessItem[];
 }
 
@@ -208,15 +480,6 @@ export interface StudentDashboard {
   profileStatus: "pending" | "verified" | "flagged";
   upcoming: UpcomingItem[];
   recentActivity: ActivityItem[];
-}
-
-export interface ResumeItem {
-  id: number;
-  name: string;
-  createdAt: string;
-  isPrimary: boolean;
-  warnings: string[];
-  sizeBytes: number;
 }
 
 export interface PlacementCycle {
@@ -345,5 +608,292 @@ export interface AdminStudentItem {
   flag: {
     isFlagged: boolean;
     comment: string;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Guide v2 Real Endpoints (Student Applications, Placements, Corrections, TPO, Dash)
+// ---------------------------------------------------------------------------
+
+export interface ApplicationRoundRef {
+  roundId: number;
+  name: string;
+  date?: string | null;
+}
+
+export interface MyApplicationSummary {
+  applicationId: number;
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  ctc: number | null;
+  jobStatus: JobPostingStatus;
+  status: PlacementApplicationStatus;
+  currentRound: ApplicationRoundRef | null;
+  currentRoundId: number | null;
+  appliedAt: string;
+  updatedAt: string;
+  withdrawnAt: string | null;
+  editAllowed: boolean;
+  editClosesAt: string | null;
+  canEdit: boolean;
+  canWithdraw: boolean;
+  pendingUpdatesCount: number;
+}
+
+export interface MyApplicationsListResponse {
+  totalApplications: number;
+  applications: MyApplicationSummary[];
+}
+
+export interface ApplicationStatusHistoryEntry {
+  status: PlacementApplicationStatus;
+  roundId?: number | null;
+  roundName?: string | null;
+  changedAt?: string;
+  at?: string;
+  by?: string;
+}
+
+export interface MyApplicationDetail extends MyApplicationSummary {
+  jobDescription: string | null;
+  jobDetails: Record<string, unknown>;
+  recruitmentTimeline: RecruitmentRound[];
+  answers: Record<string, unknown>;
+  statusHistory: ApplicationStatusHistoryEntry[];
+  completedUpdates: string[];
+  applicationFields: ApplicationFieldConfig[];
+}
+
+export interface ApplicationUpdatePrompt {
+  updateId: string;
+  createdAt: string;
+  fields: ApplicationFieldConfig[];
+}
+
+export interface ApplicationUpdatesResponse {
+  jobId: number;
+  applicationId: number;
+  totalPendingUpdates: number;
+  updates: ApplicationUpdatePrompt[];
+}
+
+export interface MyPlacementItem {
+  placementId: number;
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  ctc: number | null;
+  stipend: number | null;
+  placementDetails: Record<string, unknown>;
+  placedAt: string;
+}
+
+export interface MyPlacementsResponse {
+  isPlaced: boolean;
+  totalPlacements: number;
+  highestCtc: number | null;
+  placements: MyPlacementItem[];
+}
+
+export type CorrectionRequestStatus = "PENDING" | "RESOLVED" | "REJECTED";
+
+export interface CorrectionRequestItem {
+  requestId: number;
+  regNo: string;
+  reason: string;
+  requestedChanges: Record<string, unknown>;
+  status: CorrectionRequestStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  remark: string | null;
+  resolution?: Record<string, unknown> | null;
+}
+
+export interface CorrectionRequestsListResponse {
+  count: number;
+  limit: number;
+  offset: number;
+  requests: CorrectionRequestItem[];
+}
+
+export interface TpoManageJobDetail extends PlacementJob {
+  createdBy: string;
+  totalApplications?: number;
+}
+
+export interface TpoJobPlacementRow {
+  placementId: number;
+  regNo: string;
+  jobId: number;
+  ctc: number | null;
+  stipend: number | null;
+  placementDetails: Record<string, unknown>;
+  placedAt: string;
+  updatedAt: string;
+  name: string | null;
+}
+
+export interface TpoJobPlacementsResponse {
+  jobId: number;
+  totalPlacements: number;
+  rows: TpoJobPlacementRow[];
+}
+
+export interface TpoStudentProfileResponse {
+  regNo: string;
+  email: string;
+  personal: Omit<PersonalDetails, "regNo" | "email" | "aadhaarNo" | "panNo"> | null;
+  academic: AcademicDetails | null;
+  qualifications: BiodataQualification[];
+}
+
+export interface TpoReportFilters {
+  placed?: boolean;
+  is_placed?: boolean;
+  batch?: number;
+  degree_id?: number;
+  program_id?: number;
+  job_id?: number;
+  min_cgpa?: number;
+  max_cgpa?: number;
+  max_active_backlogs?: number;
+  min_ctc?: number;
+  max_ctc?: number;
+  from_date?: string;
+  to_date?: string;
+  profile_verified?: number;
+}
+
+export interface TpoReportResponse {
+  generatedAt: string;
+  filters: Record<string, unknown>;
+  groupBy: string | null;
+  summary: Record<string, unknown>;
+  groupedStatistics: Array<Record<string, unknown>>;
+  totalRows: number;
+  rows: Array<Record<string, unknown>>;
+}
+
+export interface TpoAnnouncementResponse {
+  notificationId: number;
+  type: string;
+  title: string;
+  message: string;
+  recipients: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface StudentDashboardV2 {
+  studentOverview: {
+    regNo: string;
+    name: string | null;
+    email: string;
+    degreeCode: string | null;
+    degreeName: string | null;
+    specialization: string | null;
+    cgpa: number | string | null;
+    activeBacklogs: number;
+    profileVerified: number | null;
+    isPlaced: boolean;
+    placementCount: number;
+    highestCtc: number | null;
+  };
+  profileCompletion: {
+    percentage: number;
+    completedCount: number;
+    totalCount: number;
+    items: Array<{ key: string; label: string; completed: boolean }>;
+  };
+  verification: {
+    profileVerified: number | null;
+    verifiedAt: string | null;
+    cgpa: number | string | null;
+    pendingCorrectionRequests: number;
+    latestCorrectionStatus: string | null;
+  };
+  academicPerformance: {
+    cgpa: number | string | null;
+    semesterResults: AcademicSemesterResult[];
+    trend: string | null;
+  };
+  recommendedJobs: {
+    count: number;
+    jobs: Array<{
+      jobId: number;
+      companyName: string;
+      jobTitle: string;
+      ctc: number | null;
+      closesAt: string | null;
+      isEligible?: boolean;
+      alreadyApplied?: boolean;
+    }>;
+  };
+  upcomingRounds: Array<{
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    roundId: number;
+    roundName: string;
+    date: string;
+    venue?: string | null;
+  }>;
+  upcomingDeadlines: Array<{
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    closesAt: string;
+    hoursRemaining?: number;
+  }>;
+  pendingActions: Array<{
+    type: string;
+    title: string;
+    description?: string;
+    href?: string;
+    jobId?: number;
+  }>;
+  recentActivity: Array<{
+    type: string;
+    title: string;
+    at: string;
+    jobId?: number;
+  }>;
+  placementOffers: {
+    isPlaced: boolean;
+    totalPlacements: number;
+    highestCtc: number | null;
+    offers: MyPlacementItem[];
+  };
+}
+
+export interface TpoDashboardV2 {
+  filters: Record<string, unknown>;
+  kpis: {
+    totalStudents: number;
+    verifiedProfiles: number;
+    placedStudents: number;
+    placementRate: number;
+    activeDrives: number;
+    totalApplications: number;
+    highestCtc: number | null;
+    averageCtc: number | null;
+    medianCtc: number | null;
+  };
+  packageDistribution: Array<{ bucket: string; count: number }>;
+  departmentWise: Array<{
+    degreeCode: string;
+    specialization: string;
+    totalStudents: number;
+    placedStudents: number;
+    placementRate: number;
+    averageCtc: number | null;
+    highestCtc: number | null;
+  }>;
+  monthlyPlacements: Array<{ month: string; count: number }>;
+  multiOfferStats: {
+    singleOffer: number;
+    twoOffers: number;
+    threeOrMoreOffers: number;
   };
 }

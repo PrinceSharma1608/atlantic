@@ -28,21 +28,21 @@ function resolveEndIso(startsAt: string, endsAt: string | null): string {
 }
 
 export function buildIcsContent(event: CalendarEvent): string {
-  const uid = `muj-kite-event-${event.id}@muj.manipal.edu`;
+  const uid = `muj-atlantic-event-${event.id}@muj.manipal.edu`;
   const dtStamp = formatUtcIcsDate(event.startsAt);
   const dtStart = formatUtcIcsDate(event.startsAt);
   const dtEnd = formatUtcIcsDate(resolveEndIso(event.startsAt, event.endsAt));
   const summary = escapeIcsText(event.title);
   const description = escapeIcsText(
     event.jobId
-      ? `MUJ Kite placement ${event.type} (Drive #${event.jobId})`
-      : `MUJ Kite placement ${event.type}`
+      ? `MUJ ATLANTIC placement ${event.type} (Drive #${event.jobId})`
+      : `MUJ ATLANTIC placement ${event.type}`
   );
 
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//MUJ Kite v2//Placement Portal//EN",
+    "PRODID:-//MUJ ATLANTIC//Placement Portal//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
@@ -65,7 +65,7 @@ export function getIcsFilename(event: CalendarEvent): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
-  return `${slug || `kite-event-${event.id}`}.ics`;
+  return `${slug || `atlantic-event-${event.id}`}.ics`;
 }
 
 export function downloadEventIcs(event: CalendarEvent): void {

@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { SessionExpiredDialog } from "@/features/auth/components/SessionExpiredDialog";
 import { useLogoutMutation } from "@/features/auth/hooks/use-auth";
 import { useUnreadCountQuery } from "@/features/notifications/hooks/use-notifications";
+import { capabilities } from "@/lib/config/capabilities";
 import type { User } from "@/types/domain";
 
 export interface AuthenticatedStudentShellProps {
@@ -20,7 +21,8 @@ export function AuthenticatedStudentShell({ user, children }: AuthenticatedStude
   return (
     <AppShell
       userName={user.fullName || "Student"}
-      unreadCount={unreadData?.count ?? 0}
+      unreadCount={capabilities.notificationsFeed ? (unreadData?.count ?? 0) : 0}
+      hideNotifications={!capabilities.notificationsFeed}
       onLogout={() => logout.mutate()}
     >
       {children}

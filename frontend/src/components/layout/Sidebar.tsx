@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip";
+import { Logo } from "@/components/brand/Logo";
 import { interactiveTap, spring, staggerContainer, fadeUp } from "@/components/motion/variants";
 import { useSupportsHover } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils/cn";
@@ -41,20 +42,13 @@ export function Sidebar({
       <div className="flex h-16 items-center justify-between border-b border-border px-4">
         <Link
           href={homeHref}
-          className="flex min-h-11 items-center gap-3 rounded-sm font-semibold text-foreground"
+          aria-label="MUJ ATLANTIC"
+          className="flex min-h-11 items-center rounded-sm font-semibold text-foreground"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">
-            K
-          </span>
-          <span
-            className={cn(
-              "truncate text-base tracking-tight",
-              "md:hidden",
-              collapsed ? "lg:hidden" : "lg:inline",
-            )}
-          >
-            MUJ Kite
-          </span>
+          <Logo
+            showWordmark={!collapsed}
+            wordmarkClassName="md:hidden lg:block"
+          />
         </Link>
 
         <button

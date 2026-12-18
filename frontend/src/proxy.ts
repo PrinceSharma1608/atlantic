@@ -36,7 +36,7 @@ export function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404 });
   }
 
-  const cookieName = process.env.SESSION_COOKIE_NAME ?? "kite_session";
+  const cookieName = process.env.SESSION_COOKIE_NAME ?? "atlantic_session";
   const token = request.cookies.get(cookieName)?.value;
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");

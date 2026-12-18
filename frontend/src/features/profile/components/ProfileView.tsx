@@ -1,29 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@radix-ui/react-accordion";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip";
-import {
-  AlertCircle,
-  Calendar,
-  ChevronDown,
-  Edit3,
-  ExternalLink,
-  Flag,
-  GraduationCap,
-  Lock,
-  MessageSquareWarning,
-  ShieldCheck,
-} from "lucide-react";
-import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/ResponsiveTable";
+import { useState } from "react";
+import { Calendar, GraduationCap, Lock, ShieldCheck } from "lucide-react";
 import { CompletenessRing } from "@/components/domain/CompletenessRing";
 import { StatusBadge } from "@/components/domain/StatusBadge";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -36,780 +14,999 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  useAcademicsQuery,
+  useAcademicDetailsQuery,
   useCyclesQuery,
-  useProfileCompletenessQuery,
-  useProfileQuery,
-  useUpdateProfileMutation,
+  useDegreesQuery,
+  usePersonalDetailsQuery,
+  useProgramsQuery,
+  useQualificationsQuery,
+  useResumesQuery,
+  useSaveAcademicDetailsMutation,
+  useSavePersonalDetailsMutation,
 } from "@/features/profile/hooks/use-profile";
 import { ResumeSection } from "@/features/resumes/components/ResumeSection";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { isApiError } from "@/lib/api/errors";
+import { computeProfileCompleteness } from "@/lib/biodata/completeness";
+import { capabilities } from "@/lib/config/capabilities";
+import { getSemesterCountForDegree } from "@/lib/config/semester-slots";
 import { formatDate } from "@/lib/utils/date";
-import { formatCgpa } from "@/lib/utils/format";
-import { linksSchema, personalDetailsSchema } from "@/lib/validation/schemas";
-import { deriveProfileStatus, type Qualification, type SemesterRecord } from "@/types/domain";
+import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
+import { isFieldPopulated, isMaskedIdentityValue, pickNullOnlyPayload } from "@/lib/utils/null-only";
+import {
+  aadhaarValidator,
+  dobValidator,
+  genderValidator,
+  indianPhoneValidator,
+  nameValidator,
+  panValidator,
+  personalEmailValidator,
+  sgpaValidator,
+  yearValidator,
+} from "@/lib/validation/schemas";
+import { deriveProfileStatus } from "@/types/domain";
 import { CorrectionRequestDialog } from "./CorrectionRequestDialog";
+import { QualificationsSection } from "./QualificationsSection";
 
-type PersonalValues = z.infer<typeof personalDetailsSchema>;
-type LinksValues = z.infer<typeof linksSchema>;
+const LOCK_TOOLTIP = "Set already. Contact the placement cell to correct.";
 
-const SEMESTER_COLUMNS: ResponsiveColumn<SemesterRecord>[] = [
-  {
-    key: "semester",
-    header: "Semester",
-    cell: (row) => <span className="font-semibold tabular-nums">Semester {row.semester}</span>,
-  },
-  {
-    key: "sgpa",
-    header: "SGPA",
-    cell: (row) => (
-      <span className="font-medium tabular-nums">
-        {row.sgpa > 0 ? formatCgpa(row.sgpa) : "—"}
-      </span>
-    ),
-  },
-];
-
-const ANCHOR_ITEMS = [
-  { id: "personal", label: "Personal" },
-  { id: "academics", label: "Academics" },
-  { id: "semesters", label: "Semesters" },
-  { id: "links", label: "Links" },
-  { id: "resumes", label: "Resumes" },
-  { id: "cycles", label: "Cycles" },
-];
-
-function formatQualificationScore(q: Qualification): string {
-  if (q.percentage !== null) return `${q.percentage}%`;
-  if (q.cgpa !== null) return `${q.cgpa} / ${q.scale ?? 10} CGPA`;
-  return "—";
-}
-
-function ReadOnlyField({ label, value }: { label: string; value: string | number }) {
+function LockedChip() {
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <span>{label}</span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={`${label}: Updated by the placement cell`}
-              className="inline-flex cursor-help items-center rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
-            >
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent className="z-50 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-card">
-            Updated by the placement cell
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      <p
-        className="truncate rounded-sm border border-border/80 bg-surface-muted/50 px-3 py-2 text-sm font-medium text-foreground tabular-nums"
-        title={String(value)}
-      >
-        {value}
-      </p>
-    </div>
+    <span
+      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--fg-muted)]"
+      title={LOCK_TOOLTIP}
+    >
+      <Lock className="size-3" aria-hidden="true" />
+      Locked
+    </span>
   );
 }
 
-/** Student profile view aligned with backend Student, Academics, Degree, and Qualification models. */
+/** Sprint 02 student profile screen with NULL-only locking, read-only official academics, qualifications & resumes. */
 export function ProfileView() {
-  const isDesktop = useMediaQuery("(min-width: 768px)", true);
-  const profile = useProfileQuery();
-  const academics = useAcademicsQuery();
-  const completeness = useProfileCompletenessQuery();
-  const cycles = useCyclesQuery();
-  const updateProfile = useUpdateProfileMutation();
+  const personalQuery = usePersonalDetailsQuery();
+  const academicQuery = useAcademicDetailsQuery();
+  const qualsQuery = useQualificationsQuery();
+  const resumesQuery = useResumesQuery();
+  const degreesQuery = useDegreesQuery();
+  const cyclesQuery = useCyclesQuery();
 
-  const [editingPersonal, setEditingPersonal] = useState(false);
-  const [editingLinks, setEditingLinks] = useState(false);
+  const savePersonal = useSavePersonalDetailsMutation();
+  const saveAcademic = useSaveAcademicDetailsMutation();
+
+  const personal = personalQuery.data;
+  const academic = academicQuery.data;
+  const qualifications = qualsQuery.data ?? [];
+  const resumes = resumesQuery.data ?? [];
+  const degrees = degreesQuery.data ?? [];
+
+  const [selectedDegreeId, setSelectedDegreeId] = useState<number | null>(null);
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
+  const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
+  const programsQuery = useProgramsQuery(activeDegreeId);
+  const programs = programsQuery.data ?? [];
+
+  // NULL-only draft states for personal fields
+  const [nameDraft, setNameDraft] = useState("");
+  const [personalEmailDraft, setPersonalEmailDraft] = useState("");
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [whatsappDraft, setWhatsappDraft] = useState("");
+  const [sameAsPhone, setSameAsPhone] = useState(false);
+  const [dobDraft, setDobDraft] = useState("");
+  const [genderDraft, setGenderDraft] = useState("");
+  const [aadhaarDraft, setAadhaarDraft] = useState("");
+  const [panDraft, setPanDraft] = useState("");
+  const [personalErrors, setPersonalErrors] = useState<Record<string, string>>({});
+
+  // NULL-only draft states for academic fields
+  const [admYearDraft, setAdmYearDraft] = useState("");
+  const [gradYearDraft, setGradYearDraft] = useState("");
+  const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
+  const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
+
   const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [correctionTarget, setCorrectionTarget] = useState("Academic performance");
+  const [correctionField, setCorrectionField] = useState("Academic performance");
 
-  const personalForm = useForm<PersonalValues>({
-    resolver: zodResolver(personalDetailsSchema),
-    mode: "onBlur",
+  const completeness = computeProfileCompleteness({
+    personal,
+    academic,
+    qualifications,
+    resumes,
+    fileManagerReady: capabilities.fileManager,
   });
 
-  const linksForm = useForm<LinksValues>({
-    resolver: zodResolver(linksSchema),
-    mode: "onBlur",
-  });
+  const activeDegreeCode =
+    academic?.degreeCode ??
+    degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ??
+    null;
+  const semesterCount = getSemesterCountForDegree(activeDegreeCode);
 
-  useEffect(() => {
-    if (!profile.data) return;
-    personalForm.reset({
-      fullName: profile.data.fullName,
-      gender:
-        profile.data.gender === "female" ||
-        profile.data.gender === "other" ||
-        profile.data.gender === "prefer_not_to_say"
-          ? profile.data.gender
-          : "male",
-      phone: profile.data.phone,
-      whatsappNumber: profile.data.whatsappNumber,
-      dateOfBirth: profile.data.dateOfBirth,
-      personalEmail: profile.data.personalEmail,
-    });
-    linksForm.reset({
-      linkedinUrl: profile.data.linkedinUrl,
-      githubUrl: profile.data.githubUrl,
-      portfolioUrl: profile.data.portfolioUrl,
-    });
-  }, [profile.data, personalForm, linksForm]);
+  const savedSemesterMap = new Map<number, number | string | null>();
+  for (const row of academic?.semesterResults ?? []) {
+    savedSemesterMap.set(row.semester, row.sgpa);
+  }
 
-  const handleSavePersonal = async (values: PersonalValues) => {
+  const handleSavePersonal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const nameLocked = isFieldPopulated(personal?.name) && personal?.name !== "";
+    const emailLocked = isFieldPopulated(personal?.personalEmail) && personal?.personalEmail !== "";
+    const phoneLocked = isFieldPopulated(personal?.phoneNo) && personal?.phoneNo !== "";
+    const whatsappLocked =
+      isFieldPopulated(personal?.whatsappNo) && personal?.whatsappNo !== "";
+    const dobLocked = isFieldPopulated(personal?.dateOfBirth) && personal?.dateOfBirth !== "";
+    const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
+    const aadhaarLocked =
+      isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
+    const panLocked =
+      isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+
+    if (!nameLocked && nameDraft.trim()) {
+      const check = nameValidator.safeParse(nameDraft);
+      if (!check.success) nextErrors.name = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!emailLocked && personalEmailDraft.trim()) {
+      const check = personalEmailValidator.safeParse(personalEmailDraft);
+      if (!check.success) nextErrors.personalEmail = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!phoneLocked && phoneDraft.trim()) {
+      const check = indianPhoneValidator.safeParse(phoneDraft);
+      if (!check.success) nextErrors.phoneNo = check.error.issues[0]?.message ?? "Invalid";
+    }
+    const effectiveWhatsapp = sameAsPhone
+      ? (phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft.trim())
+      : whatsappDraft.trim();
+    if (!whatsappLocked && effectiveWhatsapp) {
+      const check = indianPhoneValidator.safeParse(effectiveWhatsapp);
+      if (!check.success) nextErrors.whatsappNo = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!dobLocked && dobDraft.trim()) {
+      const check = dobValidator.safeParse(dobDraft);
+      if (!check.success) nextErrors.dateOfBirth = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!genderLocked && genderDraft) {
+      const check = genderValidator.safeParse(genderDraft);
+      if (!check.success) nextErrors.gender = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!aadhaarLocked && aadhaarDraft.trim()) {
+      const check = aadhaarValidator.safeParse(aadhaarDraft);
+      if (!check.success) nextErrors.aadhaarNo = check.error.issues[0]?.message ?? "Invalid";
+    }
+    if (!panLocked && panDraft.trim()) {
+      const check = panValidator.safeParse(panDraft);
+      if (!check.success) nextErrors.panNo = check.error.issues[0]?.message ?? "Invalid";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPersonalErrors(nextErrors);
+      return;
+    }
+    setPersonalErrors({});
+
+    const payload = pickNullOnlyPayload(
+      personal,
+      {
+        name: nameLocked || !nameDraft.trim() ? undefined : nameDraft.trim(),
+        personalEmail:
+          emailLocked || !personalEmailDraft.trim() ? undefined : personalEmailDraft.trim(),
+        phoneNo: phoneLocked || !phoneDraft.trim() ? undefined : phoneDraft.trim(),
+        whatsappNo: whatsappLocked || !effectiveWhatsapp ? undefined : effectiveWhatsapp,
+        dateOfBirth: dobLocked || !dobDraft.trim() ? undefined : dobDraft.trim(),
+        gender: genderLocked || !genderDraft ? undefined : genderDraft,
+        aadhaarNo:
+          aadhaarLocked || !aadhaarDraft.trim() || isMaskedIdentityValue(aadhaarDraft)
+            ? undefined
+            : aadhaarDraft.trim(),
+        panNo:
+          panLocked || !panDraft.trim() || isMaskedIdentityValue(panDraft)
+            ? undefined
+            : panDraft.trim().toUpperCase(),
+      },
+      [
+        "name",
+        "personalEmail",
+        "phoneNo",
+        "whatsappNo",
+        "dateOfBirth",
+        "gender",
+        "aadhaarNo",
+        "panNo",
+      ] as const,
+    );
+
+    if (Object.keys(payload).length === 0) {
+      toast.info("Nothing new to save");
+      return;
+    }
+
     try {
-      await updateProfile.mutateAsync(values);
-      toast.success("Personal details updated");
-      setEditingPersonal(false);
+      const res = await savePersonal.mutateAsync(payload);
+      if (res.updatedFields.length === 0) {
+        toast.info("Nothing new to save");
+      } else {
+        toast.success("Personal details saved");
+      }
+      setNameDraft("");
+      setPersonalEmailDraft("");
+      setPhoneDraft("");
+      setWhatsappDraft("");
+      setSameAsPhone(false);
+      setDobDraft("");
+      setGenderDraft("");
+      setAadhaarDraft("");
+      setPanDraft("");
     } catch (error) {
-      toast.error("Could not update personal details", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+      if (isApiError(error)) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(error.fields ?? {})) {
+          if (msgs[0]) mapped[k] = msgs[0];
+        }
+        setPersonalErrors(mapped);
+        if (Object.keys(mapped).length === 0) {
+          toast.error("Could not save personal details", {
+            description: error.message,
+            requestId: error.requestId,
+          });
+        }
+      } else {
+        toast.error("Could not save personal details");
+      }
     }
   };
 
-  const handleSaveLinks = async (values: LinksValues) => {
+  const handleSaveAcademic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const programLocked = isFieldPopulated(academic?.programId);
+    const admLocked = isFieldPopulated(academic?.admissionYear);
+    const gradLocked = isFieldPopulated(academic?.graduationYear);
+
+    const effectiveAdm = admLocked
+      ? academic?.admissionYear
+      : admYearDraft.trim()
+        ? Number(admYearDraft.trim())
+        : null;
+    if (!admLocked && admYearDraft.trim()) {
+      const check = yearValidator.safeParse(admYearDraft);
+      if (!check.success) nextErrors.admissionYear = check.error.issues[0]?.message ?? "Invalid";
+    }
+
+    const effectiveGrad = gradLocked
+      ? academic?.graduationYear
+      : gradYearDraft.trim()
+        ? Number(gradYearDraft.trim())
+        : null;
+    if (!gradLocked && gradYearDraft.trim()) {
+      const check = yearValidator.safeParse(gradYearDraft);
+      if (!check.success) nextErrors.graduationYear = check.error.issues[0]?.message ?? "Invalid";
+    }
+
+    if (
+      typeof effectiveAdm === "number" &&
+      Number.isInteger(effectiveAdm) &&
+      typeof effectiveGrad === "number" &&
+      Number.isInteger(effectiveGrad) &&
+      effectiveGrad < effectiveAdm
+    ) {
+      nextErrors.graduationYear = "Graduation year cannot be before admission year";
+    }
+
+    const newSemesters: Array<{ semester: number; sgpa: number }> = [];
+    for (let sem = 1; sem <= semesterCount; sem += 1) {
+      if (toFiniteNumber(savedSemesterMap.get(sem)) !== null) continue;
+      const raw = (sgpaDrafts[sem] ?? "").trim();
+      if (!raw) continue;
+      const check = sgpaValidator.safeParse(raw);
+      if (!check.success) {
+        nextErrors[`sgpa_${sem}`] = check.error.issues[0]?.message ?? "Invalid SGPA";
+      } else {
+        newSemesters.push({ semester: sem, sgpa: Number(raw) });
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setAcademicErrors(nextErrors);
+      return;
+    }
+    setAcademicErrors({});
+
+    const payload = {
+      ...(programLocked || !selectedProgramId ? {} : { programId: selectedProgramId }),
+      ...(admLocked || !admYearDraft.trim() ? {} : { admissionYear: Number(admYearDraft.trim()) }),
+      ...(gradLocked || !gradYearDraft.trim()
+        ? {}
+        : { graduationYear: Number(gradYearDraft.trim()) }),
+      ...(newSemesters.length > 0 ? { semesterResults: newSemesters } : {}),
+    };
+
+    if (Object.keys(payload).length === 0) {
+      toast.info("Nothing new to save");
+      return;
+    }
+
     try {
-      await updateProfile.mutateAsync(values);
-      toast.success("Profile links updated");
-      setEditingLinks(false);
+      const res = await saveAcademic.mutateAsync(payload);
+      if (res.updatedFields.length === 0 && res.insertedSemesters.length === 0) {
+        toast.info("Nothing new to save");
+      } else {
+        toast.success("Academic details saved");
+      }
+      setAdmYearDraft("");
+      setGradYearDraft("");
+      setSgpaDrafts({});
     } catch (error) {
-      toast.error("Could not update links", {
-        description: isApiError(error) ? error.message : undefined,
-        requestId: isApiError(error) ? error.requestId : undefined,
-      });
+      if (isApiError(error)) {
+        const mapped: Record<string, string> = {};
+        for (const [k, msgs] of Object.entries(error.fields ?? {})) {
+          if (msgs[0]) mapped[k] = msgs[0];
+        }
+        setAcademicErrors(mapped);
+        if (Object.keys(mapped).length === 0) {
+          toast.error("Could not save academic details", {
+            description: error.message,
+            requestId: error.requestId,
+          });
+        }
+      } else {
+        toast.error("Could not save academic details");
+      }
     }
   };
 
-  const openCorrection = (target: string) => {
-    setCorrectionTarget(target);
-    setCorrectionOpen(true);
-  };
-
-  if (profile.isPending) {
+  if (personalQuery.isPending || academicQuery.isPending) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          title="My Profile"
-          description="Manage your personal details, academics, and resumes."
-        />
+        <PageHeader title="Profile" description="Loading your student record…" />
         <CardListSkeleton rows={4} />
       </div>
     );
   }
 
-  if (profile.isError) {
+  if (personalQuery.isError || academicQuery.isError) {
+    const err = personalQuery.error ?? academicQuery.error;
     return (
       <div className="space-y-6">
-        <PageHeader title="My Profile" />
+        <PageHeader title="Profile" description="Student profile & biodata" />
         <ErrorState
-          message={isApiError(profile.error) ? profile.error.message : "Failed to load profile."}
-          requestId={isApiError(profile.error) ? profile.error.requestId : undefined}
-          onRetry={() => void profile.refetch()}
+          message="Could not load your biodata."
+          requestId={isApiError(err) ? err.requestId : undefined}
+          onRetry={() => {
+            void personalQuery.refetch();
+            void academicQuery.refetch();
+          }}
         />
       </div>
     );
   }
 
-  const p = profile.data;
-  const acad = academics.data;
-  const profileStatus = deriveProfileStatus(p);
+  const profileStatus = deriveProfileStatus(academic);
 
-  const personalSectionBody = editingPersonal ? (
-    <form onSubmit={personalForm.handleSubmit(handleSavePersonal)} className="space-y-4" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-fullname">Full name</Label>
-          <Input
-            id="prof-fullname"
-            disabled={p.profileVerified}
-            {...personalForm.register("fullName")}
-          />
-          {personalForm.formState.errors.fullName ? (
-            <p role="alert" className="text-xs text-danger">
-              {personalForm.formState.errors.fullName.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-gender">Gender</Label>
-          <select
-            id="prof-gender"
-            className="flex min-h-11 w-full rounded-sm border border-border bg-surface px-3.5 py-2 text-[15px] text-foreground"
-            {...personalForm.register("gender")}
-          >
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-            <option value="other">Other</option>
-            <option value="prefer_not_to_say">Prefer not to say</option>
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-phone">Phone</Label>
-          <Input id="prof-phone" inputMode="numeric" {...personalForm.register("phone")} />
-          {personalForm.formState.errors.phone ? (
-            <p role="alert" className="text-xs text-danger">
-              {personalForm.formState.errors.phone.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-whatsapp">WhatsApp</Label>
-          <Input
-            id="prof-whatsapp"
-            inputMode="numeric"
-            {...personalForm.register("whatsappNumber")}
-          />
-          {personalForm.formState.errors.whatsappNumber ? (
-            <p role="alert" className="text-xs text-danger">
-              {personalForm.formState.errors.whatsappNumber.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-dob">Date of birth</Label>
-          <Input id="prof-dob" type="date" {...personalForm.register("dateOfBirth")} />
-          {personalForm.formState.errors.dateOfBirth ? (
-            <p role="alert" className="text-xs text-danger">
-              {personalForm.formState.errors.dateOfBirth.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-personal-email">Personal email (optional)</Label>
-          <Input
-            id="prof-personal-email"
-            type="email"
-            {...personalForm.register("personalEmail")}
-          />
-          {personalForm.formState.errors.personalEmail ? (
-            <p role="alert" className="text-xs text-danger">
-              {personalForm.formState.errors.personalEmail.message}
-            </p>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={() => setEditingPersonal(false)}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={updateProfile.isPending}>
-          Save changes
-        </Button>
-      </div>
-    </form>
-  ) : (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <ReadOnlyField label="MUJ Email" value={p.mujEmail} />
-      <ReadOnlyField label="Registration Number" value={p.regNo} />
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Phone</p>
-        <p className="mt-1 text-sm font-medium text-foreground tabular-nums">{p.phone || "—"}</p>
-      </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">WhatsApp</p>
-        <p className="mt-1 text-sm font-medium text-foreground tabular-nums">
-          {p.whatsappNumber || "—"}
-        </p>
-      </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Date of birth</p>
-        <p className="mt-1 text-sm font-medium text-foreground tabular-nums">
-          {p.dateOfBirth ? formatDate(p.dateOfBirth) : "—"}
-        </p>
-      </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Gender</p>
-        <p className="mt-1 text-sm font-medium text-foreground capitalize">
-          {p.gender.replace(/_/g, " ")}
-        </p>
-      </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">Personal Email (proposed)</p>
-        <p className="mt-1 text-sm font-medium text-foreground">{p.personalEmail || "—"}</p>
-      </div>
-    </div>
-  );
+  const anchorItems = [
+    { id: "personal", label: "Personal" },
+    { id: "academics", label: "Academics" },
+    { id: "semesters", label: "Semesters" },
+    { id: "qualifications", label: "Qualifications" },
+    { id: "resumes", label: "Resumes" },
+    ...(capabilities.mockModules ? [{ id: "cycles", label: "Cycles" }] : []),
+  ];
 
-  const academicsSectionBody = (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-muted/50 px-3.5 py-2.5 text-xs">
-        <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
-          <Lock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>
-            {acad
-              ? `Updated for Semester ${acad.updatedForSemester} on ${formatDate(acad.updatedAt)}`
-              : "Managed by the Placement Cell"}
-          </span>
-        </span>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => openCorrection("Academic performance & CGPA")}
-        >
-          <MessageSquareWarning className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Request correction</span>
-        </Button>
-      </div>
+  const nameLocked = isFieldPopulated(personal?.name) && personal?.name !== "";
+  const emailLocked = isFieldPopulated(personal?.personalEmail) && personal?.personalEmail !== "";
+  const phoneLocked = isFieldPopulated(personal?.phoneNo) && personal?.phoneNo !== "";
+  const whatsappLocked = isFieldPopulated(personal?.whatsappNo) && personal?.whatsappNo !== "";
+  const dobLocked = isFieldPopulated(personal?.dateOfBirth) && personal?.dateOfBirth !== "";
+  const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
+  const aadhaarLocked =
+    isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
+  const panLocked = isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <ReadOnlyField label="Degree" value={`${p.degree.code} · ${p.degree.name}`} />
-        <ReadOnlyField label="Specialization" value={`${p.specialization} (${p.degree.level})`} />
-        <ReadOnlyField label="Study Mode" value={p.mode} />
-        <ReadOnlyField label="Current Semester" value={p.currentSemester} />
-        <ReadOnlyField label="Admission Year" value={p.admissionYear} />
-        <ReadOnlyField label="Graduation Year" value={p.graduationYear} />
-      </div>
-
-      {academics.isPending ? (
-        <CardListSkeleton rows={1} />
-      ) : academics.isError ? (
-        <ErrorState
-          message="Could not load academic performance."
-          onRetry={() => void academics.refetch()}
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <ReadOnlyField label="Current CGPA" value={formatCgpa(academics.data.cgpa)} />
-          <ReadOnlyField label="Active Backlogs" value={academics.data.activeBacklogs} />
-          <ReadOnlyField label="Total Backlogs" value={academics.data.totalBacklogs} />
-          <ReadOnlyField
-            label="Lateral Entry"
-            value={academics.data.lateralEntry ? "Yes" : "No"}
-          />
-          <ReadOnlyField
-            label="Education Gap"
-            value={`${academics.data.educationGapYears} yr`}
-          />
-        </div>
-      )}
-
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2">
-          <GraduationCap className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-foreground">Prior Qualifications</h3>
-        </div>
-        {p.qualifications.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No prior qualifications recorded.</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {p.qualifications.map((q) => (
-              <div
-                key={q.id}
-                className="flex flex-col justify-between gap-2 rounded-sm border border-border bg-surface-muted/30 p-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold tracking-wide text-foreground uppercase">
-                    {q.type} · {q.board}
-                  </span>
-                  <StatusBadge
-                    status={q.verified ? "verified" : "pending"}
-                    label={q.verified ? "Verified" : "Pending"}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">{q.institution}</p>
-                <p className="text-sm font-semibold text-foreground tabular-nums">
-                  {formatQualificationScore(q)}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  const semestersSectionBody = academics.isPending ? (
-    <CardListSkeleton rows={3} />
-  ) : academics.isError ? (
-    <ErrorState
-      message="Could not load semester records."
-      onRetry={() => void academics.refetch()}
-    />
-  ) : (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          Updated for Semester {academics.data.updatedForSemester} on{" "}
-          {formatDate(academics.data.updatedAt)}
-        </span>
-        <button
-          type="button"
-          onClick={() => openCorrection("Semester SGPA record")}
-          className="font-semibold text-primary hover:underline"
-        >
-          Request correction
-        </button>
-      </div>
-      <ResponsiveTable
-        columns={SEMESTER_COLUMNS}
-        data={academics.data.semesters.filter((s) => s.sgpa > 0 || s.semester <= p.currentSemester)}
-        keyExtractor={(r) => r.semester}
-        caption="Semester SGPA records"
-      />
-    </div>
-  );
-
-  const linksSectionBody = editingLinks ? (
-    <form onSubmit={linksForm.handleSubmit(handleSaveLinks)} className="space-y-4" noValidate>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-linkedin">LinkedIn URL</Label>
-          <Input
-            id="prof-linkedin"
-            placeholder="https://linkedin.com/in/..."
-            {...linksForm.register("linkedinUrl")}
-          />
-          {linksForm.formState.errors.linkedinUrl ? (
-            <p role="alert" className="text-xs text-danger">
-              {linksForm.formState.errors.linkedinUrl.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-github">GitHub URL</Label>
-          <Input
-            id="prof-github"
-            placeholder="https://github.com/..."
-            {...linksForm.register("githubUrl")}
-          />
-          {linksForm.formState.errors.githubUrl ? (
-            <p role="alert" className="text-xs text-danger">
-              {linksForm.formState.errors.githubUrl.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="prof-portfolio">Portfolio URL</Label>
-          <Input
-            id="prof-portfolio"
-            placeholder="https://..."
-            {...linksForm.register("portfolioUrl")}
-          />
-          {linksForm.formState.errors.portfolioUrl ? (
-            <p role="alert" className="text-xs text-danger">
-              {linksForm.formState.errors.portfolioUrl.message}
-            </p>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={() => setEditingLinks(false)}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={updateProfile.isPending}>
-          Save links
-        </Button>
-      </div>
-    </form>
-  ) : (
-    <div className="space-y-3 text-sm">
-      {[
-        { label: "LinkedIn", value: p.linkedinUrl },
-        { label: "GitHub", value: p.githubUrl },
-        { label: "Portfolio", value: p.portfolioUrl },
-      ].map((item) => (
-        <div key={item.label} className="flex items-center justify-between gap-3">
-          <span className="font-medium text-muted-foreground">{item.label}</span>
-          {item.value ? (
-            <a
-              href={item.value}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-w-0 items-center gap-1 font-medium text-primary hover:underline"
-            >
-              <span className="truncate">{item.value}</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          ) : (
-            <span className="text-muted-foreground">Not added</span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-
-  const cyclesSectionBody = cycles.isPending ? (
-    <CardListSkeleton rows={1} />
-  ) : cycles.isError ? (
-    <ErrorState message="Could not load placement cycles." onRetry={() => void cycles.refetch()} />
-  ) : (
-    <div className="space-y-2.5">
-      {cycles.data.map((cycle) => (
-        <div
-          key={cycle.id}
-          className="flex items-center justify-between gap-3 rounded-sm border border-border p-3"
-        >
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{cycle.name}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {formatDate(cycle.startDate)} – {formatDate(cycle.endDate)}
-              </span>
-            </p>
-          </div>
-          <StatusBadge status={cycle.enrolled ? "enrolled" : "pending"} />
-        </div>
-      ))}
-    </div>
-  );
-
-  const additionalSectionBody = (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>Verification status</span>
-        <span className="font-medium text-foreground">
-          {p.verifiedAt ? `Verified ${formatDate(p.verifiedAt)}` : "Awaiting verification"}
-        </span>
-      </div>
-      <div
-        className={
-          p.flag.isFlagged
-            ? "flex items-start gap-2.5 rounded-sm border border-danger/35 bg-danger-soft p-3 text-sm text-danger-soft-foreground"
-            : "flex items-center gap-2.5 rounded-sm border border-border bg-surface-muted/40 p-3 text-sm text-foreground"
-        }
-      >
-        {p.flag.isFlagged ? (
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        ) : (
-          <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-        )}
-        <div>
-          <p className="font-medium">
-            {p.flag.isFlagged ? "Placement flag active" : "No active placement flags"}
-          </p>
-          {p.flag.comment ? <p className="mt-0.5 text-xs">{p.flag.comment}</p> : null}
-        </div>
-      </div>
-    </div>
-  );
+  const programLocked = isFieldPopulated(academic?.programId);
+  const admLocked = isFieldPopulated(academic?.admissionYear);
+  const gradLocked = isFieldPopulated(academic?.graduationYear);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My Profile"
-        description="Personal info, read-only university academics, and placement resumes."
+        title={personal?.name?.trim() || "Student Profile"}
+        description={`${personal?.regNo ?? ""} · ${personal?.email ?? ""}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={profileStatus} />
+            {academic?.verifiedAt ? (
+              <span className="text-xs text-[var(--fg-muted)]">
+                Verified {formatDate(academic.verifiedAt)}
+              </span>
+            ) : null}
+          </div>
+        }
       />
 
-      {/* Identity Header */}
+      {/* Profile completeness summary */}
       <Card>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-bold text-foreground">{p.fullName || "Student"}</h2>
-              <StatusBadge status={profileStatus} />
+        <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <CompletenessRing percent={completeness.percent} />
+            <div>
+              <p className="text-base font-semibold">
+                {completeness.completedCount} of {completeness.totalCount} mandatory items complete
+              </p>
+              <p className="text-sm text-[var(--fg-muted)]">
+                Populated fields lock automatically. Contact the placement cell for corrections.
+              </p>
             </div>
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {p.regNo} · {p.degree.code} ({p.specialization}) · Batch {p.graduationYear}
-            </p>
-            <p className="text-xs text-muted-foreground">{p.mujEmail}</p>
           </div>
-          {completeness.data ? (
-            <div className="flex items-center gap-3 self-start sm:self-center">
-              <CompletenessRing percent={completeness.data.percent} />
-              <div className="text-xs">
-                <p className="font-semibold text-foreground">Profile completeness</p>
-                <p className="text-muted-foreground">
-                  {completeness.data.items.filter((i) => i.done).length} of{" "}
-                  {completeness.data.items.length} complete
-                </p>
-              </div>
-            </div>
-          ) : null}
-        </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCorrectionField("Student profile");
+              setCorrectionOpen(true);
+            }}
+          >
+            Request correction
+          </Button>
+        </CardContent>
       </Card>
 
-      {/* Mobile sticky section jump chips */}
-      <nav
-        aria-label="Profile sections"
-        className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-md md:hidden"
-      >
-        {ANCHOR_ITEMS.map((item) => (
+      {/* Quick section jump links */}
+      <nav aria-label="Profile sections" className="flex flex-wrap gap-2">
+        {anchorItems.map((item) => (
           <a
             key={item.id}
             href={`#${item.id}`}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-foreground"
+            className="inline-flex min-h-9 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--fg)]"
           >
             {item.label}
           </a>
         ))}
       </nav>
 
-      {isDesktop ? (
-        <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-          <div className="space-y-6">
-            <Card id="personal">
-              <CardHeader className="flex-row items-center justify-between gap-2">
-                <div>
-                  <CardTitle>Personal Details</CardTitle>
-                  <CardDescription>Contact details used for placement notifications.</CardDescription>
+      {/* Personal details */}
+      <Card id="personal">
+        <CardHeader>
+          <CardTitle>Personal details</CardTitle>
+          <CardDescription>
+            Fields marked with a lock are already saved. Only blank fields can be filled here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSavePersonal} className="space-y-4" noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-regno">Registration number</Label>
+                  <LockedChip />
                 </div>
-                {!editingPersonal ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setEditingPersonal(true)}
-                  >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Edit</span>
-                  </Button>
-                ) : null}
-              </CardHeader>
-              <CardContent>{personalSectionBody}</CardContent>
-            </Card>
+                <Input id="pf-regno" value={personal?.regNo ?? ""} disabled title={LOCK_TOOLTIP} />
+              </div>
 
-            <Card id="academics">
-              <CardHeader>
-                <CardTitle>Academic Information &amp; Performance</CardTitle>
-                <CardDescription>
-                  Read-only records uploaded by the Placement Cell after semester results.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>{academicsSectionBody}</CardContent>
-            </Card>
-
-            <Card id="semesters">
-              <CardHeader>
-                <CardTitle>Semester Records</CardTitle>
-                <CardDescription>Semester-by-semester SGPA history.</CardDescription>
-              </CardHeader>
-              <CardContent>{semestersSectionBody}</CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-6">
-            <Card id="links">
-              <CardHeader className="flex-row items-center justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle>Links</CardTitle>
-                    <Badge variant="neutral">Pending backend support</Badge>
-                  </div>
-                  <CardDescription>Optional external portfolio and developer profiles.</CardDescription>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-official-email">University email</Label>
+                  <LockedChip />
                 </div>
-                {!editingLinks ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setEditingLinks(true)}
-                  >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Edit</span>
-                  </Button>
-                ) : null}
-              </CardHeader>
-              <CardContent>{linksSectionBody}</CardContent>
-            </Card>
-
-            <Card id="resumes">
-              <CardHeader>
-                <CardTitle>Resumes</CardTitle>
-                <CardDescription>Manage PDF resumes attached to drive applications.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResumeSection />
-              </CardContent>
-            </Card>
-
-            <Card id="cycles">
-              <CardHeader>
-                <CardTitle>Placement Cycles</CardTitle>
-                <CardDescription>Enrolled placement seasons.</CardDescription>
-              </CardHeader>
-              <CardContent>{cyclesSectionBody}</CardContent>
-            </Card>
-
-            <Card id="additional">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Flag className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Additional Information</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>{additionalSectionBody}</CardContent>
-            </Card>
-          </div>
-        </div>
-      ) : (
-        <Accordion
-          type="multiple"
-          defaultValue={["personal", "academics", "resumes"]}
-          className="space-y-3"
-        >
-          {[
-            {
-              id: "personal",
-              title: "Personal Details",
-              action: !editingPersonal ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setEditingPersonal(true)}
-                >
-                  Edit
-                </Button>
-              ) : null,
-              body: personalSectionBody,
-            },
-            { id: "academics", title: "Academic Performance", body: academicsSectionBody },
-            { id: "semesters", title: "Semester Records", body: semestersSectionBody },
-            {
-              id: "links",
-              title: "Links (Optional)",
-              action: !editingLinks ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setEditingLinks(true)}
-                >
-                  Edit
-                </Button>
-              ) : null,
-              body: linksSectionBody,
-            },
-            { id: "resumes", title: "Resumes", body: <ResumeSection /> },
-            { id: "cycles", title: "Placement Cycles", body: cyclesSectionBody },
-            { id: "additional", title: "Additional Information", body: additionalSectionBody },
-          ].map((sec) => (
-            <AccordionItem
-              key={sec.id}
-              id={sec.id}
-              value={sec.id}
-              className="scroll-mt-32 overflow-hidden rounded-md border border-border bg-surface shadow-card"
-            >
-              <AccordionTrigger className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-left text-base font-semibold text-foreground [&[data-state=open]>svg]:rotate-180">
-                <span>{sec.title}</span>
-                <ChevronDown
-                  className="h-4 w-4 text-muted-foreground transition-transform duration-200"
-                  aria-hidden="true"
+                <Input
+                  id="pf-official-email"
+                  value={personal?.email ?? ""}
+                  disabled
+                  title={LOCK_TOOLTIP}
                 />
-              </AccordionTrigger>
-              <AccordionContent className="border-t border-border px-4 py-4">
-                {sec.action ? <div className="mb-3 flex justify-end">{sec.action}</div> : null}
-                {sec.body}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-name">Full name</Label>
+                  {nameLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-name"
+                  value={nameLocked ? (personal?.name ?? "") : nameDraft}
+                  disabled={nameLocked}
+                  title={nameLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="Enter full name"
+                  onChange={(e) => setNameDraft(e.target.value)}
+                />
+                {personalErrors.name ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.name}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-personal-email">Personal email</Label>
+                  {emailLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-personal-email"
+                  type="email"
+                  value={emailLocked ? (personal?.personalEmail ?? "") : personalEmailDraft}
+                  disabled={emailLocked}
+                  title={emailLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="name@gmail.com"
+                  onChange={(e) => setPersonalEmailDraft(e.target.value)}
+                />
+                {personalErrors.personalEmail ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.personalEmail}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-phone">Mobile number</Label>
+                  {phoneLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft}
+                  disabled={phoneLocked}
+                  title={phoneLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="9876543210"
+                  onChange={(e) => setPhoneDraft(e.target.value)}
+                />
+                {personalErrors.phoneNo ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.phoneNo}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-whatsapp">WhatsApp number</Label>
+                  {whatsappLocked ? (
+                    <LockedChip />
+                  ) : (
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--fg-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={sameAsPhone}
+                        onChange={(e) => {
+                          setSameAsPhone(e.target.checked);
+                          if (e.target.checked) {
+                            setWhatsappDraft(phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft);
+                          }
+                        }}
+                        className="size-3.5 accent-[var(--accent)]"
+                      />
+                      Same as phone
+                    </label>
+                  )}
+                </div>
+                <Input
+                  id="pf-whatsapp"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={
+                    whatsappLocked
+                      ? (personal?.whatsappNo ?? "")
+                      : sameAsPhone
+                        ? phoneLocked
+                          ? (personal?.phoneNo ?? "")
+                          : phoneDraft
+                        : whatsappDraft
+                  }
+                  disabled={whatsappLocked || sameAsPhone}
+                  title={whatsappLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="9876543210"
+                  onChange={(e) => setWhatsappDraft(e.target.value)}
+                />
+                {personalErrors.whatsappNo ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.whatsappNo}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-dob">Date of birth</Label>
+                  {dobLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-dob"
+                  type="date"
+                  value={dobLocked ? (personal?.dateOfBirth ?? "") : dobDraft}
+                  disabled={dobLocked}
+                  title={dobLocked ? LOCK_TOOLTIP : undefined}
+                  onChange={(e) => setDobDraft(e.target.value)}
+                />
+                {personalErrors.dateOfBirth ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.dateOfBirth}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-gender">Gender</Label>
+                  {genderLocked ? <LockedChip /> : null}
+                </div>
+                <select
+                  id="pf-gender"
+                  value={genderLocked ? (personal?.gender ?? "") : genderDraft}
+                  disabled={genderLocked}
+                  title={genderLocked ? LOCK_TOOLTIP : undefined}
+                  onChange={(e) => setGenderDraft(e.target.value)}
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  <option value="">Select gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+                {personalErrors.gender ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.gender}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-aadhaar">Aadhaar number</Label>
+                  {aadhaarLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-aadhaar"
+                  autoComplete="off"
+                  inputMode="numeric"
+                  maxLength={12}
+                  value={aadhaarLocked ? (personal?.aadhaarNo ?? "") : aadhaarDraft}
+                  disabled={aadhaarLocked || !capabilities.sensitiveIdentityEdit}
+                  title={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon"
+                      : aadhaarLocked
+                        ? LOCK_TOOLTIP
+                        : undefined
+                  }
+                  placeholder={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon (read-only)"
+                      : "12 digits (starts 2–9)"
+                  }
+                  onChange={(e) => setAadhaarDraft(e.target.value)}
+                />
+                {personalErrors.aadhaarNo ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.aadhaarNo}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-pan">PAN number</Label>
+                  {panLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-pan"
+                  autoComplete="off"
+                  maxLength={10}
+                  value={panLocked ? (personal?.panNo ?? "") : panDraft}
+                  disabled={panLocked || !capabilities.sensitiveIdentityEdit}
+                  title={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon"
+                      : panLocked
+                        ? LOCK_TOOLTIP
+                        : undefined
+                  }
+                  placeholder={
+                    !capabilities.sensitiveIdentityEdit ? "Coming soon (read-only)" : "ABCDE1234F"
+                  }
+                  onChange={(e) => setPanDraft(e.target.value.toUpperCase())}
+                />
+                {personalErrors.panNo ? (
+                  <p className="text-xs text-[var(--danger)]">{personalErrors.panNo}</p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" loading={savePersonal.isPending}>
+                Save personal details
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Academic summary + semester SGPAs */}
+      <Card id="academics">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <GraduationCap className="size-5 text-[var(--accent)]" aria-hidden="true" />
+              Academic record
+            </CardTitle>
+            <CardDescription>
+              CGPA, backlog counts, lateral entry, gap years, and verification are maintained by the
+              Placement Cell.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCorrectionField("Academic performance");
+              setCorrectionOpen(true);
+            }}
+          >
+            Request correction
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Official read-only metrics */}
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
+              <p className="text-xs text-[var(--fg-muted)]">Official CGPA</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {toFiniteNumber(academic?.cgpa) !== null
+                  ? formatDecimal(academic?.cgpa)
+                  : "Awaiting official calculation"}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
+              <p className="text-xs text-[var(--fg-muted)]">Active / Total backlogs</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {academic?.activeBacklogs ?? 0} / {academic?.totalBacklogs ?? 0}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
+              <p className="text-xs text-[var(--fg-muted)]">Lateral entry</p>
+              <p className="mt-1 text-lg font-bold">{academic?.lateralEntry ? "Yes" : "No"}</p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
+              <p className="text-xs text-[var(--fg-muted)]">Education gap</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {academic?.educationGapYears ?? 0} yr(s)
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveAcademic} className="space-y-5" noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {programLocked ? (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="pf-degree-ro">Degree</Label>
+                      <LockedChip />
+                    </div>
+                    <Input
+                      id="pf-degree-ro"
+                      value={`${academic?.degreeName ?? ""} (${academic?.degreeCode ?? ""})`}
+                      disabled
+                      title={LOCK_TOOLTIP}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="pf-program-ro">Specialization &amp; mode</Label>
+                      <LockedChip />
+                    </div>
+                    <Input
+                      id="pf-program-ro"
+                      value={`${academic?.specialization ?? ""} · ${academic?.mode ?? ""}`}
+                      disabled
+                      title={LOCK_TOOLTIP}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pf-degree">Degree</Label>
+                    <select
+                      id="pf-degree"
+                      value={selectedDegreeId ?? ""}
+                      onChange={(e) => {
+                        setSelectedDegreeId(e.target.value ? Number(e.target.value) : null);
+                        setSelectedProgramId(null);
+                      }}
+                      className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+                    >
+                      <option value="">Select degree</option>
+                      {degrees.map((d) => (
+                        <option key={d.degreeId} value={d.degreeId}>
+                          {d.degreeName} ({d.degreeCode})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pf-program">Program / Specialization</Label>
+                    <select
+                      id="pf-program"
+                      value={selectedProgramId ?? ""}
+                      disabled={!selectedDegreeId || programsQuery.isLoading}
+                      onChange={(e) =>
+                        setSelectedProgramId(e.target.value ? Number(e.target.value) : null)
+                      }
+                      className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] disabled:opacity-60"
+                    >
+                      <option value="">Select program</option>
+                      {programs.map((p) => (
+                        <option key={p.programId} value={p.programId}>
+                          {p.specialization || p.courseName || p.degreeName} ({p.mode})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-adm-year">Admission year</Label>
+                  {admLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-adm-year"
+                  inputMode="numeric"
+                  value={admLocked ? String(academic?.admissionYear ?? "") : admYearDraft}
+                  disabled={admLocked}
+                  title={admLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="2024"
+                  onChange={(e) => setAdmYearDraft(e.target.value)}
+                />
+                {academicErrors.admissionYear ? (
+                  <p className="text-xs text-[var(--danger)]">{academicErrors.admissionYear}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-grad-year">Graduation year</Label>
+                  {gradLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-grad-year"
+                  inputMode="numeric"
+                  value={gradLocked ? String(academic?.graduationYear ?? "") : gradYearDraft}
+                  disabled={gradLocked}
+                  title={gradLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="2028"
+                  onChange={(e) => setGradYearDraft(e.target.value)}
+                />
+                {academicErrors.graduationYear ? (
+                  <p className="text-xs text-[var(--danger)]">{academicErrors.graduationYear}</p>
+                ) : null}
+              </div>
+            </div>
+
+            <div id="semesters" className="space-y-2 pt-2">
+              <div className="flex items-center justify-between">
+                <Label>Semester SGPAs</Label>
+                <span className="text-xs text-[var(--fg-muted)]">
+                  Saved semesters lock automatically
+                </span>
+              </div>
+              <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                {Array.from({ length: semesterCount }, (_, i) => i + 1).map((sem) => {
+                  const saved = savedSemesterMap.get(sem);
+                  const locked = toFiniteNumber(saved) !== null;
+                  return (
+                    <div key={sem} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor={`pf-sem-${sem}`} className="text-xs">
+                          Sem {sem}
+                        </Label>
+                        {locked ? (
+                          <span title={LOCK_TOOLTIP}>
+                            <Lock className="size-3 text-[var(--fg-muted)]" aria-label={LOCK_TOOLTIP} />
+                          </span>
+                        ) : null}
+                      </div>
+                      <Input
+                        id={`pf-sem-${sem}`}
+                        inputMode="decimal"
+                        value={locked ? formatDecimal(saved) : (sgpaDrafts[sem] ?? "")}
+                        disabled={locked || sem > capabilities.maxSgpaSemester}
+                        title={
+                          sem > capabilities.maxSgpaSemester
+                            ? "Semester 6+ SGPA weights coming soon"
+                            : locked
+                              ? LOCK_TOOLTIP
+                              : undefined
+                        }
+                        placeholder={sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"}
+                        onChange={(e) =>
+                          setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
+                        }
+                      />
+                      {academicErrors[`sgpa_${sem}`] ? (
+                        <p className="text-[11px] text-[var(--danger)]">
+                          {academicErrors[`sgpa_${sem}`]}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" loading={saveAcademic.isPending}>
+                Save academic details
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Qualifications */}
+      <Card id="qualifications">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="size-5 text-[var(--accent)]" aria-hidden="true" />
+            Qualifications &amp; marksheets
+          </CardTitle>
+          <CardDescription>
+            Class 10, Class 12, and any additional academic degrees.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <QualificationsSection />
+        </CardContent>
+      </Card>
+
+      {/* Resumes */}
+      <Card id="resumes">
+        <CardHeader>
+          <CardTitle>Resumes</CardTitle>
+          <CardDescription>Attach PDF resumes for placement drives.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ResumeSection />
+        </CardContent>
+      </Card>
+
+      {/* Mocked Placement Cycles (hidden when mocks are off) */}
+      {capabilities.mockModules ? (
+        <Card id="cycles">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Calendar className="size-5 text-[var(--accent)]" aria-hidden="true" />
+              Placement cycles
+            </CardTitle>
+            <CardDescription>Your enrollment across university placement seasons.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {cyclesQuery.isPending ? (
+              <CardListSkeleton rows={1} />
+            ) : cyclesQuery.isError ? (
+              <ErrorState
+                message="Could not load placement cycles."
+                onRetry={() => void cyclesQuery.refetch()}
+              />
+            ) : (
+              <div className="space-y-2">
+                {(cyclesQuery.data ?? []).map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] p-3"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">{c.name}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">
+                        {formatDate(c.startDate)} – {formatDate(c.endDate)}
+                      </p>
+                    </div>
+                    <Badge variant={c.enrolled ? "success" : "neutral"}>
+                      {c.enrolled ? "Enrolled" : "Not enrolled"}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <CorrectionRequestDialog
         open={correctionOpen}
         onOpenChange={setCorrectionOpen}
-        fieldLabel={correctionTarget}
+        fieldLabel={correctionField}
       />
     </div>
   );

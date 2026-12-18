@@ -8,6 +8,8 @@ import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/Respon
 import { StageTimeline } from "@/components/domain/StageTimeline";
 import { StatusBadge } from "@/components/domain/StatusBadge";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { MyApplicationsView } from "@/features/applications/components/MyApplicationsView";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -40,6 +42,10 @@ export function ApplicationsView() {
 
   const applications = useApplicationsQuery(page);
   const withdrawMutation = useWithdrawApplicationMutation();
+
+  if (!capabilities.mockModules) {
+    return <MyApplicationsView />;
+  }
 
   const toggleExpand = (id: number) => {
     setExpandedIds((prev) => {

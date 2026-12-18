@@ -14,7 +14,7 @@ import { getSafeErrorMessage } from "@/lib/api/errors";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const ALLOWED_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const UPLOAD_PATH_PREFIXES = ["/students/me/resumes", "/admin/imports/academics"];
+const UPLOAD_PATH_PREFIXES = ["/files", "/admin/imports/academics"];
 
 export function generateRequestId(): string {
   return crypto.randomUUID().slice(0, 12);
@@ -239,27 +239,28 @@ export async function normalizeBackendFailure(
   backendRes: Response,
   requestId: string,
 ): Promise<NextResponse> {
-  const payload = (await backendRes.json().catch(() => null)) as {
-    message?: string;
-    detail?: string;
-    code?: string;
-    fields?: Record<string, string[]>;
-  } | null;
-
-  const rawMessage = payload?.message ?? payload?.detail;
-  const safeMessage = getSafeErrorMessage(backendRes.status, rawMessage);
+  const payload: unknown = await backendRes.json().catch(() => null);
   const retryAfter = backendRes.headers.get("Retry-After");
+  const extraHeaders = retryAfter ? { "Retry-After": retryAfter } : undefined;
 
-  return errorJsonResponse(
-    backendRes.status,
-    {
-      message: safeMessage,
-      code: payload?.code,
-      fields: payload?.fields,
-      requestId,
-    },
-    retryAfter ? { "Retry-After": retryAfter } : undefined,
-  );
+  if (backendRes.status >= 500 || payload === null) {
+    return errorJsonResponse(
+      backendRes.status,
+      {
+        message: getSafeErrorMessage(backendRes.status),
+        requestId,
+      },
+      extraHeaders,
+    );
+  }
+
+  // Pass 4xx backend error bodies ({detail}, {message}, {reasons}, {invalid_reg_nos}, field dicts, arrays) through untouched.
+  const response = NextResponse.json(payload, { status: backendRes.status });
+  response.headers.set("X-Request-Id", requestId);
+  if (retryAfter) {
+    response.headers.set("Retry-After", retryAfter);
+  }
+  return response;
 }
 
 export function handleBackendNetworkError(error: unknown, requestId: string): NextResponse {

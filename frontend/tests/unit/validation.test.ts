@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { emailSchema, loginEmailSchema, STUDENT_EMAIL_REGEX } from "@/lib/validation/email";
 import { otpSchema, passwordSchema } from "@/lib/validation/password";
-import { linksSchema, personalDetailsSchema, resumeFileSchema } from "@/lib/validation/schemas";
+import {
+  aadhaarValidator,
+  dobValidator,
+  indianPhoneValidator,
+  nameValidator,
+  panValidator,
+  personalBiodataSchema,
+  qualificationFormSchema,
+  resumeFileSchema,
+  sgpaValidator,
+} from "@/lib/validation/schemas";
 
 describe("email validation", () => {
   it("accepts valid MUJ 24XXXXXXXX student emails on signup", () => {
@@ -35,38 +45,53 @@ describe("password & 7-digit OTP validation", () => {
     expect(otpSchema.safeParse("123456").success).toBe(false);
     expect(otpSchema.safeParse("123456a").success).toBe(false);
   });
-
-  it("rejects empty full name during onboarding step 1", () => {
-    expect(
-      personalDetailsSchema.safeParse({
-        fullName: "",
-        gender: "male",
-        phone: "9876543210",
-        whatsappNumber: "9876543210",
-        dateOfBirth: "2006-05-14",
-      }).success,
-    ).toBe(false);
-  });
 });
 
-describe("onboarding schemas", () => {
-  it("validates personal details with whatsapp and DOB, plus https-only optional links", () => {
-    expect(
-      personalDetailsSchema.safeParse({
-        fullName: "Prince Sharma",
-        gender: "male",
-        phone: "9876543210",
-        whatsappNumber: "9876543210",
-        dateOfBirth: "2006-05-14",
-        personalEmail: "",
-      }).success,
-    ).toBe(true);
+describe("Sprint 02 biodata & document schemas", () => {
+  it("validates personal biodata fields including phone, DOB, Aadhaar, and PAN", () => {
+    expect(nameValidator.safeParse("   ").success).toBe(false);
+    expect(indianPhoneValidator.safeParse("9876543210").success).toBe(true);
+    expect(indianPhoneValidator.safeParse("+919876543210").success).toBe(false);
+    expect(indianPhoneValidator.safeParse("5876543210").success).toBe(false);
+
+    expect(dobValidator.safeParse("2006-05-14").success).toBe(true);
+    expect(dobValidator.safeParse("2099-01-01").success).toBe(false);
+
+    expect(aadhaarValidator.safeParse("234567890123").success).toBe(true);
+    expect(aadhaarValidator.safeParse("134567890123").success).toBe(false);
+
+    expect(panValidator.safeParse("abcde1234f").success).toBe(true);
+    expect(panValidator.safeParse("12345ABCD1").success).toBe(false);
 
     expect(
-      linksSchema.safeParse({
-        linkedinUrl: "https://linkedin.com/in/prince",
-        githubUrl: "",
-        portfolioUrl: "http://insecure.example.com",
+      personalBiodataSchema.safeParse({
+        name: "Aarav Sharma",
+        personalEmail: "aarav@gmail.com",
+        phoneNo: "9876543210",
+        dateOfBirth: "2006-05-14",
+        gender: "Male",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates SGPA bounds and qualification cross-field constraints", () => {
+    expect(sgpaValidator.safeParse("9.40").success).toBe(true);
+    expect(sgpaValidator.safeParse("10.01").success).toBe(false);
+    expect(sgpaValidator.safeParse("9.456").success).toBe(false);
+
+    expect(
+      qualificationFormSchema.safeParse({
+        qualificationType: "CLASS_12",
+        admissionYear: "2024",
+        passingYear: "2023",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      qualificationFormSchema.safeParse({
+        qualificationType: "UG",
+        cgpa: "10.5",
+        cgpaScale: "10",
       }).success,
     ).toBe(false);
   });

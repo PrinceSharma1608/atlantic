@@ -11,7 +11,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
     redirect("/admin/dashboard");
   }
   if (session.user.mustChangePassword) {
-    redirect("/first-login/set-password");
+    redirect("/change-password");
   }
   if (!session.user.onboardingComplete) {
     redirect("/onboarding");

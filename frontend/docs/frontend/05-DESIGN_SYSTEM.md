@@ -1,6 +1,6 @@
 # 05 · Design System
 
-Identity carried over from the current Kite: warm orange primary, cream surfaces (light), deep navy surfaces (dark), large rounded cards, left sidebar on desktop. Improved contrast, consistent spacing, real empty states.
+Identity carried over from the legacy Kite portal: warm orange primary, cream surfaces (light), deep navy surfaces (dark), large rounded cards, left sidebar on desktop. Improved contrast, consistent spacing, real empty states.
 
 Values below are starting points sampled from the current site's screenshots; tune against the live site before finalizing.
 

@@ -52,21 +52,57 @@ async function createOnboardedStudent(
   await page.getByLabel("Password", { exact: true }).fill("TempPassword@1");
   await page.getByRole("button", { name: "Log in" }).click();
 
-  await expect(page).toHaveURL(/\/first-login\/set-password$/);
-  await page.getByLabel("Current password", { exact: true }).fill("TempPassword@1");
+  await expect(page).toHaveURL(/\/change-password$/);
   await page.getByLabel("New password", { exact: true }).fill("StudentPass@2026");
   await page.getByLabel("Confirm new password", { exact: true }).fill("StudentPass@2026");
-  await page.getByRole("button", { name: /Save password and continue/i }).click();
+  await page.getByRole("button", { name: /Save password & continue/i }).click();
 
   await expect(page).toHaveURL(/\/onboarding$/);
-  await page.getByLabel("Full name", { exact: true }).fill("Ananya Mehta");
-  await page.getByLabel("Phone number", { exact: true }).fill("9876543210");
-  await page.getByLabel("Same as phone number").check();
-  await page.getByLabel("Date of birth", { exact: true }).fill("2006-04-12");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("#ob-name").fill("Ananya Mehta");
+  await page.locator("#ob-personal-email").fill("ananya@gmail.com");
+  await page.locator("#ob-gender").selectOption("Female");
+  await page.locator("#ob-phone").fill("9876543210");
+  await page.getByLabel("Same as phone").check();
+  await page.locator("#ob-dob").fill("2006-04-12");
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: /Skip for now/i }).click();
+  await page.locator("#ob-degree").selectOption("1");
+  await page.locator("#ob-program").selectOption("1");
+  await page.locator("#ob-adm-year").fill("2024");
+  await page.locator("#ob-grad-year").fill("2028");
+  await page.locator("#ob-sem-1").fill("8.90");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+
+  await page.locator("#CLASS_10-board").fill("CBSE");
+  await page.locator("#CLASS_10-year").fill("2022");
+  await page.locator("#CLASS_10-pct").fill("91.00");
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "Class10.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%10"),
+  });
+  await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
+  await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
+
+  await page.locator("#CLASS_12-board").fill("CBSE");
+  await page.locator("#CLASS_12-year").fill("2024");
+  await page.locator("#CLASS_12-pct").fill("88.00");
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "Class12.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%12"),
+  });
+  await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
+  await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
+
+  await page.locator('input[type="file"]').last().setInputFiles({
+    name: "Ananya_CV.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%CV"),
+  });
+  await page.getByRole("button", { name: "Upload resume" }).click();
+  await expect(page.getByText(/Latest: Ananya_CV\.pdf/i)).toBeVisible();
+  await page.getByRole("button", { name: "Complete onboarding" }).click();
   await expect(page).toHaveURL(/\/home$/);
 
   return email;
@@ -156,7 +192,7 @@ test.describe("Phase 3: Communication, Calendar, Offers & Help", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Placement calendar" }),
     ).toBeVisible();
-    await expect(page.getByText("KiteLabs · Online Assessment")).toBeVisible();
+    await expect(page.getByText("AtlanticLabs · Online Assessment")).toBeVisible();
 
     if ((page.viewportSize()?.width ?? 1280) >= 768) {
       await expect(page.getByRole("button", { name: "Previous month" })).toBeVisible();

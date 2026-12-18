@@ -68,82 +68,64 @@ Optional. The BFF clears the cookie regardless.
 
 ## B. Student profile
 
-### 🟡 GET `/students/me/`
-Aligned with `database/models.py` (`Student`, `Degree`, `Qualification`); fields without a backing table are marked `(proposed)`:
+### ✅ GET / POST `/biodata/personal/` (student role only; non-students receive 403 `{"detail": "Student access only"}`)
+GET returns:
 ```json
 {
-  "reg_no": "2427030565",
-  "full_name": "Prince Sharma",
-  "gender": "male",
+  "reg_no": "2400000001",
+  "name": "Demo Student",
+  "email": "demo.2400000001@muj.manipal.edu",
+  "personal_email": "demo@gmail.com",
+  "phone_no": "9876543210",
+  "whatsapp_no": null,
   "date_of_birth": "2006-05-14",
-  "muj_email": "prince.2427030565@muj.manipal.edu",
-  "phone": "9876543210",
-  "whatsapp_number": "9876543210",
-  "degree": { "code": "BTECH", "name": "Bachelor of Technology", "level": "UG" },
-  "specialization": "CSE",
-  "mode": "Regular",
-  "current_semester": 4,
-  "admission_year": 2024,
-  "graduation_year": 2028,
-  "lateral_entry": false,
-  "education_gap_years": 0,
-  "profile_verified": true,
-  "verified_at": "2026-12-01T10:00:00Z",
-  "qualifications": [
-    {
-      "id": 1,
-      "type": "10th",
-      "institution": "Delhi Public School Jaipur",
-      "board": "CBSE",
-      "percentage": 93.6,
-      "cgpa": null,
-      "scale": null,
-      "verified": true
-    }
-  ],
-  "personal_email": "name@gmail.com",
-  "linkedin_url": "",
-  "github_url": "",
-  "portfolio_url": "",
-  "flag": { "is_flagged": false, "comment": "" }
+  "gender": "Male",
+  "aadhaar_no": "XXXXXXXX9012",
+  "pan_no": null
 }
 ```
-Proposed fields (no backing table yet): `personal_email`, `linkedin_url`, `github_url`, `portfolio_url`, `flag`. `profile_status` derives in the frontend from `profile_verified` (+ `flag`).
-### 🟡 PATCH `/students/me/`
-Editable: `full_name` (until verified), `gender`, `phone`, `whatsapp_number`, `date_of_birth`, and proposed optional fields (`personal_email`, `linkedin_url`, `github_url`, `portfolio_url`). Academic and degree fields are read-only (server ignores or 400s them).
+- **NULL-only rule:** POST fills only fields currently `null` on the backend. Non-null fields (`0`, `false`, `""`, masked Aadhaar/PAN) are locked and silently ignored. Atomic rollback on any invalid field. Returns `{ "message": string, "updated_fields": string[] }`.
 
-### 🟡 GET `/students/me/academics/`
+### ✅ GET / POST `/biodata/academic/` (student role only)
+GET returns:
 ```json
 {
-  "cgpa": 8.7,
+  "reg_no": "2400000001",
+  "program_id": 1,
+  "degree_id": 1,
+  "degree_code": "BTECH",
+  "degree_name": "Bachelor of Technology",
+  "specialization": "CSE",
+  "mode": "Regular",
+  "admission_year": 2024,
+  "graduation_year": 2028,
+  "cgpa": 9.4,
   "active_backlogs": 0,
   "total_backlogs": 0,
   "lateral_entry": false,
   "education_gap_years": 0,
-  "admission_year": 2024,
-  "graduation_year": 2028,
-  "profile_verified": true,
-  "verified_at": "2026-12-01T10:00:00Z",
-  "updated_for_semester": 4,
-  "updated_at": "2026-12-01T10:00:00Z",
-  "semesters": [
-    { "semester": 1, "sgpa": 9.33 }
-  ]
+  "profile_verified": 0,
+  "verified_at": null,
+  "semester_results": [{ "semester": 1, "sgpa": 9.4 }]
 }
 ```
-Proposed metadata (no backing column yet): `updated_for_semester`, `updated_at`.
-### 🟡 GET `/students/me/completeness/`
-```json
-{
-  "percent": 70,
-  "items": [
-    { "key": "personal_details", "label": "Personal details", "done": true, "href": "/profile#personal" },
-    { "key": "resume", "label": "Upload a resume", "done": false, "href": "/profile#resumes" }
-  ]
-}
-```
+- Student-fillable when null: `program_id`, `admission_year`, `graduation_year`, and null/missing `semester_results` entries (`{ semester, sgpa }`). Student read-only fields: `cgpa`, `active_backlogs`, `total_backlogs`, `lateral_entry`, `education_gap_years`, `profile_verified`, `verified_at`. POST returns `{ "message": string, "updated_fields": string[], "inserted_semesters": number[] }`.
+
+### ✅ GET `/biodata/degrees/` & GET `/biodata/programs/?degree_id=` (student role only)
+- `degrees/`: `[{ "degree_id": 1, "degree_code": "BTECH", "degree_name": "Bachelor of Technology", "level": "UG" }]`
+- `programs/`: `[{ "program_id": 1, "degree_id": 1, "specialization": "CSE", "mode": "Regular", "degree_code": "BTECH", "degree_name": "Bachelor of Technology" }]`
+
+### ✅ GET / POST / DELETE `/biodata/qualifications/` (`DELETE ?qualification_id=`)
+- Qualification object: `qualification_id`, `qualification_type` (`CLASS_10`, `CLASS_12`, `DIPLOMA`, `UG`, `PG`, `PHD`, `OTHER`), `qualification_title`, `institution_name`, `board_or_university`, `admission_year`, `passing_year`, `percentage`, `cgpa`, `cgpa_scale`, `verified` (`0`/`1`), `updated_at`, `documents` (`[{ file_id, file_name, file_type, file_size, uploaded_at }]`).
+- Only one `CLASS_10` and one `CLASS_12` allowed. Verified qualifications are completely locked (`DELETE` returns 403).
+
+### Frontend Profile Completeness (no backend endpoint)
+Computed from the four `/biodata/*` GET responses (`src/lib/biodata/completeness.ts`):
+- Mandatory: `name`, `personal_email`, `phone_no`, `date_of_birth`, `gender`, `program_id`, `admission_year`, `graduation_year`, at least one `sgpa`, and (when File Manager is ready) `CLASS_10` + `CLASS_12` with at least one document each and at least one resume.
+- Optional & excluded: `whatsapp_no`, `aadhaar_no`, `pan_no`.
+
 ### 🟡 GET `/students/me/dashboard/`
-One call powering Home so counts and lists cannot disagree:
+One call powering Home when `capabilities.mockModules` is enabled:
 ```json
 {
   "active_drives": 3,
@@ -158,15 +140,15 @@ Rule: `active_drives` equals the `count` of `GET /jobs/?status=open`; `unread_no
 
 ---
 
-## C. Resumes
+## C. Resumes & File Manager
 
-### 🟡 GET `/students/me/resumes/`
-`[{ "id": 1, "name": "Resume Prince.pdf", "created_at": "...", "is_primary": true, "warnings": ["Missing contact section"], "size_bytes": 182000 }]`
-### 🟡 POST `/students/me/resumes/` (multipart: `file`)
-PDF only, max 2 MB (frontend enforces and backend re-validates). Returns the created resume.
-### 🟡 PATCH `/students/me/resumes/{id}/` body `{ "is_primary": true }`
-### 🟡 DELETE `/students/me/resumes/{id}/`
-### 🟡 GET `/students/me/resumes/{id}/download/` → `{ "url": string, "expires_in": 300 }` (short-lived signed URL)
+### ✅ GET / POST / DELETE `/biodata/resumes/` (`DELETE ?file_id=`)
+- GET returns `[{ "file_id": 1, "file_name": "Resume.pdf", "file_type": "application/pdf", "file_size": 182000, "uploaded_at": "2026-12-01T10:00:00Z" }]`.
+- POST `{ "file_ids": number[] }` attaches existing uploaded files and returns `{ "message": string, "attached_files": number[] }`.
+- No primary flag, no warnings, no download/preview URL until File Manager ships.
+
+### 🟡 POST `/files/` (multipart: `file`, gated by `capabilities.fileManager`)
+Proposed File Manager upload endpoint returning `{ "file_id": number, "file_name": string, "file_type": string, "file_size": number, "uploaded_at": string }`. When `NEXT_PUBLIC_USE_MOCKS=false` and `NEXT_PUBLIC_FILE_MANAGER_READY=false`, upload UI is disabled with `"Document upload is coming soon"`.
 
 ---
 
@@ -257,3 +239,9 @@ Status enum: `applied | shortlisted | in_process | selected | rejected | withdra
 1. Backend dev changes an endpoint → updates `/schema/`.
 2. Frontend runs `pnpm gen:api` against `/api/schema/`, fixes type errors.
 3. A proposed endpoint that ships is marked ✅ in this file in the same PR that removes its hand-written type.
+
+## Sprint 03 · Placement & TPO API Sync (`src/lib/api/routes.ts`)
+- **URL prefix verification against `atlan/urls.py`:** `placements/` and `tpo/` are mounted at root (not `/api/placement/` or `/api/tpo/` as written in `Atlantix_Placement_API_Documentation.md` v0.1).
+- **Student real endpoints:** `✅ GET /placements/jobs/`, `✅ GET/POST /placements/jobs/{job_id}/apply/` (403 carries `reasons[]`; POST returns 201 or 400 on duplicate; authoritative biodata overrides submitted values).
+- **TPO real endpoints:** `✅ POST /tpo/jobs/create/`, `✅ GET /tpo/jobs/`, `✅ PATCH/DELETE /tpo/jobs/{job_id}/manage/` (`DRAFT→PUBLISHED→CLOSED→COMPLETED`, `CLOSED→PUBLISHED`), `✅ GET/PATCH /tpo/jobs/{job_id}/applicants/` (dynamic grid `{columns, rows}` + atomic bulk `SHORTLISTED`/`REJECTED`/`SELECTED`).
+- **Pending / mocked (`capabilities.ts`):** `MyApplications`, `ManageApplication`, `ApplicationUpdates`, `offers`, `MyPlacements`, `ManageJob GET`, `edit_allowed`, `JobUpdates`, `PlacementResults`.

@@ -1,6 +1,6 @@
-# MUJ Kite v2: Frontend Documentation
+# MUJ ATLANTIC: Frontend Documentation
 
-Planning set for the MUJ Kite v2 frontend (placement portal for Manipal University Jaipur). Read in order; `RULES.md` is binding.
+Planning set for the MUJ ATLANTIC frontend (placement portal for Manipal University Jaipur, replacing the legacy Kite portal). Read in order; `RULES.md` is binding.
 
 | File | Purpose |
 |---|---|

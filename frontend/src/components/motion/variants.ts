@@ -1,6 +1,6 @@
 import type { Transition, Variants } from "framer-motion";
 
-/** Shared spring curve mandated across MUJ Kite v2. */
+/** Shared spring curve mandated across MUJ ATLANTIC. */
 export const spring: Transition = {
   type: "spring",
   stiffness: 100,

@@ -14,12 +14,12 @@ Scope: the frontend and the BFF. Backend controls (rate limiting, hashing, objec
 | Stored XSS via announcements | Backend sanitizes; frontend sanitizes again with DOMPurify (allowlist) before render |
 | Open redirect | `next` param must be a relative path starting with `/` and not `//`; validated in one helper |
 | Clickjacking | `frame-ancestors 'none'` |
-| Sensitive data leakage | No PII in logs, URLs, analytics events; Sentry `beforeSend` scrubs emails and tokens |
+| Sensitive data leakage | No PII, Aadhaar (`aadhaar_no`), or PAN (`pan_no`) in logs, URLs, query keys, or analytics events; `autocomplete="off"` on Aadhaar/PAN inputs; Sentry `beforeSend` and `scrubSensitiveData` redact emails, tokens, Aadhaar, and PAN |
 | Dependency risk | Lockfile committed, `pnpm audit` in CI, Dependabot/Renovate |
 
 ## Cookie
 ```
-Name: kite_session
+Name: atlantic_session
 HttpOnly; Secure; SameSite=Lax; Path=/
 Max-Age: from JWT exp (fallback 8h)
 ```
@@ -42,7 +42,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
 ## BFF rules
-- Proxy only an allowlist of path prefixes (`/accounts/`, `/students/`, `/jobs/`, `/applications/`, `/offers/`, `/announcements/`, `/notifications/`, `/calendar/`, `/cycles/`, `/support/`, `/admin/`). Everything else → 404.
+- Proxy only an allowlist of path prefixes (`/accounts/`, `/biodata/`, `/files/`, `/students/me/dashboard/`, `/jobs/`, `/applications/`, `/offers/`, `/announcements/`, `/notifications/`, `/calendar/`, `/cycles/`, `/support/`, `/admin/`). Everything else → 404.
 - Strip hop-by-hop headers; never forward the browser's `Cookie` to the backend.
 - Enforce request size limit (2 MB uploads, 100 KB JSON).
 - Enforce HTTP methods per route.

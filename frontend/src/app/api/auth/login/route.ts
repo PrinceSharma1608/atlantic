@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { LogonResponseDto, MeResponseDto } from "@/types/api";
-import { BFF_JSON_TIMEOUT_MS } from "@/lib/config/constants";
-import { getServerEnv } from "@/lib/config/env";
-import { decodeJwtPayload, userFromJwtClaims } from "@/lib/auth/jwt";
+import { API_ROUTES } from "@/lib/api/routes";
+import { resolveUserFromToken } from "@/lib/auth/session";
 import {
   errorJsonResponse,
   forwardToBackend,
@@ -13,6 +11,15 @@ import {
   setSessionCookie,
   validateBffMutation,
 } from "@/lib/bff/proxy-utils";
+
+interface LoginBackendResponse {
+  token?: string;
+  first_login?: boolean;
+  password_change_required?: boolean;
+  password_change_token?: string;
+  expires_in?: number;
+  role?: "student" | "tpo";
+}
 
 export async function POST(request: NextRequest) {
   const requestId = generateRequestId();
@@ -25,7 +32,7 @@ export async function POST(request: NextRequest) {
   try {
     const loginRes = await forwardToBackend({
       request,
-      targetPath: "/accounts/logon/",
+      targetPath: API_ROUTES.accounts.login,
       requestId,
       body: bounded.body,
       contentType: "application/json",
@@ -42,7 +49,22 @@ export async function POST(request: NextRequest) {
       return normalizeBackendFailure(loginRes, requestId);
     }
 
-    const logonData = (await loginRes.json()) as LogonResponseDto;
+    const logonData = (await loginRes.json()) as LoginBackendResponse;
+
+    if (logonData.password_change_required && logonData.password_change_token) {
+      const challengeResponse = NextResponse.json(
+        {
+          password_change_required: true,
+          password_change_token: logonData.password_change_token,
+          expires_in: logonData.expires_in ?? 600,
+          role: logonData.role ?? "student",
+        },
+        { status: 200 },
+      );
+      challengeResponse.headers.set("X-Request-Id", requestId);
+      return challengeResponse;
+    }
+
     const token = logonData.token;
     if (!token) {
       return errorJsonResponse(502, {
@@ -51,41 +73,19 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const claims = decodeJwtPayload(token);
-    const jwtUser = claims ? userFromJwtClaims(claims) : null;
-
-    // Fetch /accounts/me/ solely for full_name and onboarding flags; role & user_id come from JWT.
-    const { backendUrl } = getServerEnv();
-    let meDto: MeResponseDto | null = null;
-
-    try {
-      const meRes = await fetch(`${backendUrl}/accounts/me/`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          "X-Request-Id": requestId,
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
-      });
-      if (meRes.ok) {
-        meDto = (await meRes.json()) as MeResponseDto;
-      }
-    } catch {
-      // Fallback to JWT defaults below
-    }
+    const { user } = await resolveUserFromToken(token, requestId);
 
     const response = NextResponse.json(
       {
+        password_change_required: false,
         user: {
-          id: jwtUser?.id ?? "",
-          email: meDto?.email ?? jwtUser?.email ?? "",
-          role: jwtUser?.role ?? "student",
-          full_name: meDto?.full_name ?? jwtUser?.fullName ?? "",
-          must_change_password: meDto?.must_change_password ?? jwtUser?.mustChangePassword ?? false,
-          onboarding_step: meDto?.onboarding_step ?? jwtUser?.onboardingStep ?? 0,
-          onboarding_complete: meDto?.onboarding_complete ?? jwtUser?.onboardingComplete ?? false,
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          full_name: user.fullName,
+          must_change_password: user.mustChangePassword,
+          onboarding_step: user.onboardingStep,
+          onboarding_complete: user.onboardingComplete,
         },
       },
       { status: 200 },

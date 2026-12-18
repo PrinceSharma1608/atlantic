@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Megaphone, Paperclip, Pin } from "lucide-react";
 import { motion } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -37,6 +39,18 @@ export function AnnouncementsView() {
   const activeCycleId = selectedCycleId ?? defaultCycle?.id ?? null;
 
   const announcements = useAnnouncementsQuery(activeCycleId, page);
+
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Announcements" description="Placement cell notices" />
+        <ComingSoonState
+          title="Announcements are coming soon"
+          description="Official placement cell notices will appear here once announcements are live."
+        />
+      </div>
+    );
+  }
 
   const sortedItems = [...(announcements.data?.results ?? [])].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;

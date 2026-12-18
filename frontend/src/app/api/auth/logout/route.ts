@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
 
   if (token) {
     try {
-      await fetch(`${backendUrl}/accounts/logout/`, {
+      await fetch(`${backendUrl}/api/accounts/logout/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,

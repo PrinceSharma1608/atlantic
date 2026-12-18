@@ -79,7 +79,7 @@ export function ForgotPasswordEmailForm() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Reset your password</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Enter the email registered with MUJ Kite. We&apos;ll send a 7-digit verification code.
+          Enter the email registered with MUJ ATLANTIC. We&apos;ll send a 7-digit verification code.
         </p>
       </div>
 

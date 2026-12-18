@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Bell,
@@ -9,9 +10,10 @@ import {
   CheckCircle2,
   Circle,
   FileCheck2,
+  GraduationCap,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import { StatCard } from "@/components/data/StatCard";
 import { CompletenessRing } from "@/components/domain/CompletenessRing";
 import { StatusBadge } from "@/components/domain/StatusBadge";
@@ -23,24 +25,326 @@ import { fadeUp, staggerContainer } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  useCompletenessQuery,
   useDashboardQuery,
   useRecentApplicationsQuery,
+  useStudentDashboardV2Query,
 } from "@/features/home/hooks/use-dashboard";
+import {
+  useAcademicDetailsQuery,
+  usePersonalDetailsQuery,
+  useQualificationsQuery,
+  useResumesQuery,
+} from "@/features/profile/hooks/use-profile";
 import { isApiError } from "@/lib/api/errors";
+import { computeProfileCompleteness } from "@/lib/biodata/completeness";
+import { capabilities } from "@/lib/config/capabilities";
 import { formatDate, formatRelativeDate } from "@/lib/utils/date";
+import { formatDecimal, formatInrToLpa as formatCtcAsLpa, toFiniteNumber } from "@/lib/utils/format";
+import { deriveProfileStatus } from "@/types/domain";
 
 export interface HomeDashboardProps {
   firstName: string;
   todayLabel: string;
 }
 
-/** Student home dashboard powered by the single `/students/me/dashboard/` query. */
+/** Student home dashboard: real-backed biodata overview in live mode, full mocked modules in MSW mode. */
 export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
-  const dashboard = useDashboardQuery();
-  const completeness = useCompletenessQuery();
-  const applications = useRecentApplicationsQuery();
+  const personalQuery = usePersonalDetailsQuery();
+  const academicQuery = useAcademicDetailsQuery();
+  const qualsQuery = useQualificationsQuery();
+  const resumesQuery = useResumesQuery();
 
+  const dashboard = useDashboardQuery();
+  const applications = useRecentApplicationsQuery();
+  const studentDashV2 = useStudentDashboardV2Query(!capabilities.mockModules);
+
+  const completeness = computeProfileCompleteness({
+    personal: personalQuery.data,
+    academic: academicQuery.data,
+    qualifications: qualsQuery.data ?? [],
+    resumes: resumesQuery.data ?? [],
+    fileManagerReady: capabilities.fileManager,
+  });
+
+  const pct = completeness.percent;
+  const missingItems = completeness.items.filter((i) => !i.done);
+
+  // Real backend mode (no mocked dashboard/jobs/applications endpoints)
+  if (!capabilities.mockModules) {
+    if (personalQuery.isPending || academicQuery.isPending) {
+      return (
+        <div className="space-y-6">
+          <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <CardListSkeleton rows={3} />
+            <CardListSkeleton rows={3} />
+          </div>
+        </div>
+      );
+    }
+
+    if (personalQuery.isError || academicQuery.isError) {
+      const err = personalQuery.error ?? academicQuery.error;
+      return (
+        <div className="space-y-6">
+          <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
+          <ErrorState
+            title="Could not load your Atlantic overview"
+            message={isApiError(err) ? err.message : "Please retry in a moment."}
+            requestId={isApiError(err) ? err.requestId : undefined}
+            onRetry={() => {
+              void personalQuery.refetch();
+              void academicQuery.refetch();
+            }}
+          />
+        </div>
+      );
+    }
+
+    const academic = academicQuery.data;
+    const status = deriveProfileStatus(academic);
+    const semesters = [...(academic?.semesterResults ?? [])].sort(
+      (a, b) => a.semester - b.semester,
+    );
+
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={`Hi, ${firstName}`}
+          description={todayLabel}
+          actions={
+            <Button asChild>
+              <Link href="/profile">
+                <span>View profile</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          }
+        />
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="border-primary/30 bg-primary-soft/20">
+            <CardHeader className="flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle>Profile completeness</CardTitle>
+                <CardDescription>
+                  {completeness.completedCount} of {completeness.totalCount} mandatory items saved
+                </CardDescription>
+              </div>
+              <CompletenessRing percent={pct} />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {completeness.items.map((item) => (
+                  <li key={item.key}>
+                    <Link
+                      href={item.href}
+                      className="flex min-h-10 items-center gap-2 rounded-sm border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
+                    >
+                      {item.done ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                      ) : (
+                        <Circle
+                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className={item.done ? "text-muted-foreground line-through" : ""}>
+                        {item.label}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+                  Verification status
+                </CardTitle>
+                <CardDescription>
+                  Official record status maintained by the Placement Cell.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Status</span>
+                  <StatusBadge status={status} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Official CGPA</span>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {toFiniteNumber(academic?.cgpa) !== null
+                      ? formatDecimal(academic?.cgpa)
+                      : "Awaiting official calculation"}
+                  </span>
+                </div>
+                {academic?.verifiedAt ? (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Verified at</span>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDate(academic.verifiedAt)}
+                    </span>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <GraduationCap className="h-5 w-5 text-primary" aria-hidden="true" />
+                    Semester SGPAs
+                  </CardTitle>
+                  <CardDescription>Recorded semester performance.</CardDescription>
+                </div>
+                <Link
+                  href="/profile#semesters"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Manage
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {semesters.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No semester SGPAs recorded yet.{" "}
+                    <Link href="/profile#semesters" className="text-primary hover:underline">
+                      Add SGPAs
+                    </Link>
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {semesters.map((s) => (
+                      <div
+                        key={s.semester}
+                        className="rounded-sm border border-border bg-surface-muted/40 px-3 py-2"
+                      >
+                        <p className="text-[11px] text-muted-foreground">Sem {s.semester}</p>
+                        <p className="text-sm font-semibold tabular-nums">
+                          {toFiniteNumber(s.sgpa) !== null ? formatDecimal(s.sgpa) : "—"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {studentDashV2.isPending ? (
+          <CardListSkeleton rows={2} />
+        ) : studentDashV2.data ? (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Recommended drives ({studentDashV2.data.recommendedJobs.count})
+                  </CardTitle>
+                  <CardDescription>Open placement drives matched to your profile</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/jobs">View all</Link>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {studentDashV2.data.recommendedJobs.jobs.length === 0 ? (
+                  <EmptyState
+                    icon={Briefcase}
+                    title="No open drives right now"
+                    description="Check the jobs board for upcoming announcements."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {studentDashV2.data.recommendedJobs.jobs.map((job) => (
+                      <Link
+                        key={job.jobId}
+                        href={`/jobs/${job.jobId}`}
+                        className="flex items-center justify-between gap-3 rounded-md border border-border p-3 transition hover:bg-surface-muted"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{job.jobTitle}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {job.companyName}
+                            {job.ctc !== null ? ` · ${formatCtcAsLpa(job.ctc)}` : ""}
+                          </p>
+                        </div>
+                        {job.closesAt ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            Closes {formatDate(job.closesAt)}
+                          </span>
+                        ) : null}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Deadlines &amp; placements
+                  </CardTitle>
+                  <CardDescription>
+                    {studentDashV2.data.placementOffers.isPlaced
+                      ? `${studentDashV2.data.placementOffers.totalPlacements} confirmed offer(s) · Highest ${formatCtcAsLpa(studentDashV2.data.placementOffers.highestCtc)}`
+                      : "Upcoming drive deadlines and recent activity"}
+                  </CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/applications">Applications</Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {studentDashV2.data.upcomingDeadlines.map((d) => (
+                  <Link
+                    key={d.jobId}
+                    href={`/jobs/${d.jobId}`}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm hover:bg-surface-muted"
+                  >
+                    <span className="truncate font-medium">
+                      {d.companyName} · {d.jobTitle}
+                    </span>
+                    <span className="shrink-0 text-xs text-warning-soft-foreground">
+                      {formatRelativeDate(d.closesAt)}
+                    </span>
+                  </Link>
+                ))}
+                {studentDashV2.data.recentActivity.slice(0, 3).map((act, idx) => (
+                  <div
+                    key={`${act.type}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface-muted/60 px-3 py-2 text-xs"
+                  >
+                    <span className="truncate">{act.title}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatRelativeDate(act.at)}
+                    </span>
+                  </div>
+                ))}
+                {studentDashV2.data.upcomingDeadlines.length === 0 &&
+                studentDashV2.data.recentActivity.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No upcoming deadlines right now.</p>
+                ) : null}
+              </CardContent>
+            </Card>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // Mocked full dashboard mode
   if (dashboard.isPending) {
     return (
       <div className="space-y-6">
@@ -66,9 +370,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
         <ErrorState
           title="Could not load your placement overview"
           message={
-            isApiError(dashboard.error)
-              ? dashboard.error.message
-              : "Please retry in a moment."
+            isApiError(dashboard.error) ? dashboard.error.message : "Please retry in a moment."
           }
           requestId={isApiError(dashboard.error) ? dashboard.error.requestId : undefined}
           onRetry={() => void dashboard.refetch()}
@@ -78,12 +380,10 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
   }
 
   const data = dashboard.data;
-  const pct = completeness.data?.percent ?? 100;
-  const missingItems = completeness.data?.items.filter((i) => !i.done) ?? [];
   const latestApplications = applications.data?.results.slice(0, 3) ?? [];
 
   const completenessCard =
-    completeness.data && pct < 100 ? (
+    pct < 100 ? (
       <Card className="border-primary/30 bg-primary-soft/35">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
@@ -106,7 +406,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
         </div>
 
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-          {completeness.data.items.map((item) => (
+          {completeness.items.map((item) => (
             <li key={item.key}>
               <Link
                 href={item.href}
@@ -142,7 +442,6 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
         }
       />
 
-      {/* Mobile puts completeness prompt above stats; desktop places it after stats */}
       {completenessCard ? <div className="lg:hidden">{completenessCard}</div> : null}
 
       <motion.section
@@ -267,7 +566,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 <EmptyState
                   icon={Sparkles}
                   title="No applications yet"
-                  description="Explore open drives and apply with your primary resume."
+                  description="Explore open drives and apply with your resume."
                   action={{ label: "Browse drives", href: "/jobs" }}
                 />
               ) : (

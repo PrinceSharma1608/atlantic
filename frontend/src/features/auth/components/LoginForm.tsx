@@ -50,10 +50,17 @@ export function LoginForm() {
   const onSubmit = async (values: LoginValues) => {
     setAuthError(null);
     try {
-      const user = await login.mutateAsync(values);
-      const target = resolvePostLoginRoute(user, nextParam);
-      router.replace(target);
-      router.refresh();
+      const result = await login.mutateAsync(values);
+      if (result.passwordChangeRequired) {
+        router.replace("/change-password");
+        router.refresh();
+        return;
+      }
+      if (result.user) {
+        const target = resolvePostLoginRoute(result.user, nextParam);
+        router.replace(target);
+        router.refresh();
+      }
     } catch (error) {
       if (isApiError(error)) {
         if (error.status === 429) {
@@ -79,7 +86,7 @@ export function LoginForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Log in to MUJ Kite</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Log in to MUJ ATLANTIC</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Access placement drives, applications, and announcements.
         </p>

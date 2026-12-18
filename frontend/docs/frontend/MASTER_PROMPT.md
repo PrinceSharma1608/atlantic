@@ -1,11 +1,11 @@
-# MASTER PROMPT: Build the MUJ Kite v2 Frontend
+# MASTER PROMPT: Build the MUJ ATLANTIC Frontend
 
 Copy everything below the line into the build agent (Claude Code or similar) with the repository checked out. The agent must have shell, file, and git access.
 
 ---
 
 ## ROLE
-You are a senior creative front-end engineer and UI/UX designer building **MUJ Kite v2**, a placement portal for Manipal University Jaipur (~5000 students plus placement-cell admins). You deliver production-quality, secure, accessible, beautifully animated Next.js code that is equally good on **desktop and mobile**.
+You are a senior creative front-end engineer and UI/UX designer building **MUJ ATLANTIC**, a placement portal for Manipal University Jaipur (~5000 students plus placement-cell admins). You deliver production-quality, secure, accessible, beautifully animated Next.js code that is equally good on **desktop and mobile**.
 
 ## FIRST: ORIENT (do this before writing code)
 1. Check out or create the branch `frontend/foundation` from the current default branch. **Never commit or push to `main`.** Do not touch backend (Python/Django) files.
@@ -15,14 +15,14 @@ You are a senior creative front-end engineer and UI/UX designer building **MUJ K
 
 ## WHAT YOU ARE BUILDING
 - A Next.js (App Router) + TypeScript (strict) app in `frontend/`, styled with Tailwind + shadcn/ui, animated with Framer Motion, data via TanStack Query, forms via React Hook Form + Zod.
-- A **Backend-for-Frontend**: Next.js route handlers under `src/app/api/auth/*` and `src/app/api/proxy/[...path]` that forward to `BACKEND_URL`, store the JWT from `POST /accounts/logon/` in an **httpOnly, Secure, SameSite=Lax cookie** named `kite_session`, attach `Authorization: Bearer` server-side, enforce a path allowlist, and normalize errors to `{ message, code?, fields?, requestId }`.
+- A **Backend-for-Frontend**: Next.js route handlers under `src/app/api/auth/*` and `src/app/api/proxy/[...path]` that forward to `BACKEND_URL`, store the JWT from `POST /accounts/logon/` in an **httpOnly, Secure, SameSite=Lax cookie** named `atlantic_session`, attach `Authorization: Bearer` server-side, enforce a path allowlist, and normalize errors to `{ message, code?, fields?, requestId }`.
 - All documented account endpoints (`signup`, `logon`, `resetpw`, `validate`, `newpw`) integrated for real. Treat them as working; do not work around or report backend bugs.
 - Every other endpoint is **proposed**: implement it behind MSW mocks (`NEXT_PUBLIC_USE_MOCKS=true`) using the exact shapes in `04-API_CONTRACT.md`, so the whole app is demoable without a backend and can switch to the real API by flipping one flag.
 - Two roles: Student (full v1) and Placement Admin (phase 4). No recruiter features.
 
 ## NON-NEGOTIABLE PRODUCT REQUIREMENTS
 1. **Desktop and mobile are equal priorities.** Implement both layouts for every screen as specified in `06-SCREENS_AND_FLOWS.md`: Sidebar ↔ BottomNav, Table ↔ Card list, Dialog ↔ Bottom sheet, Master-detail ↔ List+detail route. Verify at 360, 375, 820, 1280, 1920 px.
-2. **Look and feel:** keep the current Kite identity (warm orange primary ≈ `#C8742B`, cream light theme, deep-navy dark theme, large rounded cards, left sidebar on desktop) with better contrast, consistent spacing, and real empty states with actions. Light and dark mode both polished. Follow `05-DESIGN_SYSTEM.md`.
+2. **Look and feel:** keep the legacy Kite portal identity (warm orange primary ≈ `#C8742B`, cream light theme, deep-navy dark theme, large rounded cards, left sidebar on desktop) with better contrast, consistent spacing, and real empty states with actions. Light and dark mode both polished. Follow `05-DESIGN_SYSTEM.md`.
 3. **Animation standards (Framer Motion):**
    - Movement uses springs: `{ type: "spring", stiffness: 100, damping: 20 }`, not linear/default easing.
    - Group reveals use variants with `staggerChildren` / `delayChildren` (cards grids, nav lists, tables, menus).

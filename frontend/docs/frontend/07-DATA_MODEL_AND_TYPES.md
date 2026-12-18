@@ -130,3 +130,11 @@ Invalidation matrix:
 - Seed 30 jobs (mix of open/closed/upcoming, eligible/not), 6 applications at different stages, 12 notifications, 3 offers, 8 semesters of academics, 2 resumes.
 - Handlers simulate latency (200–600 ms), pagination, 401 on missing cookie, and error toggles via `?mock_error=500` for testing error states.
 - Mock account for local dev: `demo.2400000001@muj.manipal.edu` / `Demo@12345`.
+
+## Sprint 02 · Biodata Types & Completeness
+- Added `PersonalDetails`, `AcademicDetails`, `DegreeOption`, `ProgramOption`, `BiodataQualification`, `ResumeFile`, `UploadedFileRef`, and `ProfileCompleteness` in `src/types/domain.ts`, replacing superseded `/students/me/*` profile/resume types.
+- `computeProfileCompleteness` (`src/lib/biodata/completeness.ts`) computes completeness purely client-side from the four `/biodata/*` GET responses, excluding optional `whatsapp_no`, `aadhaar_no`, `pan_no` and gating documents on `capabilities.fileManager`.
+
+## Sprint 03 · Placement & TPO Types
+- Added `PlacementJob`, `PlacementJobListResponse`, `ApplicationFieldConfig` (12 types), `ApplyJobGetResponse`, `ApplyJobPostResponse`, `EligibilityCriteriaConfig`, `RecruitmentRound`, `TpoJobSummary`, `TpoCreateJobPayload`, `TpoManageJobPayload`, `TpoApplicantsResponse`, and `TpoBulkApplicantActionPayload` in `src/types/domain.ts`.
+- Added centralized `API_ROUTES` in `src/lib/api/routes.ts` and spreadsheet helpers (`buildApplicantsCsv`, `buildApplicantsXlsxBytes`, `parseRegNoSpreadsheet`, `buildBulkApplicantActionPayload`, `sanitizeSpreadsheetCell`) in `src/lib/utils/csv.ts`.

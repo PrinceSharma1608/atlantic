@@ -1,67 +1,71 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarClock, CheckCircle2, MapPin } from "lucide-react";
-import { EligibilityPanel } from "@/components/domain/EligibilityPanel";
-import { StatusBadge } from "@/components/domain/StatusBadge";
+import { ArrowLeft, CalendarClock, MapPin } from "lucide-react";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useJobDetailQuery } from "@/features/jobs/hooks/use-jobs";
-import { useAcademicsQuery, useProfileQuery } from "@/features/profile/hooks/use-profile";
+import { usePlacementJobsQuery } from "@/features/jobs/hooks/use-jobs";
 import { isApiError } from "@/lib/api/errors";
+import { capabilities } from "@/lib/config/capabilities";
 import { formatDate, formatRelativeDate } from "@/lib/utils/date";
-import { formatCtcLpa, formatStipend } from "@/lib/utils/format";
-import { ApplyDialog } from "./ApplyDialog";
+import { formatInrToLpa } from "@/lib/utils/format";
 
 export interface JobDetailViewProps {
   jobId: number;
   showBackLink?: boolean;
 }
 
-/** Full drive detail panel shared by desktop right pane and mobile `/jobs/[id]` route. */
+/** Student drive detail view backed by GET /placements/jobs/ with link to /jobs/[id]/apply. */
 export function JobDetailView({ jobId, showBackLink = false }: JobDetailViewProps) {
-  const jobQuery = useJobDetailQuery(jobId);
-  const profileQuery = useProfileQuery();
-  const academicsQuery = useAcademicsQuery();
-  const [applyOpen, setApplyOpen] = useState(false);
+  const jobsQuery = usePlacementJobsQuery();
 
-  if (jobQuery.isPending) {
-    return <CardListSkeleton rows={4} />;
-  }
-
-  if (jobQuery.isError) {
+  if (!capabilities.placementJobs) {
     return (
-      <ErrorState
-        message={isApiError(jobQuery.error) ? jobQuery.error.message : "Could not load job detail."}
-        requestId={isApiError(jobQuery.error) ? jobQuery.error.requestId : undefined}
-        onRetry={() => void jobQuery.refetch()}
+      <ComingSoonState
+        title="Drive details coming soon"
+        description="Job drive details will be available once backend placement endpoints launch."
       />
     );
   }
 
-  const job = jobQuery.data;
-  const canApply = job.status === "open" && job.eligibility.eligible && !job.applied;
-  const compensation =
-    job.ctcLpa !== null ? formatCtcLpa(job.ctcLpa) : formatStipend(job.stipendMonthly);
+  if (jobsQuery.isPending) {
+    return <CardListSkeleton rows={4} />;
+  }
 
-  const actionControl = job.applied ? (
-    <Button asChild variant="secondary">
-      <Link href="/applications">
-        <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-        <span>Applied · View status</span>
+  if (jobsQuery.isError) {
+    return (
+      <ErrorState
+        message={isApiError(jobsQuery.error) ? jobsQuery.error.message : "Could not load job detail."}
+        requestId={isApiError(jobsQuery.error) ? jobsQuery.error.requestId : undefined}
+        onRetry={() => void jobsQuery.refetch()}
+      />
+    );
+  }
+
+  const job = jobsQuery.data.jobs.find((j) => j.jobId === jobId);
+  if (!job) {
+    return (
+      <ErrorState
+        title="Job not found"
+        message="This placement drive is unavailable or still in draft."
+        onRetry={() => void jobsQuery.refetch()}
+      />
+    );
+  }
+
+  const location =
+    typeof job.jobDetails?.location === "string" ? job.jobDetails.location : "Location TBD";
+  const criteria = job.eligibilityCriteria;
+
+  const applyButton = (
+    <Button asChild variant={job.isApplicationOpen ? "primary" : "outline"}>
+      <Link href={`/jobs/${job.jobId}/apply`}>
+        {job.isApplicationOpen ? "Check eligibility & apply" : "View application status"}
       </Link>
-    </Button>
-  ) : (
-    <Button type="button" disabled={!canApply} onClick={() => setApplyOpen(true)}>
-      {job.status !== "open"
-        ? "Applications closed"
-        : !job.eligibility.eligible
-          ? "Not eligible"
-          : "Apply now"}
     </Button>
   );
 
@@ -81,89 +85,106 @@ export function JobDetailView({ jobId, showBackLink = false }: JobDetailViewProp
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-primary">{job.company.name}</span>
-              <StatusBadge status={job.status} />
+              <span className="text-sm font-semibold text-primary">{job.companyName}</span>
+              <Badge variant={job.isApplicationOpen ? "success" : "neutral"}>
+                {job.isApplicationOpen ? "Applications open" : job.status}
+              </Badge>
             </div>
-            <h2 className="text-xl font-bold text-foreground md:text-2xl">{job.title}</h2>
+            <h2 className="text-xl font-bold text-foreground md:text-2xl">{job.jobTitle}</h2>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{job.location}</span>
+                <span>{location}</span>
               </span>
-              <span className="font-semibold text-foreground tabular-nums">{compensation}</span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  Deadline {formatDate(job.deadline, true)} ({formatRelativeDate(job.deadline)})
+              <span className="font-semibold text-foreground tabular-nums">
+                {formatInrToLpa(job.ctc)}
+              </span>
+              {job.closesAt ? (
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Closes {formatDate(job.closesAt, true)} ({formatRelativeDate(job.closesAt)})
+                  </span>
                 </span>
-              </span>
+              ) : null}
             </div>
           </div>
 
-          <div className="hidden shrink-0 sm:block">{actionControl}</div>
+          <div className="hidden shrink-0 sm:block">{applyButton}</div>
         </div>
-      </Card>
-
-      <EligibilityPanel
-        eligibility={job.eligibility}
-        rules={job.eligibilityRules}
-        profile={profileQuery.data}
-        academics={academicsQuery.data}
-      />
-
-      <Card className="space-y-2">
-        <h3 className="text-sm font-semibold text-foreground">About the role</h3>
-        <p className="text-sm leading-6 text-muted-foreground">{job.description}</p>
       </Card>
 
       <Card className="space-y-3">
-        <h3 className="text-sm font-semibold text-foreground">Selection rounds</h3>
-        <ol className="space-y-2.5">
-          {job.rounds.map((round, idx) => (
-            <li
-              key={round.name}
-              className="flex items-start justify-between gap-3 rounded-sm border border-border/80 bg-surface-muted/40 px-3.5 py-2.5 text-sm"
-            >
-              <div>
-                <p className="font-semibold text-foreground">
-                  {idx + 1}. {round.name}
-                </p>
-                {round.description ? (
-                  <p className="text-xs text-muted-foreground">{round.description}</p>
-                ) : null}
-              </div>
-              {round.scheduledAt ? (
-                <Badge variant="neutral" className="tabular-nums">
-                  {formatDate(round.scheduledAt)}
-                </Badge>
-              ) : null}
-            </li>
-          ))}
-        </ol>
+        <h3 className="text-sm font-semibold text-foreground">Published eligibility criteria</h3>
+        <div className="grid gap-2 text-xs sm:grid-cols-2">
+          {criteria.minCgpa !== undefined ? (
+            <div className="rounded-sm border border-border px-3 py-2">
+              Minimum CGPA: <strong>{criteria.minCgpa}</strong>
+            </div>
+          ) : null}
+          {criteria.maxActiveBacklogs !== undefined ? (
+            <div className="rounded-sm border border-border px-3 py-2">
+              Max active backlogs: <strong>{criteria.maxActiveBacklogs}</strong>
+            </div>
+          ) : null}
+          {criteria.graduationBatches && criteria.graduationBatches.length > 0 ? (
+            <div className="rounded-sm border border-border px-3 py-2">
+              Batches: <strong>{criteria.graduationBatches.join(", ")}</strong>
+            </div>
+          ) : null}
+          {criteria.placementRule ? (
+            <div className="rounded-sm border border-border px-3 py-2">
+              Placement rule: <strong>{criteria.placementRule.type}</strong>
+              {criteria.placementRule.value !== undefined
+                ? ` (${criteria.placementRule.value})`
+                : ""}
+            </div>
+          ) : null}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Final eligibility is verified server-side when you open the application form.
+        </p>
       </Card>
 
-      {job.questions.length > 0 ? (
+      {job.jobDescription ? (
         <Card className="space-y-2">
-          <h3 className="text-sm font-semibold text-foreground">Questions asked on apply</h3>
-          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-            {job.questions.map((q) => (
-              <li key={q.id}>
-                {q.label} {q.required ? "(Required)" : "(Optional)"}
-              </li>
-            ))}
-          </ul>
+          <h3 className="text-sm font-semibold text-foreground">About the role</h3>
+          <p className="text-sm leading-6 text-muted-foreground">{job.jobDescription}</p>
         </Card>
       ) : null}
 
-      {/* Mobile sticky Apply bar sitting above BottomNav */}
+      {job.recruitmentTimeline.length > 0 ? (
+        <Card className="space-y-3">
+          <h3 className="text-sm font-semibold text-foreground">Recruitment timeline</h3>
+          <ol className="space-y-2.5">
+            {job.recruitmentTimeline.map((round, idx) => (
+              <li
+                key={round.roundId}
+                className="flex items-center justify-between gap-3 rounded-sm border border-border/80 bg-surface-muted/40 px-3.5 py-2.5 text-sm"
+              >
+                <p className="font-semibold text-foreground">
+                  {idx + 1}. {round.name}
+                </p>
+                {round.date ? (
+                  <Badge variant="neutral" className="tabular-nums">
+                    {formatDate(round.date)}
+                  </Badge>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      ) : null}
+
+      {/* Mobile sticky bar sitting above BottomNav */}
       <div className="pb-safe fixed inset-x-0 bottom-14 z-30 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-md sm:hidden">
         <div className="flex items-center justify-between gap-3">
-          <StatusBadge status={job.eligibility.eligible ? "eligible" : "not_eligible"} />
-          <div className="[&>*]:w-full">{actionControl}</div>
+          <Badge variant={job.isApplicationOpen ? "success" : "neutral"}>
+            {job.isApplicationOpen ? "Open" : job.status}
+          </Badge>
+          {applyButton}
         </div>
       </div>
-
-      <ApplyDialog job={job} open={applyOpen} onOpenChange={setApplyOpen} />
     </div>
   );
 }

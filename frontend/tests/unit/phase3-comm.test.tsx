@@ -55,7 +55,7 @@ describe("Phase 3: Communication, Calendar, Offers & Help", () => {
 
     expect(content).toContain("BEGIN:VCALENDAR");
     expect(content).toContain("BEGIN:VEVENT");
-    expect(content).toContain("UID:muj-kite-event-42@muj.manipal.edu");
+    expect(content).toContain("UID:muj-atlantic-event-42@muj.manipal.edu");
     expect(content).toContain("DTSTART:20261218T093000Z");
     expect(content).toContain("DTEND:20261218T103000Z");
     expect(content).toContain("SUMMARY:Acme\\, Inc.\\; Final Round");

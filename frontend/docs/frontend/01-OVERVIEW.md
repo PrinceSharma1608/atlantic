@@ -1,7 +1,7 @@
 # 01 · Overview
 
 ## What this is
-MUJ Kite v2 is a placement portal for Manipal University Jaipur (MUJ). It replaces the current `dev-kite.mujdcrp.cloud` site and acts as the college's "Superset": students browse placement drives, check eligibility, apply, and track applications; the placement cell manages drives, student data and announcements.
+MUJ Atlantic is a placement portal for Manipal University Jaipur (MUJ). It replaces the legacy Kite portal and acts as the college's "Superset": students browse placement drives, check eligibility, apply, and track applications; the placement cell manages drives, student data and announcements.
 
 This document set describes the **frontend**. The backend is Django REST (JWT) built by a separate developer. The frontend is built by one developer with AI-agent assistance.
 

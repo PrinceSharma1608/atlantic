@@ -120,7 +120,7 @@ export function SignupForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Get your Kite password</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Get your MUJ ATLANTIC password</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Enter your official MUJ student email. We&apos;ll email you a temporary password to get
           started.
@@ -137,7 +137,7 @@ export function SignupForm() {
             <div>
               <p className="font-semibold">This email is already registered</p>
               <p className="mt-0.5 text-xs opacity-90">
-                {conflictEmail} already has an account on MUJ Kite.
+                {conflictEmail} already has an account on MUJ ATLANTIC.
               </p>
             </div>
           </div>

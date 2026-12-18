@@ -1,8 +1,8 @@
-# MUJ Kite v2: Frontend Plan
+# MUJ ATLANTIC: Frontend Plan
 
 Status: planning only, no implementation yet.
 Branch: `frontend/plan-v1` (never commit to `main`).
-Sources: backend API reference (accounts API), screenshots of the current Kite portal, team requirements.
+Sources: backend API reference (accounts & biodata APIs), screenshots of the legacy Kite portal, team requirements.
 Not yet reviewed: the backend repo source (it was not reachable when this plan was written; see section 14).
 
 ---
@@ -134,7 +134,7 @@ Signup screen shows the expected format inline (`name.2412345678@muj.manipal.edu
 
 ## 7. Design system
 
-Carry over the current Kite identity, improved:
+Carry over the legacy Kite portal identity, improved:
 
 - Palette: warm orange primary (current `#C8742B` family), cream surfaces in light mode, near-black navy surfaces in dark mode; status colors for success, warning, danger, info
 - Tokens defined as CSS variables; both themes tested for WCAG AA contrast (muted text on the current site is borderline)

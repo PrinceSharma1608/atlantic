@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Award, Briefcase, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { motion } from "framer-motion";
 import { StatusBadge } from "@/components/domain/StatusBadge";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
@@ -41,6 +43,18 @@ export function OffersView() {
   const acceptMutation = useAcceptOfferMutation();
   const declineMutation = useDeclineOfferMutation();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Offers" description="Review and respond to placement offers" />
+        <ComingSoonState
+          title="Offers are coming soon"
+          description="Placement offer letters and acceptance tracking will launch in a future update."
+        />
+      </div>
+    );
+  }
 
   const isMutating = acceptMutation.isPending || declineMutation.isPending;
 

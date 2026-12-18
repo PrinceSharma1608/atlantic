@@ -1,6 +1,6 @@
 # RULES
 
-Binding rules for every contributor, human or AI agent, working on the MUJ Kite frontend. If a rule conflicts with a request, follow the rule and say so.
+Binding rules for every contributor, human or AI agent, working on the MUJ ATLANTIC frontend. If a rule conflicts with a request, follow the rule and say so.
 
 ## 1. Git and repository
 1. **Never commit or push to `main`.** All work happens on a `frontend/*` branch (e.g. `frontend/auth-login`).
@@ -16,7 +16,10 @@ Binding rules for every contributor, human or AI agent, working on the MUJ Kite 
 8. Read `docs/frontend/01…11` before coding. `04-API_CONTRACT.md` is the API source of truth; `06-SCREENS_AND_FLOWS.md` is the UI source of truth.
 9. Documented (✅) endpoints are implemented exactly as written. Proposed (🟡) endpoints are mocked with MSW and typed in `src/types/api.ts`; never invent a request to a backend route that is not in the contract.
 10. If something is ambiguous, choose the simplest option consistent with the docs, record it in `docs/frontend/DECISIONS.md`, and continue. Ask the human only for irreversible or product-level questions.
-11. No recruiter features, no student editing of academic data, no extra roles in v1.
+11. No recruiter features, no student editing of official Placement Cell fields (`cgpa`, `active_backlogs`, `total_backlogs`, `lateral_entry`, `education_gap_years`, `profile_verified`, `verified_at`), no extra roles in v1.
+11b. **NULL-only rule (`/biodata/*`):** students may only fill fields that are currently `null` on the backend. Any non-null value (including `0`, `false`, `""`) is locked and never resubmitted; verified qualifications are completely locked.
+11c. **Capability flags (`src/lib/config/capabilities.ts`):** never fake success against a real backend. Sections without backend endpoints render `"Coming soon"` when `capabilities.mockModules` / `capabilities.fileManager` is `false`.
+11d. **Sensitive fields:** `aadhaar_no` and `pan_no` must use `autoComplete="off"`, never be logged, never appear in URLs, query keys, analytics, or Sentry (`scrubSensitiveData`), and masked values must never be resubmitted.
 
 ## 3. TypeScript and code quality
 12. TypeScript `strict: true`. No `any` (use `unknown` + narrowing). No non-null `!` without a comment explaining why.
@@ -88,3 +91,8 @@ Binding rules for every contributor, human or AI agent, working on the MUJ Kite 
 62. Never claim something works without having run it. State what was and wasn't verified.
 63. Do not add dependencies casually. Justify any new dependency in the PR (size, maintenance, alternatives). Prefer what is already in the stack.
 64. Do not change these rules or the contract to make your own work easier; propose changes in the PR description instead.
+
+## 6. Placement & TPO Contracts
+32. All backend paths must live in `src/lib/api/routes.ts`; BFF proxy passes 4xx error payloads through untouched.
+33. Treat `SELECTED` as company selection only, never as confirmed `PLACED`.
+34. Guard all CSV/XLSX exports against spreadsheet formula injection (`=`, `+`, `-`, `@` prefixed with `'`) and keep `reg_no` as a 10-digit string.

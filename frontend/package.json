@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "muj-atlantic",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
+    "test": "NEXT_PUBLIC_USE_MOCKS=true vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "gen:api": "openapi-typescript ${BACKEND_URL:-http://127.0.0.1:8000}/api/schema/ -o src/lib/api/generated/schema.d.ts"
@@ -38,6 +38,7 @@
     "react-dom": "19.3.1",
     "react-hook-form": "7.93.0",
     "tailwind-merge": "3.7.3",
+    "xlsx": "^0.18.5",
     "zod": "4.6.7",
     "zustand": "5.1.0"
   },

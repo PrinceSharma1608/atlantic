@@ -7,7 +7,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, ChevronDown, HelpCircle, LifeBuoy, Send } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { toast } from "@/components/feedback/toaster";
+import { capabilities } from "@/lib/config/capabilities";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,6 +88,21 @@ function parseCategory(raw: string | null): SupportCategory {
 
 /** Student help center with query-param prefill, sticky mobile bar above BottomNav, and FAQ accordion. */
 export function HelpView() {
+  if (!capabilities.mockModules) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Help & Support" description="Contact the Placement Cell" />
+        <ComingSoonState
+          title="Support tickets are coming soon"
+          description="In-portal support ticket submission will open soon. Please contact the MUJ Placement Cell directly for urgent corrections."
+        />
+      </div>
+    );
+  }
+  return <HelpViewInner />;
+}
+
+function HelpViewInner() {
   const searchParams = useSearchParams();
   const submitRequest = useSupportRequestMutation();
   const [submittedTickets, setSubmittedTickets] = useState<SubmittedTicket[]>([]);

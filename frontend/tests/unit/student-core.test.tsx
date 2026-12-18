@@ -1,96 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { MotionConfig } from "framer-motion";
-import { EligibilityPanel } from "@/components/domain/EligibilityPanel";
+import { JobCard } from "@/components/domain/JobCard";
 import { StageTimeline } from "@/components/domain/StageTimeline";
 import { ResumeCard } from "@/features/resumes/components/ResumeCard";
 
 describe("Phase 2 domain components", () => {
-  it("renders per-rule eligibility pass/fail comparisons using real qualification & backlog fields", () => {
+  it("renders JobCard using isApplicationOpen and INR-to-LPA CTC formatting", () => {
     render(
-      <EligibilityPanel
-        eligibility={{
-          eligible: false,
-          reasons: ["Requires CGPA ≥ 9.00 (yours: 8.70)"],
-        }}
-        rules={{
-          minCgpa: 9.0,
-          maxBacklogs: 0,
-          branches: ["CSE", "IT"],
-          batches: [2028],
-          min10th: 75,
-          min12th: 75,
-        }}
-        profile={{
-          regNo: "2400000001",
-          fullName: "Prince Sharma",
-          gender: "male",
-          dateOfBirth: "2006-05-14",
-          mujEmail: "demo.2400000001@muj.manipal.edu",
-          phone: "9876543210",
-          whatsappNumber: "9876543210",
-          degree: { code: "BTECH", name: "Bachelor of Technology", level: "UG" },
-          specialization: "CSE",
-          mode: "Regular",
-          currentSemester: 4,
-          admissionYear: 2024,
-          graduationYear: 2028,
-          lateralEntry: false,
-          educationGapYears: 0,
-          profileVerified: true,
-          verifiedAt: "2026-12-01T10:00:00Z",
-          qualifications: [
-            {
-              id: 1,
-              type: "10th",
-              institution: "DPS Jaipur",
-              board: "CBSE",
-              percentage: 93.6,
-              cgpa: null,
-              scale: null,
-              verified: true,
-            },
-            {
-              id: 2,
-              type: "12th",
-              institution: "DPS Jaipur",
-              board: "CBSE",
-              percentage: 86.4,
-              cgpa: null,
-              scale: null,
-              verified: true,
-            },
-          ],
-          personalEmail: "p@gmail.com",
-          linkedinUrl: "",
-          githubUrl: "",
-          portfolioUrl: "",
-          flag: { isFlagged: false, comment: "" },
-        }}
-        academics={{
-          cgpa: 8.7,
-          activeBacklogs: 0,
-          totalBacklogs: 0,
-          lateralEntry: false,
-          educationGapYears: 0,
-          admissionYear: 2024,
-          graduationYear: 2028,
-          profileVerified: true,
-          verifiedAt: "2026-12-01T10:00:00Z",
-          updatedForSemester: 4,
-          updatedAt: "2026-12-01T10:00:00Z",
-          semesters: [],
-        }}
-      />,
+      <MotionConfig reducedMotion="always">
+        <JobCard
+          job={{
+            jobId: 1,
+            companyName: "Nimbus Data",
+            jobTitle: "SDE Intern",
+            jobDescription: "Telemetry services",
+            ctc: 1800000,
+            jobDetails: { location: "Bangalore", employment_type: "Internship + PPO" },
+            eligibilityCriteria: { minCgpa: 7.5 },
+            applicationFields: [],
+            recruitmentTimeline: [{ roundId: 10, name: "DSA" }],
+            updates: [],
+            opensAt: "2026-12-01T09:00:00+05:30",
+            closesAt: "2027-12-25T23:59:00+05:30",
+            status: "PUBLISHED",
+            createdAt: "2026-12-10T10:00:00+05:30",
+            updatedAt: "2026-12-10T10:00:00+05:30",
+            isApplicationOpen: true,
+          }}
+        />
+      </MotionConfig>,
     );
 
-    expect(screen.getByText("Requires CGPA ≥ 9.00 (yours: 8.70)")).toBeInTheDocument();
-    expect(screen.getByText("Minimum CGPA")).toBeInTheDocument();
-    expect(screen.getByText("(Yours: 8.70)")).toBeInTheDocument();
-    expect(screen.getByText("Active backlogs")).toBeInTheDocument();
-    expect(screen.getByText("(Yours: 93.6%)")).toBeInTheDocument();
+    expect(screen.getByText("Nimbus Data")).toBeInTheDocument();
+    expect(screen.getByText("SDE Intern")).toBeInTheDocument();
+    expect(screen.getByText("₹18.00 LPA")).toBeInTheDocument();
+    expect(screen.getByText("Open")).toBeInTheDocument();
   });
 
   it("renders StageTimeline milestones with scheduled dates", () => {
@@ -109,31 +54,24 @@ describe("Phase 2 domain components", () => {
     expect(screen.getByText("HR Discussion")).toBeInTheDocument();
   });
 
-  it("reveals ResumeCard warnings when warning chip is clicked", async () => {
-    const user = userEvent.setup();
+  it("renders Sprint 02 ResumeCard with file metadata, disabled Coming soon download, and delete button", () => {
     render(
       <MotionConfig reducedMotion="always">
-        <TooltipProvider>
-          <ResumeCard
-            resume={{
-              id: 1,
-              name: "Resume_Prince.pdf",
-              createdAt: "2026-12-01T10:00:00Z",
-              isPrimary: true,
-              warnings: ["Missing portfolio link"],
-              sizeBytes: 184_000,
-            }}
-            onSetPrimary={vi.fn()}
-            onDelete={vi.fn()}
-            onFetchSignedUrl={vi.fn(async () => "https://example.invalid/r.pdf")}
-          />
-        </TooltipProvider>
+        <ResumeCard
+          resume={{
+            fileId: 1,
+            fileName: "Resume_Prince.pdf",
+            fileType: "application/pdf",
+            fileSize: 184_000,
+            uploadedAt: "2026-12-01T10:00:00Z",
+          }}
+          onDelete={vi.fn()}
+        />
       </MotionConfig>,
     );
 
-    expect(screen.getByText("Primary")).toBeInTheDocument();
-    const warnBtn = screen.getByRole("button", { name: /Resume warnings:/i });
-    await user.click(warnBtn);
-    expect(screen.getByText("Missing portfolio link")).toBeInTheDocument();
+    expect(screen.getByText("Resume_Prince.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Coming soon/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Delete Resume_Prince\.pdf/i })).toBeEnabled();
   });
 });

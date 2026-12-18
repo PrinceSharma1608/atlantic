@@ -58,3 +58,7 @@ Browsers: latest Chrome, Safari (iOS), Firefox, Samsung Internet. Devices: one s
 - Bundle budget: initial JS ≤ 180 KB gzip for `/login`, ≤ 250 KB for `/home`.
 - No request waterfalls: dashboard fetches in parallel.
 - A k6 or Locust script (owned by backend) hits `/jobs/` and `/jobs/{id}/apply/` for a deadline-spike scenario; the frontend side verifies no retry storms (query retry limited to 1, with backoff, none for 4xx).
+
+## Sprint 02 · Coverage Additions
+- Unit (`tests/unit/biodata-sprint2.test.tsx`): NULL-only editability (`0`, `false`, `""`), semester-keyed SGPA, 5-shape `normalizeErrorPayload`, Aadhaar/PAN `scrubSensitiveData`, frontend completeness, validators, 2-decimal formatting, and real-mode `"Coming soon"` state.
+- E2E (`tests/e2e/sprint2-biodata.spec.ts`): locked populated fields & tooltip, no-op save `"Nothing new to save"`, masked Aadhaar never resubmitted, SGPA addition with locked grades, qualification create document check, verified qualification delete disabled, and data-derived onboarding resumption.

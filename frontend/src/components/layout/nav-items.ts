@@ -1,18 +1,22 @@
-import type { LucideIcon } from "lucide-react";
 import {
   Award,
+  BarChart3,
   Bell,
   Briefcase,
-  Calendar,
+  CalendarDays,
+  ClipboardList,
   FileCheck2,
+  FileEdit,
   FileSpreadsheet,
   HelpCircle,
   Home,
   LayoutDashboard,
   Megaphone,
-  User,
+  UserCheck,
   Users,
+  type LucideIcon,
 } from "lucide-react";
+import { capabilities } from "@/lib/config/capabilities";
 
 export interface NavItem {
   key: string;
@@ -20,61 +24,60 @@ export interface NavItem {
   mobileLabel?: string;
   href: string;
   icon: LucideIcon;
+  badgeKey?: "unreadNotifications";
 }
 
-export const STUDENT_PRIMARY_NAV: NavItem[] = [
+const ALL_STUDENT_NAV: NavItem[] = [
   { key: "home", label: "Home", href: "/home", icon: Home },
   { key: "jobs", label: "Jobs", href: "/jobs", icon: Briefcase },
-  {
-    key: "applications",
-    label: "Applications",
-    mobileLabel: "Applied",
-    href: "/applications",
-    icon: FileCheck2,
-  },
-  {
-    key: "notifications",
-    label: "Notifications",
-    mobileLabel: "Alerts",
-    href: "/notifications",
-    icon: Bell,
-  },
-  { key: "announcements", label: "Announcements", href: "/announcements", icon: Megaphone },
-  { key: "offers", label: "My Offers", href: "/offers", icon: Award },
-  { key: "calendar", label: "Calendar", href: "/calendar", icon: Calendar },
-  { key: "profile", label: "My Profile", mobileLabel: "Profile", href: "/profile", icon: User },
-  { key: "help", label: "Help", href: "/help", icon: HelpCircle },
+  { key: "applications", label: "Applications", href: "/applications", icon: ClipboardList },
+  { key: "placements", label: "Placements", href: "/placements", icon: Award },
+  { key: "profile", label: "Profile", href: "/profile", icon: UserCheck },
+  { key: "corrections", label: "Corrections", href: "/corrections", icon: FileEdit },
+  ...(capabilities.mockModules
+    ? [
+        { key: "offers", label: "Offers", href: "/offers", icon: Award },
+        {
+          key: "notifications",
+          label: "Notifications",
+          href: "/notifications",
+          icon: Bell,
+          badgeKey: "unreadNotifications" as const,
+        },
+        { key: "calendar", label: "Calendar", href: "/calendar", icon: CalendarDays },
+        { key: "help", label: "Help", href: "/help", icon: HelpCircle },
+      ]
+    : []),
 ];
+
+export const STUDENT_PRIMARY_NAV: NavItem[] = ALL_STUDENT_NAV;
 
 export const STUDENT_BOTTOM_NAV_KEYS = [
   "home",
   "jobs",
   "applications",
-  "notifications",
+  "placements",
   "profile",
 ] as const;
-
-export const STUDENT_MORE_SHEET_KEYS = [
-  "announcements",
-  "offers",
-  "calendar",
-  "help",
-] as const;
+export const STUDENT_MORE_SHEET_KEYS = capabilities.mockModules
+  ? (["corrections", "offers", "notifications", "calendar", "help"] as const)
+  : (["corrections"] as const);
 
 export const ADMIN_PRIMARY_NAV: NavItem[] = [
-  { key: "admin-dashboard", label: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
-  {
-    key: "admin-imports",
-    label: "Excel Import",
-    mobileLabel: "Import",
-    href: "/admin/imports",
-    icon: FileSpreadsheet,
-  },
-  { key: "admin-students", label: "Students", href: "/admin/students", icon: Users },
+  { key: "dashboard", label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { key: "jobs", label: "Jobs", href: "/admin/jobs", icon: Briefcase },
+  { key: "corrections", label: "Corrections", href: "/admin/corrections", icon: FileCheck2 },
+  { key: "reports", label: "Reports", href: "/admin/reports", icon: BarChart3 },
+  { key: "announcements", label: "Announcements", href: "/admin/announcements", icon: Megaphone },
+  ...(capabilities.mockModules
+    ? [
+        { key: "imports", label: "CGPA Import", href: "/admin/imports", icon: FileSpreadsheet },
+        { key: "students", label: "Students", href: "/admin/students", icon: Users },
+      ]
+    : []),
 ];
 
-export const ADMIN_BOTTOM_NAV_KEYS = [
-  "admin-dashboard",
-  "admin-imports",
-  "admin-students",
-] as const;
+export const ADMIN_BOTTOM_NAV_KEYS = ["dashboard", "jobs", "corrections", "reports"] as const;
+export const ADMIN_MORE_SHEET_KEYS = capabilities.mockModules
+  ? (["announcements", "imports", "students"] as const)
+  : (["announcements"] as const);

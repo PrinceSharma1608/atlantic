@@ -3,44 +3,115 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
+import { capabilities } from "@/lib/config/capabilities";
 import type {
+  AcademicDetails,
+  AcademicSemesterResult,
+  BiodataAcademicSaveResponse,
+  BiodataPersonalSaveResponse,
+  BiodataQualification,
+  BiodataQualificationSaveResponse,
+  BiodataResumeSaveResponse,
+  DegreeOption,
+  PersonalDetails,
   PlacementCycle,
-  ResumeItem,
-  StudentAcademics,
-  StudentCompleteness,
-  StudentProfile,
+  ProgramOption,
+  QualificationType,
+  ResumeFile,
   SupportCategory,
+  UploadedFileRef,
 } from "@/types/domain";
 
-export function useProfileQuery() {
+export type PersonalDetailsSavePayload = Partial<
+  Pick<
+    PersonalDetails,
+    | "name"
+    | "personalEmail"
+    | "phoneNo"
+    | "whatsappNo"
+    | "dateOfBirth"
+    | "gender"
+    | "aadhaarNo"
+    | "panNo"
+  >
+>;
+
+export type AcademicDetailsSavePayload = Partial<{
+  programId: number;
+  admissionYear: number;
+  graduationYear: number;
+  semesterResults: Array<Pick<AcademicSemesterResult, "semester"> & { sgpa: number }>;
+}>;
+
+export type QualificationSavePayload = {
+  qualificationId?: number;
+  qualificationType?: QualificationType;
+  qualificationTitle?: string;
+  institutionName?: string;
+  boardOrUniversity?: string;
+  admissionYear?: number;
+  passingYear?: number;
+  percentage?: number;
+  cgpa?: number;
+  cgpaScale?: number;
+  fileIds?: number[];
+};
+
+export function usePersonalDetailsQuery(enabled = true) {
   return useQuery({
-    queryKey: qk.profile,
-    queryFn: () => apiFetch<StudentProfile>("/students/me/"),
+    queryKey: qk.biodata.personal,
+    queryFn: () => apiFetch<PersonalDetails>(API_ROUTES.biodata.personal),
     staleTime: 60_000,
+    enabled: enabled && capabilities.biodataPersonal,
   });
 }
 
-export function useAcademicsQuery() {
+export function useAcademicDetailsQuery(enabled = true) {
   return useQuery({
-    queryKey: qk.academics,
-    queryFn: () => apiFetch<StudentAcademics>("/students/me/academics/"),
+    queryKey: qk.biodata.academic,
+    queryFn: () => apiFetch<AcademicDetails>(API_ROUTES.biodata.academic),
     staleTime: 60_000,
+    enabled: enabled && capabilities.biodataAcademic,
   });
 }
 
-export function useProfileCompletenessQuery() {
+export function useDegreesQuery(enabled = true) {
   return useQuery({
-    queryKey: qk.completeness,
-    queryFn: () => apiFetch<StudentCompleteness>("/students/me/completeness/"),
-    staleTime: 60_000,
+    queryKey: qk.biodata.degrees,
+    queryFn: () => apiFetch<DegreeOption[]>(API_ROUTES.biodata.degrees),
+    staleTime: 300_000,
+    enabled: enabled && capabilities.biodataDegrees,
   });
 }
 
-export function useResumesQuery() {
+export function useProgramsQuery(degreeId?: number | null, enabled = true) {
   return useQuery({
-    queryKey: qk.resumes,
-    queryFn: () => apiFetch<ResumeItem[]>("/students/me/resumes/"),
+    queryKey: qk.biodata.programs(degreeId),
+    queryFn: () =>
+      apiFetch<ProgramOption[]>(API_ROUTES.biodata.programs, {
+        params: degreeId ? { degree_id: degreeId } : undefined,
+      }),
+    staleTime: 300_000,
+    enabled: enabled && capabilities.biodataPrograms && (degreeId === undefined || degreeId !== null),
+  });
+}
+
+export function useQualificationsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.biodata.qualifications,
+    queryFn: () => apiFetch<BiodataQualification[]>(API_ROUTES.biodata.qualifications),
     staleTime: 60_000,
+    enabled: enabled && capabilities.biodataQualifications,
+  });
+}
+
+export function useResumesQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.biodata.resumes,
+    queryFn: () => apiFetch<ResumeFile[]>(API_ROUTES.biodata.resumes),
+    staleTime: 60_000,
+    enabled: enabled && capabilities.biodataResumes,
   });
 }
 
@@ -49,60 +120,105 @@ export function useCyclesQuery() {
     queryKey: qk.cycles,
     queryFn: () => apiFetch<PlacementCycle[]>("/cycles/"),
     staleTime: 300_000,
+    enabled: capabilities.mockModules,
   });
 }
 
-export function useUpdateProfileMutation() {
+export function useSavePersonalDetailsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: Partial<StudentProfile>) =>
-      apiFetch<StudentProfile>("/students/me/", {
-        method: "PATCH",
+    mutationFn: (payload: PersonalDetailsSavePayload) =>
+      apiFetch<BiodataPersonalSaveResponse>(API_ROUTES.biodata.personal, {
+        method: "POST",
         body: payload,
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.profile }),
-        queryClient.invalidateQueries({ queryKey: qk.completeness }),
-        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.biodata.personal }),
         queryClient.invalidateQueries({ queryKey: qk.me }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },
   });
 }
 
-export function useUploadResumeMutation() {
+export function useSaveAcademicDetailsMutation() {
   const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AcademicDetailsSavePayload) =>
+      apiFetch<BiodataAcademicSaveResponse>(API_ROUTES.biodata.academic, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.biodata.academic }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+      ]);
+    },
+  });
+}
+
+export function useSaveQualificationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: QualificationSavePayload) =>
+      apiFetch<BiodataQualificationSaveResponse>(API_ROUTES.biodata.qualifications, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.biodata.qualifications }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteQualificationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (qualificationId: number) =>
+      apiFetch<{ message: string; qualificationId: number }>(API_ROUTES.biodata.qualifications, {
+        method: "DELETE",
+        // Proxy forwards search params verbatim, so use backend query key `qualification_id`.
+        params: { qualification_id: qualificationId },
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.biodata.qualifications }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+      ]);
+    },
+  });
+}
+
+export function useUploadFileMutation() {
   return useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
-      return apiFetch<ResumeItem>("/students/me/resumes/", {
+      return apiFetch<UploadedFileRef>("/files/", {
         method: "POST",
         body: formData,
       });
     },
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.resumes }),
-        queryClient.invalidateQueries({ queryKey: qk.completeness }),
-      ]);
-    },
   });
 }
 
-export function useSetPrimaryResumeMutation() {
+export function useSaveResumeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) =>
-      apiFetch<ResumeItem>(`/students/me/resumes/${id}/`, {
-        method: "PATCH",
-        body: { isPrimary: true },
+    mutationFn: (fileIds: number[]) =>
+      apiFetch<BiodataResumeSaveResponse>(API_ROUTES.biodata.resumes, {
+        method: "POST",
+        body: { fileIds },
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.resumes }),
-        queryClient.invalidateQueries({ queryKey: qk.completeness }),
+        queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },
   });
@@ -111,23 +227,18 @@ export function useSetPrimaryResumeMutation() {
 export function useDeleteResumeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) =>
-      apiFetch<void>(`/students/me/resumes/${id}/`, {
+    mutationFn: (fileId: number) =>
+      apiFetch<{ message: string; fileId: number }>(API_ROUTES.biodata.resumes, {
         method: "DELETE",
+        // Proxy forwards search params verbatim, so use backend query key `file_id`.
+        params: { file_id: fileId },
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.resumes }),
-        queryClient.invalidateQueries({ queryKey: qk.completeness }),
+        queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
+        queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },
-  });
-}
-
-export function useResumeDownloadMutation() {
-  return useMutation({
-    mutationFn: (id: number) =>
-      apiFetch<{ url: string; expiresIn: number }>(`/students/me/resumes/${id}/download/`),
   });
 }
 
