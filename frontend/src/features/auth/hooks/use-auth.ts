@@ -2,15 +2,52 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { apiFetch, authFetch } from "@/lib/api/client";
+import { authFetch } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/queryKeys";
-import { API_ROUTES } from "@/lib/api/routes";
 import { useResetPasswordStore } from "@/features/auth/stores/reset-password-store";
 import type { User } from "@/types/domain";
 
+const PW_CHALLENGE_STORAGE_KEY = "atlantic_pw_challenge";
+
+export interface PasswordChallengeState {
+  token: string;
+  expiresIn: number;
+  role: "student" | "tpo";
+}
+
+export function getStoredPasswordChallenge(): PasswordChallengeState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PW_CHALLENGE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PasswordChallengeState>;
+    if (!parsed.token) return null;
+    return {
+      token: parsed.token,
+      expiresIn: parsed.expiresIn ?? 600,
+      role: parsed.role === "tpo" ? "tpo" : "student",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearStoredPasswordChallenge(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(PW_CHALLENGE_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
 interface SessionResponse {
-  user: User;
+  user?: User;
+  passwordChangeRequired?: boolean;
+  passwordChangeToken?: string;
+  expiresIn?: number;
+  role?: "student" | "tpo";
 }
 
 /** Query the current authenticated user from `/api/auth/session`. */
@@ -18,7 +55,7 @@ export function useSession(enabled = true) {
   return useQuery({
     queryKey: qk.me,
     queryFn: async () => {
-      const data = await authFetch<SessionResponse>("/session");
+      const data = await authFetch<{ user: User }>("/session");
       return data.user;
     },
     enabled,
@@ -27,7 +64,7 @@ export function useSession(enabled = true) {
   });
 }
 
-/** Authenticate with email & password via `/api/auth/login` (sets httpOnly cookie). */
+/** Authenticate with email & password via `/api/auth/login` (sets httpOnly cookie or returns first-login challenge). */
 export function useLoginMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -36,10 +73,24 @@ export function useLoginMutation() {
         method: "POST",
         body: input,
       });
-      return data.user;
+      return data;
     },
-    onSuccess: (user) => {
-      queryClient.setQueryData(qk.me, user);
+    onSuccess: (data) => {
+      if (data.passwordChangeRequired && data.passwordChangeToken && typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          PW_CHALLENGE_STORAGE_KEY,
+          JSON.stringify({
+            token: data.passwordChangeToken,
+            expiresIn: data.expiresIn ?? 600,
+            role: data.role ?? "student",
+          }),
+        );
+        return;
+      }
+      if (data.user) {
+        clearStoredPasswordChallenge();
+        queryClient.setQueryData(qk.me, data.user);
+      }
     },
   });
 }
@@ -88,17 +139,26 @@ export function useNewPasswordMutation() {
   });
 }
 
-/** Change password for authenticated users (`POST /accounts/change-password/` via proxy). */
+/** Change password in either Mode A (first-login challenge token) or Mode B (authenticated current password). */
 export function useChangePasswordMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
-      apiFetch<{ message: string }>(API_ROUTES.accounts.changePassword, {
+    mutationFn: (
+      input:
+        | { passwordChangeToken: string; newPassword: string }
+        | { currentPassword: string; newPassword: string },
+    ) =>
+      authFetch<{ message: string; user?: User }>("/change-password", {
         method: "POST",
         body: input,
       }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.me });
+    onSuccess: async (data) => {
+      clearStoredPasswordChallenge();
+      if (data.user) {
+        queryClient.setQueryData(qk.me, data.user);
+      } else {
+        await queryClient.invalidateQueries({ queryKey: qk.me });
+      }
     },
   });
 }

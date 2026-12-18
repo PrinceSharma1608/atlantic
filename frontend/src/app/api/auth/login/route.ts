@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_ROUTES } from "@/lib/api/routes";
-import type { LogonResponseDto } from "@/types/api";
 import { resolveUserFromToken } from "@/lib/auth/session";
 import {
   errorJsonResponse,
@@ -13,6 +12,15 @@ import {
   validateBffMutation,
 } from "@/lib/bff/proxy-utils";
 
+interface LoginBackendResponse {
+  token?: string;
+  first_login?: boolean;
+  password_change_required?: boolean;
+  password_change_token?: string;
+  expires_in?: number;
+  role?: "student" | "tpo";
+}
+
 export async function POST(request: NextRequest) {
   const requestId = generateRequestId();
   const csrfError = validateBffMutation(request, requestId);
@@ -24,7 +32,7 @@ export async function POST(request: NextRequest) {
   try {
     const loginRes = await forwardToBackend({
       request,
-      targetPath: API_ROUTES.accounts.logon,
+      targetPath: API_ROUTES.accounts.login,
       requestId,
       body: bounded.body,
       contentType: "application/json",
@@ -41,7 +49,22 @@ export async function POST(request: NextRequest) {
       return normalizeBackendFailure(loginRes, requestId);
     }
 
-    const logonData = (await loginRes.json()) as LogonResponseDto;
+    const logonData = (await loginRes.json()) as LoginBackendResponse;
+
+    if (logonData.password_change_required && logonData.password_change_token) {
+      const challengeResponse = NextResponse.json(
+        {
+          password_change_required: true,
+          password_change_token: logonData.password_change_token,
+          expires_in: logonData.expires_in ?? 600,
+          role: logonData.role ?? "student",
+        },
+        { status: 200 },
+      );
+      challengeResponse.headers.set("X-Request-Id", requestId);
+      return challengeResponse;
+    }
+
     const token = logonData.token;
     if (!token) {
       return errorJsonResponse(502, {
@@ -54,6 +77,7 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json(
       {
+        password_change_required: false,
         user: {
           id: user.id,
           email: user.email,

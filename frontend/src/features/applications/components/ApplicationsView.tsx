@@ -7,8 +7,8 @@ import { Pagination } from "@/components/data/Pagination";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/ResponsiveTable";
 import { StageTimeline } from "@/components/domain/StageTimeline";
 import { StatusBadge } from "@/components/domain/StatusBadge";
-import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { MyApplicationsView } from "@/features/applications/components/MyApplicationsView";
 import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { toast } from "@/components/feedback/toaster";
@@ -44,15 +44,7 @@ export function ApplicationsView() {
   const withdrawMutation = useWithdrawApplicationMutation();
 
   if (!capabilities.mockModules) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Applications" description="Track your placement applications" />
-        <ComingSoonState
-          title="Applications are coming soon"
-          description="Application tracking will appear here once placement drives launch on the server."
-        />
-      </div>
-    );
+    return <MyApplicationsView />;
   }
 
   const toggleExpand = (id: number) => {

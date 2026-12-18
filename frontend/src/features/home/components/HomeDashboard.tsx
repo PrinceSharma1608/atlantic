@@ -27,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   useDashboardQuery,
   useRecentApplicationsQuery,
+  useStudentDashboardV2Query,
 } from "@/features/home/hooks/use-dashboard";
 import {
   useAcademicDetailsQuery,
@@ -38,7 +39,7 @@ import { isApiError } from "@/lib/api/errors";
 import { computeProfileCompleteness } from "@/lib/biodata/completeness";
 import { capabilities } from "@/lib/config/capabilities";
 import { formatDate, formatRelativeDate } from "@/lib/utils/date";
-import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
+import { formatDecimal, formatInrToLpa as formatCtcAsLpa, toFiniteNumber } from "@/lib/utils/format";
 import { deriveProfileStatus } from "@/types/domain";
 
 export interface HomeDashboardProps {
@@ -55,6 +56,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
 
   const dashboard = useDashboardQuery();
   const applications = useRecentApplicationsQuery();
+  const studentDashV2 = useStudentDashboardV2Query(!capabilities.mockModules);
 
   const completeness = computeProfileCompleteness({
     personal: personalQuery.data,
@@ -236,15 +238,108 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
           </div>
         </div>
 
-        <Card>
-          <CardContent className="pt-6">
-            <EmptyState
-              icon={Briefcase}
-              title="Drives, applications & alerts are coming soon"
-              description="Live placement drives, applications, offers, and notifications will appear here once backend tables are ready."
-            />
-          </CardContent>
-        </Card>
+        {studentDashV2.isPending ? (
+          <CardListSkeleton rows={2} />
+        ) : studentDashV2.data ? (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Recommended drives ({studentDashV2.data.recommendedJobs.count})
+                  </CardTitle>
+                  <CardDescription>Open placement drives matched to your profile</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/jobs">View all</Link>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {studentDashV2.data.recommendedJobs.jobs.length === 0 ? (
+                  <EmptyState
+                    icon={Briefcase}
+                    title="No open drives right now"
+                    description="Check the jobs board for upcoming announcements."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {studentDashV2.data.recommendedJobs.jobs.map((job) => (
+                      <Link
+                        key={job.jobId}
+                        href={`/jobs/${job.jobId}`}
+                        className="flex items-center justify-between gap-3 rounded-md border border-border p-3 transition hover:bg-surface-muted"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{job.jobTitle}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {job.companyName}
+                            {job.ctc !== null ? ` · ${formatCtcAsLpa(job.ctc)}` : ""}
+                          </p>
+                        </div>
+                        {job.closesAt ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            Closes {formatDate(job.closesAt)}
+                          </span>
+                        ) : null}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Deadlines &amp; placements
+                  </CardTitle>
+                  <CardDescription>
+                    {studentDashV2.data.placementOffers.isPlaced
+                      ? `${studentDashV2.data.placementOffers.totalPlacements} confirmed offer(s) · Highest ${formatCtcAsLpa(studentDashV2.data.placementOffers.highestCtc)}`
+                      : "Upcoming drive deadlines and recent activity"}
+                  </CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/applications">Applications</Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {studentDashV2.data.upcomingDeadlines.map((d) => (
+                  <Link
+                    key={d.jobId}
+                    href={`/jobs/${d.jobId}`}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm hover:bg-surface-muted"
+                  >
+                    <span className="truncate font-medium">
+                      {d.companyName} · {d.jobTitle}
+                    </span>
+                    <span className="shrink-0 text-xs text-warning-soft-foreground">
+                      {formatRelativeDate(d.closesAt)}
+                    </span>
+                  </Link>
+                ))}
+                {studentDashV2.data.recentActivity.slice(0, 3).map((act, idx) => (
+                  <div
+                    key={`${act.type}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface-muted/60 px-3 py-2 text-xs"
+                  >
+                    <span className="truncate">{act.title}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatRelativeDate(act.at)}
+                    </span>
+                  </div>
+                ))}
+                {studentDashV2.data.upcomingDeadlines.length === 0 &&
+                studentDashV2.data.recentActivity.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No upcoming deadlines right now.</p>
+                ) : null}
+              </CardContent>
+            </Card>
+          </div>
+        ) : null}
       </div>
     );
   }

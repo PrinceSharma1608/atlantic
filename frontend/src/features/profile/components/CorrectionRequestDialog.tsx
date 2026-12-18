@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
 import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
-import { useSupportRequestMutation } from "@/features/profile/hooks/use-profile";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  buildCorrectionPayload,
+  useCreateCorrectionRequestMutation,
+} from "@/features/corrections/hooks/use-corrections";
 import { isApiError } from "@/lib/api/errors";
-import { supportRequestSchema } from "@/lib/validation/schemas";
-
-type SupportValues = z.infer<typeof supportRequestSchema>;
 
 export interface CorrectionRequestDialogProps {
   open: boolean;
@@ -22,41 +20,39 @@ export interface CorrectionRequestDialogProps {
   fieldLabel?: string;
 }
 
-/** Modal / bottom-sheet pre-filled to request an academic record correction from the Placement Cell. */
+/** Modal / bottom-sheet pre-filled to submit a biodata correction request to the Placement Cell. */
 export function CorrectionRequestDialog({
   open,
   onOpenChange,
   fieldLabel = "Academic performance",
 }: CorrectionRequestDialogProps) {
-  const submitRequest = useSupportRequestMutation();
+  const submitRequest = useCreateCorrectionRequestMutation();
+  const [proposedValue, setProposedValue] = useState("");
+  const [reasonDraft, setReasonDraft] = useState<string | null>(null);
+  const reason = reasonDraft ?? `Correction requested for ${fieldLabel}: `;
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<SupportValues>({
-    resolver: zodResolver(supportRequestSchema),
-    defaultValues: {
-      category: "academic_correction",
-      subject: `Correction request: ${fieldLabel}`,
-      message: "",
-    },
-  });
-
-  useEffect(() => {
-    if (open) {
-      reset({
-        category: "academic_correction",
-        subject: `Correction request: ${fieldLabel}`,
-        message: "",
-      });
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setProposedValue("");
+      setReasonDraft(null);
     }
-  }, [open, fieldLabel, reset]);
+    onOpenChange(nextOpen);
+  };
 
-  const onSubmit = async (values: SupportValues) => {
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason.trim() || !proposedValue.trim()) {
+      toast.error("Enter both the proposed value and reason.");
+      return;
+    }
     try {
-      await submitRequest.mutateAsync(values);
+      const payload = buildCorrectionPayload({
+        reason,
+        fieldKey: "sgpa",
+        proposedValue,
+        semester: 1,
+      });
+      await submitRequest.mutateAsync(payload);
       toast.success(
         "Correction request sent",
         "The Placement Cell will review and update your record if needed.",
@@ -73,19 +69,14 @@ export function CorrectionRequestDialog({
   return (
     <ResponsiveDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       title="Request academic correction"
-      description="Academic records are synced directly from university exam data. Describe what needs review."
+      description="Academic records are verified by the Placement Cell. Propose the corrected value and reason."
       footer={
         <>
           <Button type="button" variant="ghost" asChild>
-            <Link
-              href={`/help?category=academic_correction&subject=${encodeURIComponent(
-                `Correction request: ${fieldLabel}`
-              )}`}
-              onClick={() => onOpenChange(false)}
-            >
-              Open in Help center
+            <Link href="/corrections" onClick={() => onOpenChange(false)}>
+              Open Corrections page
             </Link>
           </Button>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
@@ -101,41 +92,24 @@ export function CorrectionRequestDialog({
         </>
       }
     >
-      <form
-        id="correction-request-form"
-        onSubmit={handleSubmit(onSubmit)}
-        className="space-y-4"
-        noValidate
-      >
+      <form id="correction-request-form" onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="corr-subject">Subject</Label>
+          <Label htmlFor="cr-dlg-value">Proposed value ({fieldLabel})</Label>
           <Input
-            id="corr-subject"
-            aria-invalid={errors.subject ? "true" : undefined}
-            {...register("subject")}
+            id="cr-dlg-value"
+            value={proposedValue}
+            onChange={(e) => setProposedValue(e.target.value)}
+            placeholder="e.g. 8.95"
           />
-          {errors.subject ? (
-            <p role="alert" className="text-xs font-medium text-danger">
-              {errors.subject.message}
-            </p>
-          ) : null}
         </div>
-
         <div className="space-y-1.5">
-          <Label htmlFor="corr-message">Details &amp; expected value</Label>
-          <textarea
-            id="corr-message"
-            rows={4}
-            placeholder="Mention semester, official grade sheet value, and currently displayed value..."
-            aria-invalid={errors.message ? "true" : undefined}
-            className="w-full rounded-sm border border-border bg-surface px-3.5 py-2.5 text-[15px] text-foreground placeholder:text-muted-foreground/75 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            {...register("message")}
+          <Label htmlFor="cr-dlg-reason">Reason</Label>
+          <Textarea
+            id="cr-dlg-reason"
+            rows={3}
+            value={reason}
+            onChange={(e) => setReasonDraft(e.target.value)}
           />
-          {errors.message ? (
-            <p role="alert" className="text-xs font-medium text-danger">
-              {errors.message.message}
-            </p>
-          ) : null}
         </div>
       </form>
     </ResponsiveDialog>

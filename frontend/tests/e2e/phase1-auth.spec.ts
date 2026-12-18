@@ -191,12 +191,11 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     await page.getByLabel("Password", { exact: true }).fill("TempPassword@1");
     await page.getByRole("button", { name: "Log in" }).click();
 
-    // Routed to forced password change
-    await expect(page).toHaveURL(/\/first-login\/set-password$/);
-    await page.getByLabel("Current password", { exact: true }).fill("TempPassword@1");
+    // Routed to forced password change challenge (/change-password)
+    await expect(page).toHaveURL(/\/change-password$/);
     await page.getByLabel("New password", { exact: true }).fill("StudentPass@2026");
     await page.getByLabel("Confirm new password", { exact: true }).fill("StudentPass@2026");
-    await page.getByRole("button", { name: /Save password and continue/i }).click();
+    await page.getByRole("button", { name: /Save password & continue/i }).click();
 
     // Routed to 3-step Sprint 02 onboarding with empty full name
     await expect(page).toHaveURL(/\/onboarding$/);

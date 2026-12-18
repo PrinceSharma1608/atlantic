@@ -813,9 +813,19 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                           inputMode="numeric"
                           maxLength={12}
                           value={aadhaarPopulated ? (personal?.aadhaarNo ?? "") : aadhaarDraft}
-                          disabled={aadhaarPopulated}
-                          title={aadhaarPopulated ? LOCK_TOOLTIP : undefined}
-                          placeholder="12 digits (starts 2–9)"
+                          disabled={aadhaarPopulated || !capabilities.sensitiveIdentityEdit}
+                          title={
+                            !capabilities.sensitiveIdentityEdit
+                              ? "Coming soon"
+                              : aadhaarPopulated
+                                ? LOCK_TOOLTIP
+                                : undefined
+                          }
+                          placeholder={
+                            !capabilities.sensitiveIdentityEdit
+                              ? "Coming soon (read-only)"
+                              : "12 digits (starts 2–9)"
+                          }
                           onChange={(e) => setAadhaarDraft(e.target.value)}
                         />
                         {personalErrors.aadhaarNo ? (
@@ -832,9 +842,19 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                           autoComplete="off"
                           maxLength={10}
                           value={panPopulated ? (personal?.panNo ?? "") : panDraft}
-                          disabled={panPopulated}
-                          title={panPopulated ? LOCK_TOOLTIP : undefined}
-                          placeholder="ABCDE1234F"
+                          disabled={panPopulated || !capabilities.sensitiveIdentityEdit}
+                          title={
+                            !capabilities.sensitiveIdentityEdit
+                              ? "Coming soon"
+                              : panPopulated
+                                ? LOCK_TOOLTIP
+                                : undefined
+                          }
+                          placeholder={
+                            !capabilities.sensitiveIdentityEdit
+                              ? "Coming soon (read-only)"
+                              : "ABCDE1234F"
+                          }
                           onChange={(e) => setPanDraft(e.target.value.toUpperCase())}
                         />
                         {personalErrors.panNo ? (
@@ -1004,9 +1024,17 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                             id={`ob-sem-${sem}`}
                             inputMode="decimal"
                             value={isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")}
-                            disabled={isLocked}
-                            title={isLocked ? LOCK_TOOLTIP : undefined}
-                            placeholder="8.50"
+                            disabled={isLocked || sem > capabilities.maxSgpaSemester}
+                            title={
+                              sem > capabilities.maxSgpaSemester
+                                ? "Semester 6+ SGPA weights coming soon"
+                                : isLocked
+                                  ? LOCK_TOOLTIP
+                                  : undefined
+                            }
+                            placeholder={
+                              sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"
+                            }
                             onChange={(e) =>
                               setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
                             }

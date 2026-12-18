@@ -32,11 +32,10 @@ async function createOnboardedStudent(
   await page.getByLabel("Password", { exact: true }).fill("TempPassword@1");
   await page.getByRole("button", { name: "Log in" }).click();
 
-  await expect(page).toHaveURL(/\/first-login\/set-password$/);
-  await page.getByLabel("Current password", { exact: true }).fill("TempPassword@1");
+  await expect(page).toHaveURL(/\/change-password$/);
   await page.getByLabel("New password", { exact: true }).fill("StudentPass@2026");
   await page.getByLabel("Confirm new password", { exact: true }).fill("StudentPass@2026");
-  await page.getByRole("button", { name: /Save password and continue/i }).click();
+  await page.getByRole("button", { name: /Save password & continue/i }).click();
 
   await expect(page).toHaveURL(/\/onboarding$/);
   await page.locator("#ob-name").fill("Rohan Kapoor");
@@ -207,8 +206,9 @@ test.describe("Phase 2: Student Core", () => {
     // Request academic correction
     await page.getByRole("button", { name: /Request correction/i }).first().click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await page.locator("#cr-dlg-value").fill("8.75");
     await page
-      .getByLabel(/Details & expected value/i)
+      .locator("#cr-dlg-reason")
       .fill("My Semester 4 SGPA on the official transcript is 8.75 rather than 8.55.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(page.getByText(/Correction request sent/i)).toBeVisible();

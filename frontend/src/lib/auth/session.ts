@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import type { MeResponseDto } from "@/types/api";
 import type {
   AcademicDetails,
   BiodataQualification,
@@ -47,54 +46,29 @@ async function fetchJsonWithToken<T>(
 /**
  * Resolve full session `User` from a validated JWT token:
  * - `id` & `role` always derive from JWT claims.
- * - `mustChangePassword` comes from mocked `/accounts/me/` ONLY when `firstLoginForcePassword` capability is active.
- * - For student accounts, onboarding step & completeness derive directly from `/biodata/*` GET responses.
+ * - For student accounts, name, onboarding step & completeness derive directly from `/biodata/*` GET responses.
  */
 export async function resolveUserFromToken(
   token: string,
   requestId?: string,
 ): Promise<{ user: User; unauthorized?: boolean }> {
   const claims = decodeJwtPayload(token);
-  const jwtUser = claims ? userFromJwtClaims(claims) : {
-    id: "",
-    email: "",
-    role: "student" as const,
-    fullName: "",
-    mustChangePassword: false,
-    onboardingStep: 0,
-    onboardingComplete: false,
-  };
+  const jwtUser = claims
+    ? userFromJwtClaims(claims)
+    : {
+        id: "",
+        email: "",
+        role: "student" as const,
+        fullName: "",
+        mustChangePassword: false,
+        onboardingStep: 0,
+        onboardingComplete: false,
+      };
 
   const { backendUrl } = getServerEnv();
-  let mustChangePassword = false;
+  const mustChangePassword = false;
   let fullName = jwtUser.fullName;
   let email = jwtUser.email;
-
-  if (capabilities.firstLoginForcePassword) {
-    try {
-      const response = await fetch(`${backendUrl}${API_ROUTES.accounts.me}`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          ...(requestId ? { "X-Request-Id": requestId } : {}),
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
-      });
-      if (response.status === 401) {
-        return { user: jwtUser, unauthorized: true };
-      }
-      if (response.ok) {
-        const dto = (await response.json()) as MeResponseDto;
-        mustChangePassword = dto.must_change_password;
-        fullName = dto.full_name ?? fullName;
-        email = dto.email ?? email;
-      }
-    } catch {
-      // Fallback to JWT claims if /accounts/me/ is unavailable.
-    }
-  }
 
   if (jwtUser.role === "tpo") {
     return {

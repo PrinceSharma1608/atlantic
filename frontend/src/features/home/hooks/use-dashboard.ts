@@ -3,8 +3,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
 import { capabilities } from "@/lib/config/capabilities";
-import type { Application, Paginated, StudentDashboard } from "@/types/domain";
+import type {
+  Application,
+  Paginated,
+  StudentDashboard,
+  StudentDashboardV2,
+} from "@/types/domain";
+
+export function useStudentDashboardV2Query(enabled = true) {
+  return useQuery({
+    queryKey: qk.dash.student,
+    queryFn: () => apiFetch<StudentDashboardV2>(API_ROUTES.dash.student),
+    staleTime: 60_000,
+    enabled,
+  });
+}
 
 export function useDashboardQuery() {
   return useQuery({

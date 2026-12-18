@@ -2,11 +2,13 @@ import { publicEnv } from "./env";
 
 /**
  * Single source of truth for real-vs-mocked backend capabilities in MUJ ATLANTIC.
- * Real Sprint 02 endpoints stay enabled in both modes; unimplemented modules stay
- * cleanly gated so the UI shows "Coming soon" instead of firing failing requests.
+ * Aligned with docs/FRONTEND_INTEGRATION_GUIDE.md (origin/main 9dbc21a).
  */
 export const capabilities = {
-  // Real Sprint 01/02/03 backend endpoints
+  realMode: !publicEnv.useMocks,
+  mockModules: publicEnv.useMocks,
+
+  // Real Sprint 01/02/03 & Guide v2 backend endpoints
   authPublic: true,
   biodataPersonal: true,
   biodataAcademic: true,
@@ -14,21 +16,39 @@ export const capabilities = {
   biodataResumes: true,
   biodataDegrees: true,
   biodataPrograms: true,
+  biodataCorrections: true,
   placementJobs: true,
   placementApply: true,
+  studentApplications: true,
+  studentApplicationEditWithdraw: true,
+  studentApplicationUpdates: true,
+  studentPlacements: true,
+  studentDashboard: true,
   tpoJobs: true,
   tpoCreateJob: true,
   tpoManageJob: true,
+  tpoManageJobGet: true,
   tpoApplicants: true,
+  tpoJobUpdates: true,
+  tpoPlacements: true,
+  tpoCorrections: true,
+  tpoReports: true,
+  tpoAnnouncements: true,
+  tpoDashboard: true,
+  editAllowed: true,
+  forcedFirstLoginChange: true,
 
-  // Capabilities gated until backend ships them (available in MSW mode when NEXT_PUBLIC_USE_MOCKS=true)
+  // Gated / Mock-only modules
   fileManager: publicEnv.useMocks || publicEnv.fileManagerReady,
-  firstLoginForcePassword: publicEnv.useMocks,
-  tpoManageJobGet: publicEnv.useMocks,
-  editAllowed: false,
-  mockModules: publicEnv.useMocks,
-
-  // Deferred profile fields with no backend schema yet
+  sensitiveIdentityEdit: publicEnv.useMocks,
+  maxSgpaSemester: publicEnv.useMocks ? 8 : 5,
+  jwtRefresh: false,
+  notificationsFeed: publicEnv.useMocks,
+  cgpaExcelImport: publicEnv.useMocks,
+  calendarModule: publicEnv.useMocks,
+  supportTicketsModule: publicEnv.useMocks,
+  placementCyclesModule: publicEnv.useMocks,
+  legacyOffersAcceptDecline: publicEnv.useMocks,
   profileLinks: false,
   profileAddressCategory: false,
 } as const;

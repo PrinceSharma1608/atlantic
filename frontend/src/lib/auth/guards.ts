@@ -6,6 +6,8 @@ const PROTECTED_PREFIXES = [
   "/home",
   "/jobs",
   "/applications",
+  "/placements",
+  "/corrections",
   "/calendar",
   "/notifications",
   "/announcements",
@@ -45,7 +47,7 @@ export function resolvePostLoginRoute(
   nextParam?: string | null,
 ): string {
   if (user.mustChangePassword) {
-    return "/first-login/set-password";
+    return "/change-password";
   }
   if (user.role === "tpo") {
     return sanitizeNextPath(nextParam, "/admin/dashboard");

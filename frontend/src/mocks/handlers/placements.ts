@@ -472,6 +472,33 @@ export function createPlacementHandlers(baseUrl: string) {
       );
     }),
 
+    // TPO: GET /tpo/jobs/:id/manage/
+    http.get(`${baseUrl}/api/tpo/jobs/:id/manage/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.id);
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+      const totalApplications = db.placementApplications.filter((a) => a.job_id === jobId).length;
+      const editWindowOpen =
+        Boolean(job.edit_allowed) &&
+        (!job.edit_closes_at || new Date(job.edit_closes_at).getTime() > Date.now());
+
+      return HttpResponse.json({
+        ...job,
+        edit_allowed: Boolean(job.edit_allowed),
+        edit_closes_at: job.edit_closes_at ?? null,
+        edit_window_open: editWindowOpen,
+        is_application_open: isApplicationOpen(job),
+        total_applications: totalApplications,
+      });
+    }),
+
     // TPO: PATCH /tpo/jobs/:id/manage/
     http.patch(`${baseUrl}/api/tpo/jobs/:id/manage/`, async ({ params, request }) => {
       await mockDelay();
@@ -510,6 +537,20 @@ export function createPlacementHandlers(baseUrl: string) {
           job.opens_at = nextOpens;
           job.closes_at = nextCloses;
         }
+        if (nextStatus === "COMPLETED") {
+          const hasSelected = db.placementApplications.some(
+            (a) => a.job_id === jobId && a.status === "SELECTED",
+          );
+          if (hasSelected) {
+            return HttpResponse.json(
+              {
+                status:
+                  "Cannot complete job while SELECTED applicants have not been marked PLACED or OFFER_DECLINED",
+              },
+              { status: 400 },
+            );
+          }
+        }
         job.status = nextStatus;
       }
 
@@ -522,10 +563,31 @@ export function createPlacementHandlers(baseUrl: string) {
 
       if (typeof raw.job_title === "string") job.job_title = raw.job_title;
       if (typeof raw.company_name === "string") job.company_name = raw.company_name;
+      if ("job_description" in raw) {
+        job.job_description = typeof raw.job_description === "string" ? raw.job_description : null;
+      }
       if ("ctc" in raw && (typeof raw.ctc === "number" || raw.ctc === null)) job.ctc = raw.ctc;
       if (isPlainObject(raw.job_details)) job.job_details = raw.job_details;
+      if (isPlainObject(raw.eligibility_criteria)) {
+        job.eligibility_criteria = raw.eligibility_criteria as MockPlacementJob["eligibility_criteria"];
+      }
+      if (Array.isArray(raw.recruitment_timeline)) {
+        job.recruitment_timeline = raw.recruitment_timeline as MockPlacementJob["recruitment_timeline"];
+      }
       if (Array.isArray(raw.application_fields)) {
         job.application_fields = raw.application_fields as MockPlacementJob["application_fields"];
+      }
+      if (typeof raw.opens_at === "string" || raw.opens_at === null) {
+        job.opens_at = raw.opens_at as string | null;
+      }
+      if (typeof raw.closes_at === "string" || raw.closes_at === null) {
+        job.closes_at = raw.closes_at as string | null;
+      }
+      if (typeof raw.edit_allowed === "boolean") {
+        job.edit_allowed = raw.edit_allowed;
+      }
+      if ("edit_closes_at" in raw) {
+        job.edit_closes_at = typeof raw.edit_closes_at === "string" ? raw.edit_closes_at : null;
       }
       job.updated_at = new Date().toISOString();
 
@@ -677,16 +739,65 @@ export function createPlacementHandlers(baseUrl: string) {
         );
       }
 
-      const targetStatus = String(raw.status ?? "") as "SHORTLISTED" | "REJECTED" | "SELECTED";
+      const targetStatus = String(raw.status ?? "") as
+        | "SHORTLISTED"
+        | "REJECTED"
+        | "SELECTED"
+        | "OFFER_DECLINED";
       if (
         targetStatus !== "SHORTLISTED" &&
         targetStatus !== "REJECTED" &&
-        targetStatus !== "SELECTED"
+        targetStatus !== "SELECTED" &&
+        targetStatus !== "OFFER_DECLINED"
       ) {
         return HttpResponse.json(
-          { status: "Status must be SHORTLISTED, REJECTED, or SELECTED" },
+          { status: "Status must be SHORTLISTED, REJECTED, SELECTED, or OFFER_DECLINED" },
           { status: 400 },
         );
+      }
+
+      if (targetStatus === "OFFER_DECLINED") {
+        if ("round_id" in raw || Boolean(raw.reject_remaining)) {
+          return HttpResponse.json(
+            { message: "round_id and reject_remaining are not allowed with OFFER_DECLINED" },
+            { status: 400 },
+          );
+        }
+        const jobApps = db.placementApplications.filter((a) => a.job_id === jobId);
+        const invalidRegNos = regNos.filter((regNo) => {
+          const match = jobApps.find((a) => a.reg_no === regNo);
+          return !match || match.status !== "SELECTED";
+        });
+        if (invalidRegNos.length > 0) {
+          return HttpResponse.json(
+            {
+              message: "Only SELECTED applicants can be marked OFFER_DECLINED",
+              invalid_reg_nos: invalidRegNos,
+            },
+            { status: 400 },
+          );
+        }
+        const nowIso = new Date().toISOString();
+        for (const app of jobApps) {
+          if (regNos.includes(app.reg_no)) {
+            app.status = "OFFER_DECLINED";
+            app.updated_at = nowIso;
+            app.status_history.push({
+              status: "OFFER_DECLINED",
+              round_id: app.current_round,
+              timestamp: nowIso,
+              performed_by: auth.account.id,
+              performed_by_role: "tpo",
+            });
+          }
+        }
+        return HttpResponse.json({
+          message: "Offers marked as declined",
+          job_id: jobId,
+          status: "OFFER_DECLINED",
+          updated_count: regNos.length,
+          updated_students: regNos,
+        });
       }
 
       const rejectRemaining = Boolean(raw.reject_remaining);
@@ -821,6 +932,481 @@ export function createPlacementHandlers(baseUrl: string) {
         updated_students: updatedStudents,
         rejected_students: rejectedStudents,
       });
+    }),
+
+    // Student: GET /api/placement/applications/
+    http.get(`${baseUrl}/api/placement/applications/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const myApps = db.placementApplications
+        .filter((a) => a.reg_no === auth.account.id)
+        .map((app) => {
+          const job = db.placementJobs.find((j) => j.job_id === app.job_id);
+          const round =
+            app.current_round !== null
+              ? job?.recruitment_timeline.find((r) => r.round_id === app.current_round) ?? null
+              : null;
+          const editWindowOpen =
+            Boolean(job?.edit_allowed) &&
+            (!job?.edit_closes_at || new Date(job.edit_closes_at).getTime() > Date.now());
+          const canEdit =
+            editWindowOpen &&
+            (app.status === "APPLIED" || app.status === "SHORTLISTED") &&
+            job?.status !== "COMPLETED";
+          const canWithdraw =
+            (app.status === "APPLIED" || app.status === "SHORTLISTED") &&
+            job?.status !== "COMPLETED";
+          const completedSet = new Set(app.completed_updates.map(String));
+          const pendingUpdatesCount = (job?.updates ?? []).filter(
+            (u) => !completedSet.has(String(u.update_id)),
+          ).length;
+
+          return {
+            application_id: app.application_id,
+            job_id: app.job_id,
+            company_name: job?.company_name ?? "Company",
+            job_title: job?.job_title ?? "Role",
+            ctc: job?.ctc ?? null,
+            job_status: job?.status ?? "PUBLISHED",
+            status: app.status,
+            current_round: round
+              ? { round_id: round.round_id, name: round.name, date: round.date ?? null }
+              : null,
+            current_round_id: app.current_round,
+            applied_at: app.applied_at,
+            updated_at: app.updated_at,
+            withdrawn_at: app.withdrawn_at,
+            edit_allowed: Boolean(job?.edit_allowed),
+            edit_closes_at: job?.edit_closes_at ?? null,
+            can_edit: canEdit,
+            can_withdraw: canWithdraw,
+            pending_updates_count: pendingUpdatesCount,
+          };
+        });
+
+      return HttpResponse.json({
+        total_applications: myApps.length,
+        applications: myApps,
+      });
+    }),
+
+    // Student: GET /api/placement/applications/:jobId/
+    http.get(`${baseUrl}/api/placement/applications/:jobId/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.jobId);
+      const app = db.placementApplications.find(
+        (a) => a.job_id === jobId && a.reg_no === auth.account.id,
+      );
+      if (!app) {
+        return HttpResponse.json({ detail: "Application not found" }, { status: 404 });
+      }
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+      const round =
+        app.current_round !== null
+          ? job.recruitment_timeline.find((r) => r.round_id === app.current_round) ?? null
+          : null;
+      const editWindowOpen =
+        Boolean(job.edit_allowed) &&
+        (!job.edit_closes_at || new Date(job.edit_closes_at).getTime() > Date.now());
+      const canEdit =
+        editWindowOpen &&
+        (app.status === "APPLIED" || app.status === "SHORTLISTED") &&
+        job.status !== "COMPLETED";
+      const canWithdraw =
+        (app.status === "APPLIED" || app.status === "SHORTLISTED") && job.status !== "COMPLETED";
+      const completedSet = new Set(app.completed_updates.map(String));
+      const pendingUpdatesCount = job.updates.filter(
+        (u) => !completedSet.has(String(u.update_id)),
+      ).length;
+
+      return HttpResponse.json({
+        application_id: app.application_id,
+        job_id: app.job_id,
+        company_name: job.company_name,
+        job_title: job.job_title,
+        ctc: job.ctc,
+        job_status: job.status,
+        status: app.status,
+        current_round: round
+          ? { round_id: round.round_id, name: round.name, date: round.date ?? null }
+          : null,
+        current_round_id: app.current_round,
+        applied_at: app.applied_at,
+        updated_at: app.updated_at,
+        withdrawn_at: app.withdrawn_at,
+        edit_allowed: Boolean(job.edit_allowed),
+        edit_closes_at: job.edit_closes_at ?? null,
+        can_edit: canEdit,
+        can_withdraw: canWithdraw,
+        pending_updates_count: pendingUpdatesCount,
+        job_description: job.job_description,
+        job_details: job.job_details,
+        recruitment_timeline: job.recruitment_timeline,
+        answers: app.answers,
+        status_history: app.status_history,
+        completed_updates: app.completed_updates.map(String),
+        application_fields: job.application_fields,
+      });
+    }),
+
+    // Student: PATCH /api/placement/applications/:jobId/
+    http.patch(`${baseUrl}/api/placement/applications/:jobId/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.jobId);
+      const app = db.placementApplications.find(
+        (a) => a.job_id === jobId && a.reg_no === auth.account.id,
+      );
+      if (!app) {
+        return HttpResponse.json({ detail: "Application not found" }, { status: 404 });
+      }
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+
+      const raw = (await request.json().catch(() => null)) as {
+        action?: string;
+        answers?: Record<string, unknown>;
+      } | null;
+
+      if (!raw || (raw.action !== "EDIT" && raw.action !== "WITHDRAW")) {
+        return HttpResponse.json({ action: "Action must be EDIT or WITHDRAW" }, { status: 400 });
+      }
+
+      const nowIso = new Date().toISOString();
+      if (raw.action === "WITHDRAW") {
+        if (
+          (app.status !== "APPLIED" && app.status !== "SHORTLISTED") ||
+          job.status === "COMPLETED"
+        ) {
+          return HttpResponse.json(
+            { message: "Application cannot be withdrawn at this stage" },
+            { status: 400 },
+          );
+        }
+        app.status = "WITHDRAWN";
+        app.withdrawn_at = nowIso;
+        app.updated_at = nowIso;
+        app.status_history.push({
+          status: "WITHDRAWN",
+          round_id: app.current_round,
+          timestamp: nowIso,
+          performed_by: auth.account.id,
+        });
+        return HttpResponse.json({
+          message: "Application withdrawn successfully",
+          application_id: app.application_id,
+          status: "WITHDRAWN",
+          withdrawn_at: nowIso,
+        });
+      }
+
+      const editWindowOpen =
+        Boolean(job.edit_allowed) &&
+        (!job.edit_closes_at || new Date(job.edit_closes_at).getTime() > Date.now());
+      if (
+        !editWindowOpen ||
+        (app.status !== "APPLIED" && app.status !== "SHORTLISTED") ||
+        job.status === "COMPLETED"
+      ) {
+        return HttpResponse.json(
+          { message: "Application editing is currently closed" },
+          { status: 400 },
+        );
+      }
+      if (!isPlainObject(raw.answers)) {
+        return HttpResponse.json({ answers: "Answers object is required" }, { status: 400 });
+      }
+
+      app.answers = { ...app.answers, ...raw.answers };
+      app.updated_at = nowIso;
+      return HttpResponse.json({
+        message: "Application updated successfully",
+        application_id: app.application_id,
+        updated_at: nowIso,
+      });
+    }),
+
+    // Student: GET /api/placement/applications/:jobId/updates/
+    http.get(
+      `${baseUrl}/api/placement/applications/:jobId/updates/`,
+      async ({ params, request }) => {
+        await mockDelay();
+        const auth = requireStudent(request);
+        if (auth.error) return auth.error;
+
+        const db = getMockDb();
+        const jobId = Number(params.jobId);
+        const app = db.placementApplications.find(
+          (a) => a.job_id === jobId && a.reg_no === auth.account.id,
+        );
+        const job = db.placementJobs.find((j) => j.job_id === jobId);
+        if (!app || !job) {
+          return HttpResponse.json({ detail: "Application not found" }, { status: 404 });
+        }
+
+        const completedSet = new Set(app.completed_updates.map(String));
+        const pending = job.updates
+          .filter((u) => !completedSet.has(String(u.update_id)))
+          .map((u) => ({
+            update_id: String(u.update_id),
+            created_at: u.created_at,
+            fields: u.fields,
+          }));
+
+        return HttpResponse.json({
+          job_id: jobId,
+          application_id: app.application_id,
+          total_pending_updates: pending.length,
+          updates: pending,
+        });
+      },
+    ),
+
+    // Student: POST /api/placement/applications/:jobId/updates/
+    http.post(
+      `${baseUrl}/api/placement/applications/:jobId/updates/`,
+      async ({ params, request }) => {
+        await mockDelay();
+        const auth = requireStudent(request);
+        if (auth.error) return auth.error;
+
+        const db = getMockDb();
+        const jobId = Number(params.jobId);
+        const app = db.placementApplications.find(
+          (a) => a.job_id === jobId && a.reg_no === auth.account.id,
+        );
+        const job = db.placementJobs.find((j) => j.job_id === jobId);
+        if (!app || !job) {
+          return HttpResponse.json({ detail: "Application not found" }, { status: 404 });
+        }
+
+        const raw = (await request.json().catch(() => null)) as {
+          update_id?: string | number;
+          answers?: Record<string, unknown>;
+        } | null;
+
+        if (!raw?.update_id || !isPlainObject(raw.answers)) {
+          return HttpResponse.json(
+            { message: "update_id and answers are required" },
+            { status: 400 },
+          );
+        }
+
+        const targetUpdate = job.updates.find(
+          (u) => String(u.update_id) === String(raw.update_id),
+        );
+        if (!targetUpdate) {
+          return HttpResponse.json({ detail: "Update prompt not found" }, { status: 404 });
+        }
+        const updateIdStr = String(targetUpdate.update_id);
+        if (app.completed_updates.map(String).includes(updateIdStr)) {
+          return HttpResponse.json(
+            { message: "This update request has already been completed" },
+            { status: 400 },
+          );
+        }
+
+        app.answers = { ...app.answers, ...raw.answers };
+        app.completed_updates.push(updateIdStr as unknown as number);
+        app.updated_at = new Date().toISOString();
+
+        const completedSet = new Set(app.completed_updates.map(String));
+        const pendingUpdatesCount = job.updates.filter(
+          (u) => !completedSet.has(String(u.update_id)),
+        ).length;
+
+        return HttpResponse.json({
+          message: "Additional details submitted successfully",
+          application_id: app.application_id,
+          update_id: updateIdStr,
+          completed_updates: app.completed_updates.map(String),
+          pending_updates_count: pendingUpdatesCount,
+        });
+      },
+    ),
+
+    // Student: GET /api/placement/my-placements/
+    http.get(`${baseUrl}/api/placement/my-placements/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const mine = db.jobPlacements.filter((p) => p.reg_no === auth.account.id);
+      const highestCtc = mine.reduce<number | null>((max, p) => {
+        if (p.ctc === null) return max;
+        return max === null || p.ctc > max ? p.ctc : max;
+      }, null);
+
+      return HttpResponse.json({
+        is_placed: mine.length > 0,
+        total_placements: mine.length,
+        highest_ctc: highestCtc,
+        placements: mine,
+      });
+    }),
+
+    // TPO: POST /api/tpo/jobs/:id/updates/
+    http.post(`${baseUrl}/api/tpo/jobs/:id/updates/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.id);
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+      if (job.status !== "PUBLISHED" && job.status !== "CLOSED") {
+        return HttpResponse.json(
+          { message: "Info updates can only be requested on PUBLISHED or CLOSED jobs" },
+          { status: 400 },
+        );
+      }
+
+      const raw = (await request.json().catch(() => null)) as { fields?: unknown[] } | null;
+      if (!raw || !Array.isArray(raw.fields) || raw.fields.length === 0) {
+        return HttpResponse.json({ fields: "Provide at least one field" }, { status: 400 });
+      }
+
+      const updateId = `upd_${Date.now()}`;
+      const createdAt = new Date().toISOString();
+      const entry = { update_id: updateId, created_at: createdAt, fields: raw.fields };
+      job.updates.push(entry);
+
+      return HttpResponse.json(
+        {
+          update_id: updateId,
+          created_at: createdAt,
+          fields: raw.fields,
+        },
+        { status: 201 },
+      );
+    }),
+
+    // TPO: GET /api/tpo/jobs/:id/placements/
+    http.get(`${baseUrl}/api/tpo/jobs/:id/placements/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.id);
+      const rows = db.jobPlacements.filter((p) => p.job_id === jobId);
+      return HttpResponse.json({
+        job_id: jobId,
+        total_placements: rows.length,
+        rows,
+      });
+    }),
+
+    // TPO: POST /api/tpo/jobs/:id/placements/
+    http.post(`${baseUrl}/api/tpo/jobs/:id/placements/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+
+      const db = getMockDb();
+      const jobId = Number(params.id);
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+
+      const raw = (await request.json().catch(() => null)) as {
+        placements?: Array<{
+          reg_no?: string;
+          ctc?: number | null;
+          stipend?: number | null;
+          placement_details?: Record<string, unknown>;
+        }>;
+      } | null;
+
+      if (!raw || !Array.isArray(raw.placements) || raw.placements.length === 0) {
+        return HttpResponse.json(
+          { placements: "Provide at least one placement record" },
+          { status: 400 },
+        );
+      }
+
+      const invalidRegNos: string[] = [];
+      for (const item of raw.placements) {
+        const regNo = String(item.reg_no ?? "").trim();
+        const app = db.placementApplications.find(
+          (a) => a.job_id === jobId && a.reg_no === regNo,
+        );
+        if (!app || app.status !== "SELECTED") {
+          invalidRegNos.push(regNo);
+        }
+      }
+      if (invalidRegNos.length > 0) {
+        return HttpResponse.json(
+          {
+            message: "Only SELECTED applicants can be confirmed as PLACED",
+            invalid_reg_nos: invalidRegNos,
+          },
+          { status: 400 },
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const confirmedStudents: string[] = [];
+      for (const item of raw.placements) {
+        const regNo = String(item.reg_no ?? "").trim();
+        const app = db.placementApplications.find(
+          (a) => a.job_id === jobId && a.reg_no === regNo,
+        )!;
+        app.status = "PLACED";
+        app.updated_at = nowIso;
+        app.status_history.push({
+          status: "PLACED",
+          round_id: app.current_round,
+          timestamp: nowIso,
+          performed_by: auth.account.id,
+          performed_by_role: "tpo",
+        });
+
+        const nextPlacementId = Math.max(0, ...db.jobPlacements.map((p) => p.placement_id)) + 1;
+        db.jobPlacements.push({
+          placement_id: nextPlacementId,
+          reg_no: regNo,
+          job_id: jobId,
+          company_name: job.company_name,
+          job_title: job.job_title,
+          ctc: item.ctc ?? job.ctc ?? null,
+          stipend: item.stipend ?? null,
+          placement_details: item.placement_details ?? {},
+          placed_at: nowIso,
+          updated_at: nowIso,
+          name: app.student_name,
+        });
+        confirmedStudents.push(regNo);
+      }
+
+      return HttpResponse.json(
+        {
+          job_id: jobId,
+          confirmed_count: confirmedStudents.length,
+          confirmed_students: confirmedStudents,
+        },
+        { status: 201 },
+      );
     }),
   ];
 }

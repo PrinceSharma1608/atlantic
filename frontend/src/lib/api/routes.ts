@@ -1,16 +1,15 @@
 /**
  * Single source of truth for all backend API paths.
- * Verified against `atlan/urls.py` after merging `origin/main` (`8ac06e1`):
- * all Django apps (`accounts`, `biodata`, `placements`, `tpo`, `dash`) mount under `/api/`.
+ * Aligned with docs/FRONTEND_INTEGRATION_GUIDE.md (origin/main 9dbc21a).
  */
 export const API_ROUTES = {
   accounts: {
     signup: "/api/accounts/signup/",
     logon: "/api/accounts/login/",
+    login: "/api/accounts/login/",
     resetpw: "/api/accounts/resetpw/",
     validate: "/api/accounts/validateotp/",
     newpw: "/api/accounts/newpw/",
-    me: "/api/accounts/me/",
     changePassword: "/api/accounts/change-password/",
     logout: "/api/accounts/logout/",
   },
@@ -21,16 +20,40 @@ export const API_ROUTES = {
     degrees: "/api/biodata/degrees/",
     programs: "/api/biodata/programs/",
     resumes: "/api/biodata/resumes/",
+    correctionRequests: "/api/biodata/correction-requests/",
   },
   placements: {
     jobs: "/api/placement/jobs/",
     apply: (jobId: number) => `/api/placement/jobs/${jobId}/apply/`,
+    applications: "/api/placement/applications/",
+    applicationDetail: (jobId: number) => `/api/placement/applications/${jobId}/`,
+    applicationUpdates: (jobId: number) => `/api/placement/applications/${jobId}/updates/`,
+    myPlacements: "/api/placement/my-placements/",
+  },
+  placement: {
+    jobs: "/api/placement/jobs/",
+    jobApply: (id: string | number) => `/api/placement/jobs/${id}/apply/`,
+    applications: "/api/placement/applications/",
+    applicationDetail: (jobId: string | number) => `/api/placement/applications/${jobId}/`,
+    applicationUpdates: (jobId: string | number) => `/api/placement/applications/${jobId}/updates/`,
+    myPlacements: "/api/placement/my-placements/",
   },
   tpo: {
     createJob: "/api/tpo/jobs/create/",
     jobs: "/api/tpo/jobs/",
     manageJob: (jobId: number) => `/api/tpo/jobs/${jobId}/manage/`,
     applicants: (jobId: number) => `/api/tpo/jobs/${jobId}/applicants/`,
+    jobApplicants: (id: string | number) => `/api/tpo/jobs/${id}/applicants/`,
+    jobUpdates: (id: string | number) => `/api/tpo/jobs/${id}/updates/`,
+    jobPlacements: (id: string | number) => `/api/tpo/jobs/${id}/placements/`,
+    correctionRequests: "/api/tpo/correction-requests/",
+    studentProfile: (regNo: string) => `/api/tpo/students/${regNo}/profile/`,
+    reports: "/api/tpo/reports/",
+    announcements: "/api/tpo/announcements/",
+  },
+  dash: {
+    student: "/api/dash/student/",
+    tpo: "/api/dash/tpo/",
   },
   files: {
     upload: "/files/",

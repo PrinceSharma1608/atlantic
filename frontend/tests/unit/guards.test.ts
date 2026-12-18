@@ -52,7 +52,7 @@ describe("jwt helpers & route guards", () => {
         { role: "student", mustChangePassword: true, onboardingComplete: false },
         "/jobs/5",
       ),
-    ).toBe("/first-login/set-password");
+    ).toBe("/change-password");
 
     expect(
       resolvePostLoginRoute(

@@ -449,9 +449,11 @@ export interface MockPlacementJob {
     options?: string[];
   }>;
   recruitment_timeline: Array<{ round_id: number; name: string; date?: string | null }>;
-  updates: Array<{ update_id: number; created_at: string; fields: unknown[] }>;
+  updates: Array<{ update_id: string | number; created_at: string; fields: unknown[] }>;
   opens_at: string | null;
   closes_at: string | null;
+  edit_allowed?: boolean;
+  edit_closes_at?: string | null;
   status: "DRAFT" | "PUBLISHED" | "CLOSED" | "COMPLETED";
   created_by: string;
   created_at: string;
@@ -607,6 +609,8 @@ function createPlacementSeed(): {
       updates: [],
       opens_at: "2026-12-01T09:00:00+05:30",
       closes_at: "2027-11-30T23:59:00+05:30",
+      edit_allowed: true,
+      edit_closes_at: "2027-11-30T23:59:00+05:30",
       status: "PUBLISHED",
       created_by: "Placement Administrator",
       created_at: "2026-12-08T10:00:00+05:30",
@@ -1102,7 +1106,6 @@ function createInitialDb() {
           { semester: 1, sgpa: 9.12 },
           { semester: 2, sgpa: 8.65 },
           { semester: 3, sgpa: 8.48 },
-          { semester: 4, sgpa: 8.55 },
         ],
       } satisfies MockAcademicDetails,
       qualifications: [
@@ -1199,6 +1202,35 @@ function createInitialDb() {
       subject: string;
       message: string;
       created_at: string;
+    }>,
+    correctionRequests: [
+      {
+        request_id: 1,
+        reg_no: "2400000001",
+        reason: "Semester 4 SGPA re-evaluation updated to 8.95.",
+        requested_changes: {
+          semester_results: [{ semester: 4, sgpa: 8.95 }],
+        } as Record<string, unknown>,
+        status: "PENDING" as "PENDING" | "RESOLVED" | "REJECTED",
+        created_at: "2026-12-10T10:00:00+05:30",
+        resolved_at: null as string | null,
+        resolved_by: null as string | null,
+        remark: null as string | null,
+        resolution: null as Record<string, unknown> | null,
+      },
+    ],
+    jobPlacements: [] as Array<{
+      placement_id: number;
+      reg_no: string;
+      job_id: number;
+      company_name: string;
+      job_title: string;
+      ctc: number | null;
+      stipend: number | null;
+      placement_details: Record<string, unknown>;
+      placed_at: string;
+      updated_at: string;
+      name: string | null;
     }>,
   };
 }

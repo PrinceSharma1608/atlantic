@@ -15,6 +15,7 @@ export interface DynamicApplicationFormProps {
   applicationStatus?: string | null;
   submitting?: boolean;
   serverError?: string | null;
+  submitLabel?: string;
   onSubmitAnswers: (answers: Record<string, unknown>) => Promise<void> | void;
 }
 
@@ -50,6 +51,7 @@ export function DynamicApplicationForm({
   applicationStatus,
   submitting = false,
   serverError,
+  submitLabel = "Submit application",
   onSubmitAnswers,
 }: DynamicApplicationFormProps) {
   const [drafts, setDrafts] = useState<Record<string, DraftValue>>(() =>
@@ -334,7 +336,7 @@ export function DynamicApplicationForm({
       {canApply ? (
         <div className="flex justify-end pt-2">
           <Button type="submit" disabled={submitting} loading={submitting}>
-            Submit application
+            {submitLabel}
           </Button>
         </div>
       ) : null}

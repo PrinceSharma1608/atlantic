@@ -50,10 +50,17 @@ export function LoginForm() {
   const onSubmit = async (values: LoginValues) => {
     setAuthError(null);
     try {
-      const user = await login.mutateAsync(values);
-      const target = resolvePostLoginRoute(user, nextParam);
-      router.replace(target);
-      router.refresh();
+      const result = await login.mutateAsync(values);
+      if (result.passwordChangeRequired) {
+        router.replace("/change-password");
+        router.refresh();
+        return;
+      }
+      if (result.user) {
+        const target = resolvePostLoginRoute(result.user, nextParam);
+        router.replace(target);
+        router.refresh();
+      }
     } catch (error) {
       if (isApiError(error)) {
         if (error.status === 429) {

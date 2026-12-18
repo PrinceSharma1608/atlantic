@@ -612,5 +612,71 @@ export function createBiodataHandlers(baseUrl: string) {
       scoped.files.push(record);
       return HttpResponse.json(record, { status: 201 });
     }),
+
+    http.get(`${baseUrl}/api/biodata/correction-requests/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const url = new URL(request.url);
+      const statusFilter = url.searchParams.get("status");
+      const reqIdFilter = url.searchParams.get("request_id");
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+
+      const db = getMockDb();
+      let list = db.correctionRequests.filter((r) => r.reg_no === auth.account.id);
+      if (statusFilter) list = list.filter((r) => r.status === statusFilter);
+      if (reqIdFilter) list = list.filter((r) => r.request_id === Number(reqIdFilter));
+
+      const sliced = list.slice(offset, offset + limit);
+      return HttpResponse.json({
+        count: list.length,
+        limit,
+        offset,
+        requests: sliced,
+      });
+    }),
+
+    http.post(`${baseUrl}/api/biodata/correction-requests/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const raw = (await request.json().catch(() => null)) as {
+        reason?: unknown;
+        changes?: unknown;
+      } | null;
+
+      if (!raw || typeof raw.reason !== "string" || !raw.reason.trim()) {
+        return HttpResponse.json({ reason: "Reason is required" }, { status: 400 });
+      }
+      if (!isPlainObject(raw.changes) || Object.keys(raw.changes).length === 0) {
+        return HttpResponse.json({ changes: "At least one proposed change is required" }, { status: 400 });
+      }
+
+      const db = getMockDb();
+      const nextId = Math.max(0, ...db.correctionRequests.map((r) => r.request_id)) + 1;
+      const createdAt = new Date().toISOString();
+      db.correctionRequests.unshift({
+        request_id: nextId,
+        reg_no: auth.account.id,
+        reason: raw.reason.trim(),
+        requested_changes: raw.changes,
+        status: "PENDING",
+        created_at: createdAt,
+        resolved_at: null,
+        resolved_by: null,
+        remark: null,
+        resolution: null,
+      });
+
+      return HttpResponse.json(
+        {
+          request_id: nextId,
+          status: "PENDING",
+          created_at: createdAt,
+        },
+        { status: 201 },
+      );
+    }),
   ];
 }

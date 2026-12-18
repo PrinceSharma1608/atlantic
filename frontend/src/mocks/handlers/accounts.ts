@@ -46,6 +46,8 @@ function extractRegNoFromEmail(email: string): string {
   return match?.[1] ?? `24${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}`;
 }
 
+const passwordChallengeMap = new Map<string, string>();
+
 export function createAccountHandlers(baseUrl: string) {
   return [
     http.post(`${baseUrl}/api/accounts/signup/`, async ({ request }) => {
@@ -104,7 +106,30 @@ export function createAccountHandlers(baseUrl: string) {
         return HttpResponse.json({ message: "Invalid credentials" }, { status: 401 });
       }
 
-      return HttpResponse.json({ token: createMockJwt(account) }, { status: 200 });
+      if (account.must_change_password) {
+        const challengeToken = `pwc_${account.id}_${Date.now()}`;
+        passwordChallengeMap.set(challengeToken, account.id);
+        return HttpResponse.json(
+          {
+            first_login: true,
+            password_change_required: true,
+            password_change_token: challengeToken,
+            expires_in: 600,
+            role: account.role,
+          },
+          { status: 200 },
+        );
+      }
+
+      return HttpResponse.json(
+        {
+          token: createMockJwt(account),
+          first_login: false,
+          password_change_required: false,
+          role: account.role,
+        },
+        { status: 200 },
+      );
     }),
 
     http.post(`${baseUrl}/api/accounts/resetpw/`, async ({ request }) => {
@@ -179,39 +204,59 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "Password changed successfully" }, { status: 200 });
     }),
 
-    http.get(`${baseUrl}/api/accounts/me/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) {
-        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      }
-      return HttpResponse.json({
-        email: account.email,
-        full_name: account.full_name,
-        must_change_password: account.must_change_password,
-        onboarding_step: account.onboarding_step,
-        onboarding_complete: account.onboarding_complete,
-      });
-    }),
-
     http.post(`${baseUrl}/api/accounts/change-password/`, async ({ request }) => {
       await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) {
-        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      }
       const body = (await request.json().catch(() => ({}))) as {
+        password_change_token?: string;
         current_password?: string;
         new_password?: string;
       };
-      if (body.current_password && body.current_password !== account.password) {
-        return HttpResponse.json({ message: "Current password is incorrect" }, { status: 400 });
+
+      const db = getMockDb();
+      let account: MockAccount | null = null;
+
+      if (body.password_change_token) {
+        const accountId = passwordChallengeMap.get(body.password_change_token);
+        if (!accountId) {
+          return HttpResponse.json(
+            { message: "Invalid or expired password change token" },
+            { status: 401 },
+          );
+        }
+        account = db.accounts.find((a) => a.id === accountId) ?? null;
+        if (account) {
+          passwordChallengeMap.delete(body.password_change_token);
+        }
+      } else {
+        account = findAccountFromAuthHeader(request);
+        if (!account) {
+          return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+        if (!body.current_password || body.current_password !== account.password) {
+          return HttpResponse.json({ message: "Current password is incorrect" }, { status: 400 });
+        }
       }
-      if (body.new_password) {
-        account.password = body.new_password;
+
+      if (!account) {
+        return HttpResponse.json({ message: "Account not found" }, { status: 401 });
       }
+
+      if (!body.new_password || body.new_password.length < 8) {
+        return HttpResponse.json({ message: "Password is too short" }, { status: 400 });
+      }
+
+      account.password = body.new_password;
       account.must_change_password = false;
-      return HttpResponse.json({ message: "Password updated successfully" }, { status: 200 });
+      return HttpResponse.json(
+        {
+          message: "Password updated successfully",
+          token: createMockJwt(account),
+          first_login: false,
+          password_change_required: false,
+          role: account.role,
+        },
+        { status: 200 },
+      );
     }),
 
     http.post(`${baseUrl}/api/accounts/logout/`, async () => {

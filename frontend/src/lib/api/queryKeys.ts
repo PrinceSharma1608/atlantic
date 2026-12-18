@@ -2,6 +2,10 @@
 export const qk = {
   me: ["me"] as const,
   dashboard: ["dashboard"] as const,
+  dash: {
+    student: ["dash", "student"] as const,
+    tpo: (filters: object = {}) => ["dash", "tpo", filters] as const,
+  },
   biodata: {
     personal: ["biodata", "personal"] as const,
     academic: ["biodata", "academic"] as const,
@@ -9,17 +13,27 @@ export const qk = {
     resumes: ["biodata", "resumes"] as const,
     degrees: ["biodata", "degrees"] as const,
     programs: (degreeId?: number | null) => ["biodata", "programs", degreeId ?? "all"] as const,
+    correctionRequests: (params: object = {}) => ["biodata", "correctionRequests", params] as const,
   },
   cycles: ["cycles"] as const,
   placements: {
     all: ["placements"] as const,
     jobs: ["placements", "jobs"] as const,
     apply: (jobId: number) => ["placements", "apply", jobId] as const,
+    applications: ["placements", "applications"] as const,
+    applicationDetail: (jobId: number) => ["placements", "applicationDetail", jobId] as const,
+    applicationUpdates: (jobId: number) => ["placements", "applicationUpdates", jobId] as const,
+    myPlacements: ["placements", "myPlacements"] as const,
   },
   tpo: {
     all: ["tpo"] as const,
     jobs: ["tpo", "jobs"] as const,
+    manageJob: (jobId: number) => ["tpo", "manageJob", jobId] as const,
     applicants: (jobId: number, filters: object) => ["tpo", "applicants", jobId, filters] as const,
+    jobPlacements: (jobId: number) => ["tpo", "jobPlacements", jobId] as const,
+    correctionRequests: (filters: object = {}) => ["tpo", "correctionRequests", filters] as const,
+    studentProfile: (regNo: string) => ["tpo", "studentProfile", regNo] as const,
+    reports: ["tpo", "reports"] as const,
   },
   applications: {
     all: ["applications"] as const,

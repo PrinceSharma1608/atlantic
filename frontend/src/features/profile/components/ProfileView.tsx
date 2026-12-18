@@ -651,9 +651,19 @@ export function ProfileView() {
                   inputMode="numeric"
                   maxLength={12}
                   value={aadhaarLocked ? (personal?.aadhaarNo ?? "") : aadhaarDraft}
-                  disabled={aadhaarLocked}
-                  title={aadhaarLocked ? LOCK_TOOLTIP : undefined}
-                  placeholder="12 digits (starts 2–9)"
+                  disabled={aadhaarLocked || !capabilities.sensitiveIdentityEdit}
+                  title={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon"
+                      : aadhaarLocked
+                        ? LOCK_TOOLTIP
+                        : undefined
+                  }
+                  placeholder={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon (read-only)"
+                      : "12 digits (starts 2–9)"
+                  }
                   onChange={(e) => setAadhaarDraft(e.target.value)}
                 />
                 {personalErrors.aadhaarNo ? (
@@ -671,9 +681,17 @@ export function ProfileView() {
                   autoComplete="off"
                   maxLength={10}
                   value={panLocked ? (personal?.panNo ?? "") : panDraft}
-                  disabled={panLocked}
-                  title={panLocked ? LOCK_TOOLTIP : undefined}
-                  placeholder="ABCDE1234F"
+                  disabled={panLocked || !capabilities.sensitiveIdentityEdit}
+                  title={
+                    !capabilities.sensitiveIdentityEdit
+                      ? "Coming soon"
+                      : panLocked
+                        ? LOCK_TOOLTIP
+                        : undefined
+                  }
+                  placeholder={
+                    !capabilities.sensitiveIdentityEdit ? "Coming soon (read-only)" : "ABCDE1234F"
+                  }
                   onChange={(e) => setPanDraft(e.target.value.toUpperCase())}
                 />
                 {personalErrors.panNo ? (
@@ -883,9 +901,15 @@ export function ProfileView() {
                         id={`pf-sem-${sem}`}
                         inputMode="decimal"
                         value={locked ? formatDecimal(saved) : (sgpaDrafts[sem] ?? "")}
-                        disabled={locked}
-                        title={locked ? LOCK_TOOLTIP : undefined}
-                        placeholder="8.50"
+                        disabled={locked || sem > capabilities.maxSgpaSemester}
+                        title={
+                          sem > capabilities.maxSgpaSemester
+                            ? "Semester 6+ SGPA weights coming soon"
+                            : locked
+                              ? LOCK_TOOLTIP
+                              : undefined
+                        }
+                        placeholder={sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"}
                         onChange={(e) =>
                           setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
                         }

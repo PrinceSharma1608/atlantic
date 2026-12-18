@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, FileSpreadsheet, Info, Upload } from "lucide-react";
+import { ArrowLeft, Award, BellRing, Download, FileSpreadsheet, Info, Lock, Upload } from "lucide-react";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
+import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,14 @@ import {
   useTpoApplicantsQuery,
   useTpoJobsQuery,
 } from "@/features/admin/hooks/use-tpo-jobs";
+import {
+  canCompleteJob,
+  useTpoConfirmPlacementsMutation,
+  useTpoJobPlacementsQuery,
+  useTpoManageJobDetailQuery,
+  useTpoOfferDeclinedMutation,
+  useTpoRequestJobUpdateMutation,
+} from "@/features/tpo/hooks/use-tpo-admin";
 import { isApiError } from "@/lib/api/errors";
 import {
   buildApplicantsCsv,
@@ -27,7 +36,9 @@ import {
   parseRegNoSpreadsheet,
   type ParsedRegNoUpload,
 } from "@/lib/utils/csv";
-import type { JobPostingStatus } from "@/types/domain";
+import { formatDate } from "@/lib/utils/date";
+import { formatInrToLpa as formatCtcAsLpa } from "@/lib/utils/format";
+import type { ApplicationFieldConfig, JobPostingStatus } from "@/types/domain";
 
 function formatApplicantCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -53,8 +64,25 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
     status: statusFilter || undefined,
   });
 
+  const manageJobQuery = useTpoManageJobDetailQuery(jobId);
+  const placementsQuery = useTpoJobPlacementsQuery(jobId);
   const manageMutation = useManageTpoJobMutation(jobId);
   const bulkMutation = useBulkApplicantActionMutation(jobId);
+  const requestUpdateMutation = useTpoRequestJobUpdateMutation(jobId);
+  const confirmPlacementsMutation = useTpoConfirmPlacementsMutation(jobId);
+  const offerDeclinedMutation = useTpoOfferDeclinedMutation(jobId);
+
+  const [editAllowedOverride, setEditAllowedOverride] = useState<boolean | null>(null);
+  const [editClosesAtOverride, setEditClosesAtOverride] = useState<string | null>(null);
+  const [updateFieldLabel, setUpdateFieldLabel] = useState("");
+  const [updateFieldType, setUpdateFieldType] = useState<"text" | "textarea" | "url" | "number">("text");
+  const [placementCtc, setPlacementCtc] = useState("");
+  const [placementStipend, setPlacementStipend] = useState("");
+
+  const editAllowedDraft = editAllowedOverride ?? Boolean(manageJobQuery.data?.editAllowed);
+  const editClosesAtDraft =
+    editClosesAtOverride ??
+    (manageJobQuery.data?.editClosesAt ? manageJobQuery.data.editClosesAt.slice(0, 16) : "");
 
   const [selectedRegNos, setSelectedRegNos] = useState<string[]>([]);
   const [uploadPreview, setUploadPreview] = useState<ParsedRegNoUpload | null>(null);
@@ -130,7 +158,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
       const res = await bulkMutation.mutateAsync(payload);
       toast.success(
         `${res.updatedCount} updated to ${res.status}`,
-        res.rejectedRemainingCount > 0
+        (res.rejectedRemainingCount ?? 0) > 0
           ? `${res.rejectedRemainingCount} remaining candidate(s) rejected.`
           : undefined,
       );
@@ -163,6 +191,27 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
     void executeBulkAction();
   };
 
+  const activeStatus = manageJobQuery.data?.status ?? jobSummary?.status;
+  const completeAllowed = canCompleteJob(applicantsQuery.data?.rows);
+
+  if (
+    (applicantsQuery.isError && isApiError(applicantsQuery.error) && applicantsQuery.error.status === 403) ||
+    (manageJobQuery.isError && isApiError(manageJobQuery.error) && manageJobQuery.error.status === 403)
+  ) {
+    return (
+      <div className="space-y-6 pb-10">
+        <Link
+          href="/admin/jobs"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          <span>Back to jobs</span>
+        </Link>
+        <TpoAccessDenied />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-10">
       <Link
@@ -177,16 +226,27 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
         title={
           applicantsQuery.data
             ? `${applicantsQuery.data.companyName} · ${applicantsQuery.data.jobTitle}`
-            : jobSummary
-              ? `${jobSummary.companyName} · ${jobSummary.jobTitle}`
-              : `Job #${jobId}`
+            : manageJobQuery.data
+              ? `${manageJobQuery.data.companyName} · ${manageJobQuery.data.jobTitle}`
+              : jobSummary
+                ? `${jobSummary.companyName} · ${jobSummary.jobTitle}`
+                : `Job #${jobId}`
         }
-        description="Manage posting lifecycle, filter applicants, and publish round results"
+        description="Manage posting lifecycle, edit window, info updates, and placements"
         actions={
-          jobSummary ? (
+          activeStatus ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="neutral">{jobSummary.status}</Badge>
-              {jobSummary.status === "PUBLISHED" ? (
+              <Badge variant="neutral">{activeStatus}</Badge>
+              {activeStatus === "DRAFT" ? (
+                <Button
+                  size="sm"
+                  onClick={() => void handleLifecycleTransition("PUBLISHED")}
+                  loading={manageMutation.isPending}
+                >
+                  Publish
+                </Button>
+              ) : null}
+              {activeStatus === "PUBLISHED" ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -196,14 +256,30 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   Close applications
                 </Button>
               ) : null}
-              {jobSummary.status === "CLOSED" ? (
-                <Button
-                  size="sm"
-                  onClick={() => void handleLifecycleTransition("COMPLETED")}
-                  loading={manageMutation.isPending}
-                >
-                  Mark completed
-                </Button>
+              {activeStatus === "CLOSED" ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleLifecycleTransition("PUBLISHED")}
+                    loading={manageMutation.isPending}
+                  >
+                    Reopen
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!completeAllowed}
+                    title={
+                      completeAllowed
+                        ? "Mark job completed"
+                        : "All SELECTED applicants must be marked PLACED or OFFER_DECLINED before completing this job"
+                    }
+                    onClick={() => void handleLifecycleTransition("COMPLETED")}
+                    loading={manageMutation.isPending}
+                  >
+                    Mark completed
+                  </Button>
+                </>
               ) : null}
             </div>
           ) : null
@@ -213,8 +289,10 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
       <div className="flex items-start gap-2.5 rounded-md border border-border bg-surface-muted/40 p-3 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
         <span>
-          Original application form fields lock once a job is published. Full job-edit prefill
-          (`ManageJob GET`) is pending on the backend.
+          Original application form fields lock once a job is published.
+          {!completeAllowed
+            ? " Selected applicants remain — confirm placements or mark offer declined before completing this drive."
+            : ""}
         </span>
       </div>
 
@@ -465,6 +543,236 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
               Publish results
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Edit Window Controls */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Lock className="size-4 text-primary" aria-hidden="true" />
+            Application edit window
+          </CardTitle>
+          <CardDescription>
+            Allow applicants to edit their submitted answers while the edit window is open.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={editAllowedDraft}
+                onChange={(e) => setEditAllowedOverride(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              <span>Allow student application edits</span>
+            </label>
+            <div className="space-y-1.5">
+              <Label htmlFor="tpo-edit-closes">Edit closes at (optional)</Label>
+              <Input
+                id="tpo-edit-closes"
+                type="datetime-local"
+                value={editClosesAtDraft}
+                disabled={!editAllowedDraft}
+                onChange={(e) => setEditClosesAtOverride(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              loading={manageMutation.isPending}
+              onClick={async () => {
+                try {
+                  await manageMutation.mutateAsync({
+                    editAllowed: editAllowedDraft,
+                    editClosesAt: editClosesAtDraft ? new Date(editClosesAtDraft).toISOString() : null,
+                  });
+                  toast.success("Edit window updated");
+                } catch (error) {
+                  toast.error(isApiError(error) ? error.message : "Could not update edit window");
+                }
+              }}
+            >
+              Save edit window
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Request Additional Info Update */}
+      {activeStatus === "PUBLISHED" || activeStatus === "CLOSED" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BellRing className="size-4 text-primary" aria-hidden="true" />
+              Request additional info update
+            </CardTitle>
+            <CardDescription>
+              Prompt all active applicants to submit an extra field after applying.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="tpo-upd-label">Field label</Label>
+                <Input
+                  id="tpo-upd-label"
+                  placeholder="e.g. GitHub Repository URL"
+                  value={updateFieldLabel}
+                  onChange={(e) => setUpdateFieldLabel(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpo-upd-type">Field type</Label>
+                <select
+                  id="tpo-upd-type"
+                  value={updateFieldType}
+                  onChange={(e) =>
+                    setUpdateFieldType(e.target.value as "text" | "textarea" | "url" | "number")
+                  }
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+                >
+                  <option value="text">Short text</option>
+                  <option value="textarea">Long text</option>
+                  <option value="url">URL</option>
+                  <option value="number">Number</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={requestUpdateMutation.isPending}
+                onClick={async () => {
+                  if (!updateFieldLabel.trim()) {
+                    toast.error("Enter a field label");
+                    return;
+                  }
+                  const newField: ApplicationFieldConfig = {
+                    id: `upd_${updateFieldLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+                    label: updateFieldLabel.trim(),
+                    source: "custom",
+                    type: updateFieldType,
+                    required: true,
+                  };
+                  try {
+                    await requestUpdateMutation.mutateAsync([newField]);
+                    toast.success("Info update requested for applicants");
+                    setUpdateFieldLabel("");
+                  } catch (error) {
+                    toast.error(isApiError(error) ? error.message : "Could not send info update");
+                  }
+                }}
+              >
+                Send update request
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* Confirm Placements & Decline Offers */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Award className="size-4 text-primary" aria-hidden="true" />
+            Placements &amp; offer outcomes
+          </CardTitle>
+          <CardDescription>
+            Confirm SELECTED candidates as PLACED or mark them OFFER_DECLINED. Confirmed placements:{" "}
+            {placementsQuery.data?.totalPlacements ?? 0}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="tpo-place-ctc">Override CTC in INR/yr (optional)</Label>
+              <Input
+                id="tpo-place-ctc"
+                inputMode="numeric"
+                placeholder="e.g. 1400000"
+                value={placementCtc}
+                onChange={(e) => setPlacementCtc(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tpo-place-stipend">Stipend in INR/mo (optional)</Label>
+              <Input
+                id="tpo-place-stipend"
+                inputMode="numeric"
+                placeholder="e.g. 40000"
+                value={placementStipend}
+                onChange={(e) => setPlacementStipend(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={activeRegNos.length === 0}
+              loading={offerDeclinedMutation.isPending}
+              onClick={async () => {
+                try {
+                  const res = await offerDeclinedMutation.mutateAsync(activeRegNos);
+                  toast.success(`${res.updatedCount} marked OFFER_DECLINED`);
+                  setSelectedRegNos([]);
+                } catch (error) {
+                  toast.error(isApiError(error) ? error.message : "Could not mark offer declined");
+                }
+              }}
+            >
+              Mark OFFER_DECLINED ({activeRegNos.length})
+            </Button>
+            <Button
+              type="button"
+              disabled={activeRegNos.length === 0}
+              loading={confirmPlacementsMutation.isPending}
+              onClick={async () => {
+                try {
+                  const res = await confirmPlacementsMutation.mutateAsync(
+                    activeRegNos.map((regNo) => ({
+                      regNo,
+                      ctc: placementCtc.trim() ? Number(placementCtc.trim()) : undefined,
+                      stipend: placementStipend.trim() ? Number(placementStipend.trim()) : undefined,
+                    })),
+                  );
+                  toast.success(`${res.confirmedCount} student(s) confirmed as PLACED`);
+                  setSelectedRegNos([]);
+                } catch (error) {
+                  toast.error(isApiError(error) ? error.message : "Could not confirm placements");
+                }
+              }}
+            >
+              Confirm PLACED ({activeRegNos.length})
+            </Button>
+          </div>
+
+          {(placementsQuery.data?.rows.length ?? 0) > 0 ? (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Confirmed placement records
+              </p>
+              {placementsQuery.data!.rows.map((p) => (
+                <div
+                  key={p.placementId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
+                >
+                  <span className="font-medium">
+                    {p.regNo} {p.name ? `· ${p.name}` : ""}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {p.ctc !== null ? formatCtcAsLpa(p.ctc) : "—"} · {formatDate(p.placedAt, true)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

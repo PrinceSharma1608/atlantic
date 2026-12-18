@@ -1,0 +1,294 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/client";
+import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
+import type {
+  ApplicationFieldConfig,
+  CorrectionRequestsListResponse,
+  TpoAnnouncementResponse,
+  TpoApplicantRow,
+  TpoDashboardV2,
+  TpoJobPlacementsResponse,
+  TpoManageJobDetail,
+  TpoReportFilters,
+  TpoReportResponse,
+  TpoStudentProfileResponse,
+} from "@/types/domain";
+
+/** Guard: a job cannot transition to COMPLETED while any applicant remains SELECTED. */
+export function canCompleteJob(rows: TpoApplicantRow[] | undefined): boolean {
+  if (!rows) return true;
+  return !rows.some((row) => String(row.status ?? "") === "SELECTED");
+}
+
+export function buildOfferDeclinedPayload(regNos: string[]) {
+  return {
+    reg_nos: regNos,
+    status: "OFFER_DECLINED" as const,
+  };
+}
+
+export function buildConfirmPlacementsPayload(
+  placements: Array<{
+    regNo: string;
+    ctc?: number | null;
+    stipend?: number | null;
+    placementDetails?: Record<string, unknown>;
+  }>,
+) {
+  return {
+    placements: placements.map((p) => ({
+      reg_no: p.regNo,
+      ...(p.ctc !== undefined && p.ctc !== null ? { ctc: p.ctc } : {}),
+      ...(p.stipend !== undefined && p.stipend !== null ? { stipend: p.stipend } : {}),
+      ...(p.placementDetails ? { placement_details: p.placementDetails } : {}),
+    })),
+  };
+}
+
+export function buildTpoProfilePatchPayload(input: {
+  requestId?: number;
+  status?: "RESOLVED" | "REJECTED";
+  changes?: Record<string, unknown>;
+  cgpaVerified?: boolean;
+  remark?: string;
+}) {
+  if (input.status === "REJECTED") {
+    return {
+      ...(input.requestId ? { request_id: input.requestId } : {}),
+      status: "REJECTED" as const,
+      remark: input.remark?.trim() ?? "",
+    };
+  }
+  return {
+    ...(input.requestId ? { request_id: input.requestId } : {}),
+    ...(input.status ? { status: input.status } : {}),
+    ...(input.changes && Object.keys(input.changes).length > 0 ? { changes: input.changes } : {}),
+    ...(input.cgpaVerified !== undefined ? { cgpa_verified: input.cgpaVerified } : {}),
+    ...(input.remark?.trim() ? { remark: input.remark.trim() } : {}),
+  };
+}
+
+export function buildTpoReportPayload(input: {
+  filters?: TpoReportFilters;
+  groupBy?: string | null;
+  columns?: string[];
+}) {
+  return {
+    ...(input.filters ? { filters: input.filters } : {}),
+    ...(input.groupBy ? { group_by: input.groupBy } : {}),
+    ...(input.columns && input.columns.length > 0 ? { columns: input.columns } : {}),
+  };
+}
+
+export function buildTpoAnnouncementPayload(input: {
+  title: string;
+  message: string;
+  recipients: Record<string, unknown>;
+}) {
+  return {
+    title: input.title.trim(),
+    message: input.message.trim(),
+    recipients: input.recipients,
+  };
+}
+
+export function useTpoDashboardV2Query(
+  filters: {
+    batch?: string;
+    degree_id?: string;
+    program_id?: string;
+    from_date?: string;
+    to_date?: string;
+  } = {},
+) {
+  return useQuery({
+    queryKey: qk.dash.tpo(filters),
+    queryFn: () =>
+      apiFetch<TpoDashboardV2>(API_ROUTES.dash.tpo, {
+        params: filters,
+      }),
+    staleTime: 60_000,
+  });
+}
+
+export function useTpoManageJobDetailQuery(jobId: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.manageJob(jobId),
+    queryFn: () => apiFetch<TpoManageJobDetail>(API_ROUTES.tpo.manageJob(jobId)),
+    staleTime: 30_000,
+    enabled: enabled && Number.isFinite(jobId) && jobId > 0,
+  });
+}
+
+export function useTpoRequestJobUpdateMutation(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fields: ApplicationFieldConfig[]) =>
+      apiFetch<{ updateId: string; createdAt: string; fields: ApplicationFieldConfig[] }>(
+        API_ROUTES.tpo.jobUpdates(jobId),
+        {
+          method: "POST",
+          body: { fields },
+        },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.manageJob(jobId) });
+    },
+  });
+}
+
+export function useTpoJobPlacementsQuery(jobId: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.jobPlacements(jobId),
+    queryFn: () => apiFetch<TpoJobPlacementsResponse>(API_ROUTES.tpo.jobPlacements(jobId)),
+    staleTime: 30_000,
+    enabled: enabled && Number.isFinite(jobId) && jobId > 0,
+  });
+}
+
+export function useTpoConfirmPlacementsMutation(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      placements: Array<{
+        regNo: string;
+        ctc?: number | null;
+        stipend?: number | null;
+        placementDetails?: Record<string, unknown>;
+      }>,
+    ) =>
+      apiFetch<{ jobId: number; confirmedCount: number; confirmedStudents: string[] }>(
+        API_ROUTES.tpo.jobPlacements(jobId),
+        {
+          method: "POST",
+          body: buildConfirmPlacementsPayload(placements),
+        },
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.tpo.jobPlacements(jobId) }),
+        queryClient.invalidateQueries({ queryKey: qk.tpo.all }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.tpo({}) }),
+      ]);
+    },
+  });
+}
+
+export function useTpoOfferDeclinedMutation(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (regNos: string[]) =>
+      apiFetch<{ jobId: number; updatedCount: number; updatedStudents: string[] }>(
+        API_ROUTES.tpo.jobApplicants(jobId),
+        {
+          method: "PATCH",
+          body: buildOfferDeclinedPayload(regNos),
+        },
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.tpo.all }),
+        queryClient.invalidateQueries({ queryKey: qk.tpo.jobPlacements(jobId) }),
+      ]);
+    },
+  });
+}
+
+export function useTpoCorrectionRequestsQuery(filters: {
+  status?: string;
+  reg_no?: string;
+} = {}) {
+  return useQuery({
+    queryKey: qk.tpo.correctionRequests(filters),
+    queryFn: () =>
+      apiFetch<CorrectionRequestsListResponse>(API_ROUTES.tpo.correctionRequests, {
+        params: filters,
+      }),
+    staleTime: 30_000,
+  });
+}
+
+export function useTpoStudentProfileQuery(regNo: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.studentProfile(regNo),
+    queryFn: () => apiFetch<TpoStudentProfileResponse>(API_ROUTES.tpo.studentProfile(regNo)),
+    staleTime: 30_000,
+    enabled: enabled && Boolean(regNo),
+  });
+}
+
+export function useTpoUpdateStudentProfileMutation(regNo: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      requestId?: number;
+      status?: "RESOLVED" | "REJECTED";
+      changes?: Record<string, unknown>;
+      cgpaVerified?: boolean;
+      remark?: string;
+    }) =>
+      apiFetch<{ message: string; regNo: string; status: string }>(
+        API_ROUTES.tpo.studentProfile(regNo),
+        {
+          method: "PATCH",
+          body: buildTpoProfilePatchPayload(input),
+        },
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.tpo.studentProfile(regNo) }),
+        queryClient.invalidateQueries({ queryKey: qk.tpo.correctionRequests({}) }),
+      ]);
+    },
+  });
+}
+
+export function useTpoGenerateReportMutation() {
+  return useMutation({
+    mutationFn: async (input: {
+      filters?: TpoReportFilters;
+      groupBy?: string | null;
+      columns?: string[];
+    }): Promise<TpoReportResponse> => {
+      const rawRes = await apiFetch<{
+        generated_at: string;
+        filters: Record<string, unknown>;
+        group_by: string | null;
+        summary: Record<string, unknown>;
+        grouped_statistics: Array<Record<string, unknown>>;
+        total_rows: number;
+        rows: Array<Record<string, unknown>>;
+      }>(API_ROUTES.tpo.reports, {
+        method: "POST",
+        body: buildTpoReportPayload(input),
+        raw: true,
+      });
+      return {
+        generatedAt: rawRes.generated_at,
+        filters: rawRes.filters ?? {},
+        groupBy: rawRes.group_by ?? null,
+        summary: rawRes.summary ?? {},
+        groupedStatistics: rawRes.grouped_statistics ?? [],
+        totalRows: rawRes.total_rows ?? 0,
+        rows: rawRes.rows ?? [],
+      };
+    },
+  });
+}
+
+export function useTpoCreateAnnouncementMutation() {
+  return useMutation({
+    mutationFn: (input: {
+      title: string;
+      message: string;
+      recipients: Record<string, unknown>;
+    }) =>
+      apiFetch<TpoAnnouncementResponse>(API_ROUTES.tpo.announcements, {
+        method: "POST",
+        body: buildTpoAnnouncementPayload(input),
+      }),
+  });
+}
