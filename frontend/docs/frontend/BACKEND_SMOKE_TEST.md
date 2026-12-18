@@ -14,9 +14,9 @@ SESSION_COOKIE_NAME=atlantic_session
 | Endpoint | Call | Expected Status & Body Shape | Assumption Confirmed |
 |---|---|---|---|
 | `POST /api/accounts/signup/` | `{ "email": "name.24XXXXXXXX@muj.manipal.edu" }` | `200` `{ "message": "..." }` (or `409` if duplicate) | Student-only MUJ email regex & SMTP dispatch work |
-| `POST /api/accounts/logon/` | `{ "email", "password" }` | `200` `{ "token": "<JWT>" }` | JWT contains `user_id`, `role` (`"student"` \| `"tpo"`), `exp` (1h) |
+| `POST /api/accounts/login/` | `{ "email", "password" }` | `200` `{ "token": "<JWT>" }` | JWT contains `user_id`, `role` (`"student"` \| `"tpo"`), `exp` (1h) |
 | `POST /api/accounts/resetpw/` | `{ "email" }` | `200` `{ "message": "..." }` (treat `500` as retryable) | OTP email delivery (`7-digit`, 5-min TTL) |
-| `POST /api/accounts/validate/` | `{ "email", "otp": "1234567" }` | `200` `{ "message": "..." }` | 7-digit OTP validation & 5-attempt limit |
+| `POST /api/accounts/validateotp/` | `{ "email", "otp": "1234567" }` | `200` `{ "message": "..." }` | 7-digit OTP validation & 5-attempt limit |
 | `POST /api/accounts/newpw/` | `{ "email", "otp", "new_password" }` | `200` `{ "message": "..." }` | Password reset completes cleanly |
 
 ## 2. Biodata (`/api/biodata/*`, Student Role Only)

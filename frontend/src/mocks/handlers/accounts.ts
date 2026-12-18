@@ -79,7 +79,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "Password sent successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/api/accounts/logon/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/login/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as {
         email?: string;
@@ -128,7 +128,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "OTP sent successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/api/accounts/validate/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/validateotp/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as {
         email?: string;

@@ -6,9 +6,9 @@
 export const API_ROUTES = {
   accounts: {
     signup: "/api/accounts/signup/",
-    logon: "/api/accounts/logon/",
+    logon: "/api/accounts/login/",
     resetpw: "/api/accounts/resetpw/",
-    validate: "/api/accounts/validate/",
+    validate: "/api/accounts/validateotp/",
     newpw: "/api/accounts/newpw/",
     me: "/api/accounts/me/",
     changePassword: "/api/accounts/change-password/",
