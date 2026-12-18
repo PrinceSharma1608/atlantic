@@ -25,7 +25,7 @@ class TPOAdminView(APIView):
         super().initial(request, *args, **kwargs)
         if request.auth.get('role') != 'tpo':
             raise PermissionDenied('Access denied')
-        self.tpo = Tpo.objects.filter(tpo_id=request.auth.get('user_id'), role__iexact='TPO Admin').first()
+        self.tpo = Tpo.objects.filter(tpo_id=request.auth.get('user_id'), role__iexact='TPO').first()
         if self.tpo is None:
             raise PermissionDenied('Access denied')
 

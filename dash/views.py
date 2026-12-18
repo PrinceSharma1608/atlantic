@@ -36,7 +36,7 @@ class TpoDashboard(APIView):
 
         tpo = Tpo.objects.filter(
             tpo_id=request.auth.get("user_id"),
-            role__iexact="TPO Admin"
+            role__iexact="TPO"
         ).first()
 
         if not tpo:
