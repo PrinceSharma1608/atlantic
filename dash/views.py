@@ -5,13 +5,6 @@ from rest_framework.permissions import IsAuthenticated
 
 from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 
-from drf_spectacular.utils import (
-    extend_schema,
-    OpenApiParameter
-)
-
-from drf_spectacular.types import OpenApiTypes
-
 from database.models import Students, Tpo
 
 from .services import (
@@ -32,49 +25,6 @@ class TpoDashboard(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                name="batch",
-                type=OpenApiTypes.INT,
-                required=False,
-                description="Graduation year"
-            ),
-
-            OpenApiParameter(
-                name="degree_id",
-                type=OpenApiTypes.INT,
-                required=False
-            ),
-
-            OpenApiParameter(
-                name="program_id",
-                type=OpenApiTypes.INT,
-                required=False
-            ),
-
-            OpenApiParameter(
-                name="from_date",
-                type=OpenApiTypes.DATE,
-                required=False
-            ),
-
-            OpenApiParameter(
-                name="to_date",
-                type=OpenApiTypes.DATE,
-                required=False
-            )
-        ],
-
-        responses={
-            200: OpenApiTypes.OBJECT,
-            400: OpenApiTypes.OBJECT,
-            401: OpenApiTypes.OBJECT,
-            403: OpenApiTypes.OBJECT
-        },
-
-        tags=["Dashboard"]
-    )
     def get(self, request):
 
         if request.auth.get("role") != "tpo":
@@ -116,15 +66,6 @@ class StudentDashboard(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        responses={
-            200: OpenApiTypes.OBJECT,
-            401: OpenApiTypes.OBJECT,
-            403: OpenApiTypes.OBJECT
-        },
-
-        tags=["Dashboard"]
-    )
     def get(self, request):
 
         if request.auth.get("role") != "student":

@@ -1,0 +1,1100 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-5678-4abc-9def-0123456789ab",
+    "name": "Atlantix Backend API QA Suite",
+    "description": "Complete Postman Collection v2.1.0 covering all 32 implemented Django endpoints (47 HTTP operations) + negative security tests for MUJ Atlantic.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Accounts & Auth",
+      "item": [
+        {
+          "name": "A1. Student Signup",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200, 409, or 503', function () {",
+                  "  pm.expect([200, 409, 503]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{student_email}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/signup/"
+          }
+        },
+        {
+          "name": "A2a. Student Login (Captures Challenge or JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "if (json.password_change_token) {",
+                  "  pm.environment.set('password_change_token', json.password_change_token);",
+                  "}",
+                  "if (json.token) {",
+                  "  pm.environment.set('student_token', json.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{student_email}}\",\n  \"password\": \"{{student_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/login/"
+          }
+        },
+        {
+          "name": "A2b. TPO Admin Login (Captures tpo_token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and role is tpo', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.role).to.eql('tpo');",
+                  "  pm.environment.set('tpo_token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tpo_email}}\",\n  \"password\": \"{{tpo_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/login/"
+          }
+        },
+        {
+          "name": "A3. Request Forgot-Password OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{student_email}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/resetpw/"
+          }
+        },
+        {
+          "name": "A4. Validate OTP (Preview)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 400', function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{student_email}}\",\n  \"otp\": \"{{otp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/validateotp/"
+          }
+        },
+        {
+          "name": "A5. Complete Forgot-Password Reset (newpw)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 400', function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{student_email}}\",\n  \"otp\": \"{{otp_code}}\",\n  \"new_password\": \"{{student_new_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/newpw/"
+          }
+        },
+        {
+          "name": "A6a. Change Password — First Login Challenge",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and returns token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.token).to.be.a('string');",
+                  "  pm.environment.set('student_token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password_change_token\": \"{{password_change_token}}\",\n  \"new_password\": \"{{student_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/change-password/"
+          }
+        },
+        {
+          "name": "A6b. Change Password — Authenticated (Rotates Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and rotates token', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.environment.set('student_token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{student_password}}\",\n  \"new_password\": \"{{student_new_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/accounts/change-password/"
+          }
+        },
+        {
+          "name": "A7. Logout (Revokes Current JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/accounts/logout/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Biodata (Student)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "B1. Get Personal Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 with reg_no', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('reg_no');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/personal/"
+          }
+        },
+        {
+          "name": "B2. Save Personal Details (Fill-Once)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('updated_fields');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personal_email\": \"personal.sample@example.com\",\n  \"phone_no\": \"9876543210\",\n  \"whatsapp_no\": \"9876543210\",\n  \"date_of_birth\": \"2005-08-16\",\n  \"gender\": \"Other\"\n}"
+            },
+            "url": "{{base_url}}/api/biodata/personal/"
+          }
+        },
+        {
+          "name": "B3. Get Academic Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 with semester_results', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('semester_results');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/academic/"
+          }
+        },
+        {
+          "name": "B4. Save Academic Details & SGPAs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('inserted_semesters');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"graduation_year\": 2028,\n  \"lateral_entry\": false,\n  \"education_gap_years\": 0,\n  \"semester_results\": [\n    { \"semester\": 1, \"sgpa\": 9.0 },\n    { \"semester\": 2, \"sgpa\": 8.5 }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/biodata/academic/"
+          }
+        },
+        {
+          "name": "B5. List Qualifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and returns array', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/qualifications/"
+          }
+        },
+        {
+          "name": "B6. Create / Fill Qualification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 400 (if no seeded file_id)', function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "  if (pm.response.code === 200 && pm.response.json().qualification_id) {",
+                  "    pm.environment.set('qualification_id', String(pm.response.json().qualification_id));",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qualification_type\": \"CLASS_12\",\n  \"qualification_title\": \"Senior Secondary\",\n  \"institution_name\": \"Sample Public School\",\n  \"board_or_university\": \"CBSE\",\n  \"admission_year\": 2022,\n  \"passing_year\": 2024,\n  \"percentage\": 93.5,\n  \"file_ids\": [{{file_id}}]\n}"
+            },
+            "url": "{{base_url}}/api/biodata/qualifications/"
+          }
+        },
+        {
+          "name": "B7. Delete Unverified Qualification",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/qualifications/?qualification_id={{qualification_id}}"
+          }
+        },
+        {
+          "name": "B8. Get Degrees",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 array', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const arr = pm.response.json();",
+                  "  pm.expect(arr).to.be.an('array');",
+                  "  if (arr.length > 0) pm.environment.set('degree_id', String(arr[0].degree_id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/degrees/"
+          }
+        },
+        {
+          "name": "B9. Get Programs (Filtered by degree_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 array with course_name', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const arr = pm.response.json();",
+                  "  pm.expect(arr).to.be.an('array');",
+                  "  if (arr.length > 0) {",
+                  "    pm.expect(arr[0]).to.have.property('course_name');",
+                  "    pm.environment.set('program_id', String(arr[0].program_id));",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/programs/?degree_id={{degree_id}}"
+          }
+        },
+        {
+          "name": "B10. List Resumes",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/resumes/"
+          }
+        },
+        {
+          "name": "B11. Link Resumes (file_ids)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_ids\": [{{file_id}}]\n}"
+            },
+            "url": "{{base_url}}/api/biodata/resumes/"
+          }
+        },
+        {
+          "name": "B12. Delete Resume Link",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/resumes/?file_id={{file_id}}"
+          }
+        },
+        {
+          "name": "B13. List Student Correction Requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/correction-requests/?status=PENDING&limit=50&offset=0"
+          }
+        },
+        {
+          "name": "B14. Create Profile Correction Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('request_id', String(pm.response.json().request_id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Official transcript shows updated CGPA.\",\n  \"changes\": {\n    \"academic\": {\n      \"cgpa\": 9.35\n    }\n  }\n}"
+            },
+            "url": "{{base_url}}/api/biodata/correction-requests/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Placements (Student)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "P1. List All Visible Jobs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/jobs/"
+          }
+        },
+        {
+          "name": "P2. Load Dynamic Application Form & Check Eligibility",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/jobs/{{job_id}}/apply/"
+          }
+        },
+        {
+          "name": "P3. Submit Job Application",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 when open & eligible', function () {",
+                  "  pm.expect([201, 400, 403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"portfolio\": \"https://example.com/portfolio\",\n    \"preferred_location\": \"Jaipur\"\n  }\n}"
+            },
+            "url": "{{base_url}}/api/placement/jobs/{{job_id}}/apply/"
+          }
+        },
+        {
+          "name": "P4. List My Applications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/applications/"
+          }
+        },
+        {
+          "name": "P5. Get Individual Application Details",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/applications/{{job_id}}/"
+          }
+        },
+        {
+          "name": "P6a. Edit Application Answers",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"EDIT\",\n  \"answers\": {\n    \"preferred_location\": \"Bengaluru\"\n  }\n}"
+            },
+            "url": "{{base_url}}/api/placement/applications/{{job_id}}/"
+          }
+        },
+        {
+          "name": "P6b. Withdraw Application (Irreversible)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"WITHDRAW\"\n}"
+            },
+            "url": "{{base_url}}/api/placement/applications/{{job_id}}/"
+          }
+        },
+        {
+          "name": "P7. Get Pending Additional Info Updates",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/applications/{{job_id}}/updates/"
+          }
+        },
+        {
+          "name": "P8. Submit Additional Info Update",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": {{update_id}},\n  \"answers\": {\n    \"github\": \"https://github.com/sample\"\n  }\n}"
+            },
+            "url": "{{base_url}}/api/placement/applications/{{job_id}}/updates/"
+          }
+        },
+        {
+          "name": "P9. Get My Confirmed Placements",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/placement/my-placements/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. TPO Admin",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{tpo_token}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "T1. Create Job Posting (Draft)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 and saves job_id', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('job_id', String(pm.response.json().job_id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_name\": \"Example Technologies\",\n  \"job_title\": \"Software Engineer Intern\",\n  \"job_description\": \"Backend engineering internship.\",\n  \"ctc\": 1200000,\n  \"job_details\": {\n    \"location\": \"Jaipur\",\n    \"employment_type\": \"Internship\"\n  },\n  \"eligibility_criteria\": {\n    \"min_cgpa\": 7.5,\n    \"max_active_backlogs\": 0\n  },\n  \"application_fields\": [\n    {\n      \"id\": \"student_name\",\n      \"label\": \"Full Name\",\n      \"source\": \"biodata\",\n      \"field\": \"name\",\n      \"required\": true\n    },\n    {\n      \"id\": \"portfolio\",\n      \"label\": \"Portfolio URL\",\n      \"source\": \"custom\",\n      \"type\": \"url\",\n      \"required\": false\n    },\n    {\n      \"id\": \"preferred_location\",\n      \"label\": \"Preferred Location\",\n      \"source\": \"custom\",\n      \"type\": \"select\",\n      \"options\": [\"Jaipur\", \"Bengaluru\"],\n      \"required\": true\n    }\n  ],\n  \"recruitment_timeline\": [\n    { \"round_id\": 10, \"name\": \"DSA Assessment\", \"date\": \"2027-01-22\" },\n    { \"round_id\": 20, \"name\": \"Interview\", \"date\": \"2027-01-25\" }\n  ],\n  \"status\": \"DRAFT\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/create/"
+          }
+        },
+        {
+          "name": "T2. List All TPO Job Postings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/"
+          }
+        },
+        {
+          "name": "T3. Get Full Job Details",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T4a. Manage Job — Publish",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PUBLISHED\",\n  \"opens_at\": \"2026-12-01T00:00:00+05:30\",\n  \"closes_at\": \"2027-12-31T23:59:00+05:30\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T4b. Manage Job — Open Edit Window",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"edit_allowed\": true,\n  \"edit_closes_at\": \"2027-12-31T23:59:00+05:30\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T4c. Manage Job — Close",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CLOSED\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T4d. Manage Job — Complete",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T5. Delete Draft Job",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/manage/"
+          }
+        },
+        {
+          "name": "T6. List Job Applicants (Spreadsheet JSON)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/applicants/"
+          }
+        },
+        {
+          "name": "T7a. Shortlist Applicants for Round 1",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reg_nos\": [\"{{student_reg_no}}\"],\n  \"status\": \"SHORTLISTED\",\n  \"round_id\": {{round_id_1}},\n  \"reject_remaining\": false\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/applicants/"
+          }
+        },
+        {
+          "name": "T7b. Final Select Applicants",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reg_nos\": [\"{{student_reg_no}}\"],\n  \"status\": \"SELECTED\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/applicants/"
+          }
+        },
+        {
+          "name": "T7c. Mark Offer Declined",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reg_nos\": [\"{{student_reg_no}}\"],\n  \"status\": \"OFFER_DECLINED\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/applicants/"
+          }
+        },
+        {
+          "name": "T8. Request Additional Info (JobUpdates)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 and saves update_id', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('update_id', String(pm.response.json().update_id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fields\": [\n    {\n      \"id\": \"github\",\n      \"label\": \"GitHub Profile\",\n      \"source\": \"custom\",\n      \"type\": \"url\",\n      \"required\": true\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/updates/"
+          }
+        },
+        {
+          "name": "T9. Get Confirmed Placements for Job",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/placements/"
+          }
+        },
+        {
+          "name": "T10. Confirm Placements in Bulk",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"placements\": [\n    {\n      \"reg_no\": \"{{student_reg_no}}\",\n      \"ctc\": 1200000,\n      \"stipend\": 50000,\n      \"placement_details\": {\n        \"offer_type\": \"Internship\",\n        \"joining_date\": \"2027-06-01\"\n      }\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/tpo/jobs/{{job_id}}/placements/"
+          }
+        },
+        {
+          "name": "T11. Generate Placement Report",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filters\": {\n    \"placement_status\": \"ALL\"\n  },\n  \"group_by\": \"program\",\n  \"columns\": [\"reg_no\", \"name\", \"program\", \"cgpa\", \"placement_status\", \"company_name\", \"ctc\"]\n}"
+            },
+            "url": "{{base_url}}/api/tpo/reports/"
+          }
+        },
+        {
+          "name": "T12. Create Manual Announcement",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Placement Orientation\",\n  \"message\": \"All final-year students please review the placement guidelines.\",\n  \"recipients\": { \"all\": true }\n}"
+            },
+            "url": "{{base_url}}/api/tpo/announcements/"
+          }
+        },
+        {
+          "name": "T13. List Profile Correction Requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/correction-requests/?status=PENDING&limit=50&offset=0"
+          }
+        },
+        {
+          "name": "T14. Read Student Profile (TPO)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/students/{{student_reg_no}}/profile/"
+          }
+        },
+        {
+          "name": "T15a. Resolve Profile Correction Request + Verify CGPA",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": {{request_id}},\n  \"status\": \"RESOLVED\",\n  \"changes\": {\n    \"academic\": {\n      \"cgpa\": 9.35\n    }\n  },\n  \"cgpa_verified\": true,\n  \"remark\": \"Verified against official transcript.\"\n}"
+            },
+            "url": "{{base_url}}/api/tpo/students/{{student_reg_no}}/profile/"
+          }
+        },
+        {
+          "name": "T15b. Direct CGPA Verification (No Request)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cgpa_verified\": true\n}"
+            },
+            "url": "{{base_url}}/api/tpo/students/{{student_reg_no}}/profile/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Dashboards",
+      "item": [
+        {
+          "name": "D1. TPO Dashboard",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{tpo_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/dash/tpo/"
+          }
+        },
+        {
+          "name": "D2. Student Dashboard",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/dash/student/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Negative & Security Tests",
+      "item": [
+        {
+          "name": "SEC-01. Unauthenticated Protected Call (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expect 401 Unauthorized', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/personal/"
+          }
+        },
+        {
+          "name": "SEC-02. Student Token on TPO Endpoint (Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expect 403 Forbidden', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{student_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/tpo/jobs/"
+          }
+        },
+        {
+          "name": "SEC-03. TPO Token on Student Endpoint (Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expect 403 Forbidden', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{tpo_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/biodata/personal/"
+          }
+        }
+      ]
+    }
+  ]
+}

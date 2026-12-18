@@ -21,6 +21,7 @@ from database.models import (
 )
 
 from placements.services import (
+    can_edit_application,
     check_eligibility,
     get_student_biodata,
     is_missing
@@ -1363,15 +1364,7 @@ def get_student_dashboard(reg_no):
 
     for application in applications:
 
-        if not application.edit_allowed:
-            continue
-
-        if application.status in (
-            "REJECTED",
-            "WITHDRAWN",
-            "PLACED",
-            "OFFER_DECLINED"
-        ):
+        if not can_edit_application(application, application.job):
             continue
 
         editable_applications.append({

@@ -7,9 +7,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 
-from drf_spectacular.utils import extend_schema
-from drf_spectacular.types import OpenApiTypes
-
 from database.models import JobPostings, Students
 
 from .services import (
@@ -24,8 +21,6 @@ from .services import (
     submit_application_update,
     get_my_placements,
 )
-
-TAG = ["Placement"]
 
 
 class StudentPlacementView(APIView):
@@ -59,7 +54,6 @@ class StudentPlacementView(APIView):
 
 class ListJobs(StudentPlacementView):
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, tags=TAG)
     def get(self, request):
         jobs = get_all_jobs()
         return Response({"total_jobs": len(jobs), "jobs": jobs})
@@ -67,15 +61,6 @@ class ListJobs(StudentPlacementView):
 
 class ApplyJob(StudentPlacementView):
 
-    @extend_schema(
-        responses={
-            200: OpenApiTypes.OBJECT,
-            400: OpenApiTypes.OBJECT,
-            403: OpenApiTypes.OBJECT,
-            404: OpenApiTypes.OBJECT,
-        },
-        tags=TAG,
-    )
     def get(self, request, job_id):
         job = JobPostings.objects.filter(
             job_id=job_id, status__in=VISIBLE_JOB_STATUSES
@@ -86,16 +71,6 @@ class ApplyJob(StudentPlacementView):
 
         return Response(load_application_form(self.student.reg_no, job))
 
-    @extend_schema(
-        request=OpenApiTypes.OBJECT,
-        responses={
-            201: OpenApiTypes.OBJECT,
-            400: OpenApiTypes.OBJECT,
-            403: OpenApiTypes.OBJECT,
-            404: OpenApiTypes.OBJECT,
-        },
-        tags=TAG,
-    )
     def post(self, request, job_id):
         if not isinstance(request.data, dict):
             raise ValidationError("Invalid request body")
@@ -117,22 +92,15 @@ class ApplyJob(StudentPlacementView):
 
 class MyApplications(StudentPlacementView):
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, tags=TAG)
     def get(self, request):
         return Response(get_my_applications(self.student.reg_no))
 
 
 class ManageApplication(StudentPlacementView):
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, tags=TAG)
     def get(self, request, job_id):
         return Response(get_application_details(self.student.reg_no, job_id))
 
-    @extend_schema(
-        request=OpenApiTypes.OBJECT,
-        responses=OpenApiTypes.OBJECT,
-        tags=TAG,
-    )
     def patch(self, request, job_id):
         return Response(manage_application(
             self.student.reg_no, job_id, request.data
@@ -141,15 +109,9 @@ class ManageApplication(StudentPlacementView):
 
 class ApplicationUpdates(StudentPlacementView):
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, tags=TAG)
     def get(self, request, job_id):
         return Response(get_application_updates(self.student.reg_no, job_id))
 
-    @extend_schema(
-        request=OpenApiTypes.OBJECT,
-        responses=OpenApiTypes.OBJECT,
-        tags=TAG,
-    )
     def post(self, request, job_id):
         return Response(submit_application_update(
             self.student.reg_no, job_id, request.data
@@ -158,6 +120,5 @@ class ApplicationUpdates(StudentPlacementView):
 
 class MyPlacements(StudentPlacementView):
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, tags=TAG)
     def get(self, request):
         return Response(get_my_placements(self.student.reg_no))
