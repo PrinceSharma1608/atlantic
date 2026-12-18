@@ -20,12 +20,24 @@ s3 = boto3.client(
 BUCKET = settings.B2_BUCKET_NAME
 
 
-def upload_file(file, file_key):
+def upload_file(file, file_key, content_type=None):
+
+    file.seek(0)
+
+    extra_args = {
+        "ContentDisposition": "inline"
+    }
+
+    if content_type:
+        extra_args["ContentType"] = content_type
+
     s3.upload_fileobj(
         file,
         BUCKET,
-        file_key
+        file_key,
+        ExtraArgs=extra_args
     )
+
     return file_key
 
 

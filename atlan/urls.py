@@ -1,22 +1,19 @@
 from django.contrib import admin
-from django.urls import path
-from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from django.urls import path, include
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularSwaggerView,
+    SpectacularRedocView,
+)
+
 urlpatterns = [
-    path('admin/', admin.site.urls),
-     # Swagger Configuration
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
-
-    path('swagger/', SpectacularSwaggerView.as_view(
-        url_name='schema'
-    ), name='swagger-ui'),
-
-    path('redoc/', SpectacularRedocView.as_view(
-        url_name='schema'
-    ), name='redoc'),
-    path("accounts/", include("accounts.urls")),
-    path("biodata/", include("biodata.urls")),
-    path("tpo/", include("tpo.urls")),
-    path("placements/", include("placements.urls")),
-    path("dash/", include("dash.urls")),
+    path("admin/", admin.site.urls),
+    path("api/accounts/", include("accounts.urls")),
+    path("api/biodata/", include("biodata.urls")),
+    path("api/tpo/", include("tpo.urls")),
+    path("api/placement/", include("placements.urls")),
+    path("api/dash/", include("dash.urls")),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("swagger/", SpectacularSwaggerView.as_view(url_name="schema")),
+    path("redoc/", SpectacularRedocView.as_view(url_name="schema")),
 ]

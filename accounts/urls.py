@@ -1,10 +1,12 @@
 from django.urls import path
-from .views import Login, Signup, changePassword, resetPassword, validateOTP
+from . import views
 
 urlpatterns = [
-    path("signup/", Signup.as_view(), name="signup"),
-    path("logon/", Login.as_view(), name="login"),
-    path("resetpw/", resetPassword.as_view(), name="resetPassword"),
-    path("validate/", validateOTP.as_view(), name="checkOTP"),
-    path("newpw/", changePassword.as_view(), name="changePassword")
+    path("signup/", views.Signup.as_view()),
+    path("login/", views.Login.as_view()),
+    path("resetpw/", views.resetPassword.as_view()),
+    path("validateotp/", views.validateOTP.as_view()),
+    path("newpw/", views.changePassword.as_view()),
+    path("change-password/", views.ChangePassword.as_view()),
+    path("logout/", views.Logout.as_view()),
 ]

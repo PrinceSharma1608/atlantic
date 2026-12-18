@@ -1,53 +1,35 @@
-from django.utils import timezone
-from database.models import JobPostings
+"""Student-side placement services.
+
+Job and application mutations lock the job first, then its application.
+All student-facing application access is scoped to the authenticated registration number.
+"""
+
+import json
+import math
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.serializers.json import DjangoJSONEncoder
+from django.core.validators import URLValidator, validate_email
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from rest_framework.exceptions import NotFound, PermissionDenied
+
 from database.models import (
+    JobApplications,
+    JobPostings,
     StudentAcademics,
+    StudentPersonal,
+    StudentPlacements,
     StudentQualifications,
-    StudentPlacements
+    Students,
 )
 
-
-
-
-def get_all_jobs():
-
-    now = timezone.now()
-
-    jobs = (
-        JobPostings.objects
-        .filter(status__in=["PUBLISHED", "CLOSED", "COMPLETED"])
-        .order_by("-created_at")
-    )
-
-    return [
-        {
-            "job_id": job.job_id,
-            "company_name": job.company_name,
-            "job_title": job.job_title,
-            "job_description": job.job_description,
-            "ctc": job.ctc,
-            "job_details": job.job_details,
-            "eligibility_criteria": job.eligibility_criteria,
-            "recruitment_timeline": job.recruitment_timeline,
-            "updates": job.updates,
-            "opens_at": job.opens_at,
-            "closes_at": job.closes_at,
-            "status": job.status,
-            "created_at": job.created_at,
-            "updated_at": job.updated_at,
-            "is_application_open": (
-                job.status == "PUBLISHED"
-                and job.opens_at is not None
-                and job.closes_at is not None
-                and job.opens_at <= now < job.closes_at
-            )
-        }
-        for job in jobs
-    ]
-
-
+VISIBLE_JOB_STATUSES = ("PUBLISHED", "CLOSED", "COMPLETED")
+ACTIVE_JOB_STATUSES = ("PUBLISHED", "CLOSED")
+EDITABLE_STATUSES = ("APPLIED", "SHORTLISTED", "SELECTED")
+UPDATE_ALLOWED_STATUSES = (*EDITABLE_STATUSES, "PLACED")
 
 def check_eligibility(reg_no, job):
 
@@ -245,32 +227,6 @@ def check_eligibility(reg_no, job):
         "reasons": reasons
     }
 
-
-import json
-import math
-
-from django.core.exceptions import ValidationError
-from django.core.serializers.json import DjangoJSONEncoder
-from django.core.validators import validate_email, URLValidator
-from django.db import transaction
-from django.utils import timezone
-from django.utils.dateparse import parse_date
-
-from rest_framework.exceptions import PermissionDenied, NotFound
-
-from database.models import (
-    Students,
-    StudentPersonal,
-    StudentAcademics,
-    JobPostings,
-    JobApplications
-)
-
-
-# ============================================
-# ELIGIBILITY ENFORCEMENT
-# ============================================
-
 def require_eligibility(reg_no, job):
 
     result = check_eligibility(reg_no, job)
@@ -282,11 +238,6 @@ def require_eligibility(reg_no, job):
         })
 
     return result
-
-
-# ============================================
-# FETCH STUDENT BIODATA
-# ============================================
 
 def get_student_biodata(reg_no):
 
@@ -348,11 +299,6 @@ def get_student_biodata(reg_no):
         json.dumps(biodata, cls=DjangoJSONEncoder)
     )
 
-
-# ============================================
-# BIODATA FIELD TYPES
-# ============================================
-
 BIODATA_FIELD_TYPES = {
     "email": "email",
     "personal_email": "email",
@@ -373,7 +319,6 @@ BIODATA_FIELD_TYPES = {
     "profile_verified": "boolean"
 }
 
-
 def get_field_type(field):
 
     if field.get("source") == "biodata":
@@ -383,27 +328,6 @@ def get_field_type(field):
 
     return field.get("type", "text")
 
-
-# ============================================
-# CHECK APPLICATION WINDOW
-# ============================================
-
-def is_application_open(job):
-
-    now = timezone.now()
-
-    return (
-        job.status == "PUBLISHED"
-        and job.opens_at is not None
-        and job.closes_at is not None
-        and job.opens_at <= now < job.closes_at
-    )
-
-
-# ============================================
-# CHECK MISSING VALUES
-# ============================================
-
 def is_missing(value):
 
     return (
@@ -411,11 +335,6 @@ def is_missing(value):
         or (isinstance(value, str) and not value.strip())
         or (isinstance(value, list) and not value)
     )
-
-
-# ============================================
-# FETCH DYNAMIC FORM FIELDS
-# ============================================
 
 def get_job_form_fields(job):
 
@@ -441,95 +360,6 @@ def get_job_form_fields(job):
         field_ids.add(field_id)
 
     return fields, update_ids
-
-
-# ============================================
-# GET: LOAD APPLICATION FORM
-# ============================================
-
-def load_application_form(reg_no, job):
-
-    # Check eligibility before fetching form data.
-    require_eligibility(reg_no, job)
-
-    biodata = get_student_biodata(reg_no)
-
-    fields, _ = get_job_form_fields(job)
-
-    existing_application = (
-        JobApplications.objects.filter(
-            job_id=job.job_id,
-            reg_no_id=reg_no
-        ).first()
-    )
-
-    form_fields = []
-
-    for field in fields:
-
-        field_id = field["id"]
-        source = field.get("source", "custom")
-
-        value = None
-        readonly = False
-
-        if source == "biodata":
-
-            biodata_field = field["field"]
-
-            value = biodata.get(biodata_field)
-
-            if not is_missing(value):
-                readonly = True
-
-            # Verification cannot be self-declared.
-            if biodata_field == "profile_verified":
-                readonly = True
-
-        if existing_application:
-
-            value = existing_application.answers.get(
-                field_id, value
-            )
-
-            readonly = True
-
-        form_fields.append({
-            **field,
-            "type": get_field_type(field),
-            "value": value,
-            "readonly": readonly
-        })
-
-    application_open = is_application_open(job)
-
-    return {
-        "job_id": job.job_id,
-        "company_name": job.company_name,
-        "job_title": job.job_title,
-
-        "is_eligible": True,
-        "is_application_open": application_open,
-
-        "already_applied": existing_application is not None,
-
-        "application_status": (
-            existing_application.status
-            if existing_application else None
-        ),
-
-        "can_apply": (
-            application_open
-            and existing_application is None
-        ),
-
-        "application_fields": form_fields
-    }
-
-
-# ============================================
-# VALIDATE SUBMITTED ANSWERS
-# ============================================
 
 def validate_application_answer(field, value):
 
@@ -569,7 +399,7 @@ def validate_application_answer(field, value):
         try:
             validate_email(value)
 
-        except ValidationError:
+        except DjangoValidationError:
             raise ValueError(f"Invalid email for {label}")
 
     elif field_type == "url":
@@ -580,7 +410,7 @@ def validate_application_answer(field, value):
         try:
             URLValidator(schemes=["http", "https"])(value)
 
-        except ValidationError:
+        except DjangoValidationError:
             raise ValueError(f"Invalid URL for {label}")
 
     elif field_type == "date":
@@ -595,7 +425,7 @@ def validate_application_answer(field, value):
 
     elif field_type in ("select", "radio"):
 
-        if value not in field.get("options", []):
+        if not isinstance(value, str) or value not in field.get("options", []):
             raise ValueError(f"Invalid option for {label}")
 
     elif field_type == "multiselect":
@@ -628,117 +458,551 @@ def validate_application_answer(field, value):
 
 
 # ============================================
-# POST: SUBMIT APPLICATION
+# JOB LISTING AND APPLICATION WINDOWS
 # ============================================
+
+def is_application_open(job):
+    return bool(
+        job.status == "PUBLISHED"
+        and job.opens_at is not None
+        and job.closes_at is not None
+        and job.opens_at <= timezone.now() < job.closes_at
+    )
+
+
+def job_edit_window_open(job):
+    # No edit start time; TPO's boolean and closing deadline control editing.
+    return bool(
+        job.edit_allowed
+        and job.edit_closes_at is not None
+        and timezone.now() < job.edit_closes_at
+        and job.status in ACTIVE_JOB_STATUSES
+    )
+
+
+def get_all_jobs():
+    jobs = JobPostings.objects.filter(
+        status__in=VISIBLE_JOB_STATUSES
+    ).order_by("-created_at", "-job_id")
+
+    return [
+        {
+            "job_id": job.job_id,
+            "company_name": job.company_name,
+            "job_title": job.job_title,
+            "job_description": job.job_description,
+            "ctc": job.ctc,
+            "job_details": job.job_details,
+            "eligibility_criteria": job.eligibility_criteria,
+            "recruitment_timeline": job.recruitment_timeline,
+            "updates": job.updates,
+            "opens_at": job.opens_at,
+            "closes_at": job.closes_at,
+            "status": job.status,
+            "created_at": job.created_at,
+            "updated_at": job.updated_at,
+            "is_application_open": is_application_open(job),
+            "edit_allowed": job.edit_allowed,
+            "edit_closes_at": job.edit_closes_at,
+            "edit_window_open": job_edit_window_open(job),
+        }
+        for job in jobs
+    ]
+
+
+# ============================================
+# SHARED APPLICATION FORM LOGIC
+# ============================================
+
+def prepare_existing_fields(fields, biodata, answers, editable):
+    result = []
+
+    for field in fields:
+        field_id = field["id"]
+        value = answers.get(field_id)
+        readonly = not editable
+
+        if field.get("source") == "biodata":
+            biodata_field = field["field"]
+            database_value = biodata.get(biodata_field)
+
+            if not is_missing(database_value):
+                value = database_value
+                readonly = True
+
+            # Verification cannot be self-declared, even when missing.
+            if biodata_field == "profile_verified":
+                value = database_value
+                readonly = True
+
+        result.append({
+            **field,
+            "type": get_field_type(field),
+            "value": value,
+            "readonly": readonly,
+        })
+
+    return result
+
+
+def merge_application_answers(
+    reg_no,
+    fields,
+    existing_answers,
+    submitted_answers,
+    partial=False,
+    reject_unknown=True,
+):
+    """Validate only the permitted fields; retain all other saved answers."""
+    if not isinstance(submitted_answers, dict):
+        raise ValueError("Answers must be a JSON object")
+
+    allowed_fields = {field["id"] for field in fields}
+    unknown_fields = set(submitted_answers) - allowed_fields
+
+    if unknown_fields and reject_unknown:
+        raise ValueError(
+            f"Unknown fields: {', '.join(sorted(unknown_fields))}"
+        )
+
+    biodata = get_student_biodata(reg_no)
+    merged_answers = dict(existing_answers or {})
+
+    for field in fields:
+        field_id = field["id"]
+
+        if partial and field_id not in submitted_answers:
+            continue
+
+        if field.get("source") == "biodata":
+            biodata_field = field["field"]
+            database_value = biodata.get(biodata_field)
+
+            # Ignore client attempts to override existing biodata.
+            if not is_missing(database_value):
+                merged_answers[field_id] = database_value
+                continue
+
+            if biodata_field == "profile_verified":
+                if field.get("required", False):
+                    raise ValueError(
+                        "Profile verification information is unavailable"
+                    )
+
+                merged_answers[field_id] = None
+                continue
+
+        value = submitted_answers.get(
+            field_id, merged_answers.get(field_id)
+        )
+
+        merged_answers[field_id] = validate_application_answer(
+            field, value
+        )
+
+    return merged_answers
+
+
+def load_application_form(reg_no, job):
+    # Both the initial form GET and POST enforce eligibility.
+    require_eligibility(reg_no, job)
+
+    biodata = get_student_biodata(reg_no)
+    fields, _ = get_job_form_fields(job)
+
+    application = JobApplications.objects.filter(
+        job_id=job.job_id, reg_no_id=reg_no
+    ).first()
+
+    application_open = is_application_open(job)
+    answers = (application.answers or {}) if application else {}
+
+    form_fields = prepare_existing_fields(
+        fields, biodata, answers, editable=application is None
+    )
+
+    # Preserve the original initial-form endpoint as read-only after applying.
+    # Actual saved answers (including historical biodata) remain visible.
+    if application:
+        for field in form_fields:
+            if field["id"] in answers:
+                field["value"] = answers[field["id"]]
+
+    return {
+        "job_id": job.job_id,
+        "company_name": job.company_name,
+        "job_title": job.job_title,
+        "is_eligible": True,
+        "is_application_open": application_open,
+        "already_applied": application is not None,
+        "application_status": application.status if application else None,
+        "can_apply": application_open and application is None,
+        "application_fields": form_fields,
+        "edit_allowed": job.edit_allowed,
+        "edit_closes_at": job.edit_closes_at,
+        "can_edit": bool(application and can_edit_application(application, job)),
+    }
+
 
 @transaction.atomic
 def submit_application(reg_no, job_id, submitted_answers):
-
-    job = (
-        JobPostings.objects
-        .select_for_update()
-        .filter(
-            job_id=job_id,
-            status__in=["PUBLISHED", "CLOSED", "COMPLETED"]
-        )
-        .first()
-    )
+    job = JobPostings.objects.select_for_update().filter(
+        job_id=job_id, status__in=VISIBLE_JOB_STATUSES
+    ).first()
 
     if not job:
         raise NotFound("Job not found")
 
-    # Recheck eligibility before accepting anything.
     require_eligibility(reg_no, job)
 
     if not is_application_open(job):
         raise ValueError("Applications are closed")
 
     if JobApplications.objects.filter(
-        job_id=job_id,
-        reg_no_id=reg_no
+        job_id=job_id, reg_no_id=reg_no
     ).exists():
-
-        raise ValueError(
-            "You have already applied for this job"
-        )
-
-    if not isinstance(submitted_answers, dict):
-        raise ValueError("Answers must be a JSON object")
-
-    biodata = get_student_biodata(reg_no)
+        raise ValueError("You have already applied for this job")
 
     fields, update_ids = get_job_form_fields(job)
 
-    final_answers = {}
-
-    for field in fields:
-
-        field_id = field["id"]
-        source = field.get("source", "custom")
-
-        if source == "biodata":
-
-            biodata_field = field["field"]
-
-            existing_value = biodata.get(biodata_field)
-
-            # Existing database value takes priority.
-            # Any override attempt is silently ignored.
-
-            if not is_missing(existing_value):
-
-                final_answers[field_id] = existing_value
-                continue
-
-            # Prevent students from self-declaring verification.
-            if biodata_field == "profile_verified":
-
-                if field.get("required", False):
-                    raise ValueError(
-                        "Profile verification information is unavailable"
-                    )
-
-                final_answers[field_id] = None
-                continue
-
-        # Accept student input for missing biodata
-        # and custom application fields.
-
-        submitted_value = submitted_answers.get(field_id)
-
-        final_answers[field_id] = validate_application_answer(
-            field,
-            submitted_value
-        )
+    # Keep the original endpoint's behavior of ignoring unknown answer keys.
+    final_answers = merge_application_answers(
+        reg_no, fields, {}, submitted_answers, reject_unknown=False
+    )
 
     now = timezone.now()
 
-    application = JobApplications.objects.create(
-
+    return JobApplications.objects.create(
         job_id=job_id,
         reg_no_id=reg_no,
-
         answers=final_answers,
-
         status="APPLIED",
         current_round=None,
-
-        status_history=[
-            {
-                "status": "APPLIED",
-                "round_id": None,
-                "timestamp": now.isoformat(),
-                "performed_by": reg_no
-            }
-        ],
-
+        status_history=[{
+            "status": "APPLIED",
+            "round_id": None,
+            "timestamp": now.isoformat(),
+            "performed_by": reg_no,
+            "performed_by_role": "student",
+        }],
         completed_updates=update_ids,
-
-        edit_allowed=False,
-
+        edit_allowed=False,  # Legacy per-application field, not an edit gate.
         applied_at=now,
         updated_at=now,
-        withdrawn_at=None
+        withdrawn_at=None,
     )
 
-    return application
+
+# ============================================
+# APPLICATION MANAGEMENT
+# ============================================
+
+def can_edit_application(application, job):
+    return (
+        job_edit_window_open(job)
+        and application.status in EDITABLE_STATUSES
+    )
+
+
+def can_withdraw_application(application, job):
+    return (
+        application.status in EDITABLE_STATUSES
+        and job.status in ACTIVE_JOB_STATUSES
+    )
+
+
+def get_owned_application(reg_no, job_id, lock=False):
+    """Only call with lock=True inside transaction.atomic."""
+    if lock:
+        # Same lock order as the TPO services: job, then application.
+        job = JobPostings.objects.select_for_update().filter(
+            job_id=job_id
+        ).first()
+
+        if job is None:
+            raise NotFound("Application not found")
+
+        application = JobApplications.objects.select_for_update().filter(
+            reg_no_id=reg_no, job_id=job_id
+        ).first()
+    else:
+        application = JobApplications.objects.select_related("job").filter(
+            reg_no_id=reg_no, job_id=job_id
+        ).first()
+        job = application.job if application else None
+
+    if application is None:
+        raise NotFound("Application not found")
+
+    return application, job
+
+
+def get_pending_updates(application, job):
+    if (
+        application.status not in UPDATE_ALLOWED_STATUSES
+        or job.status not in ACTIVE_JOB_STATUSES
+    ):
+        return []
+
+    completed = application.completed_updates or []
+
+    return [
+        update for update in job.updates or []
+        if update["update_id"] not in completed
+    ]
+
+
+def get_completed_application_fields(application, job):
+    fields = list(job.application_fields or [])
+    completed = application.completed_updates or []
+
+    for update in job.updates or []:
+        if update["update_id"] in completed:
+            fields.extend(update.get("fields", []))
+
+    return fields
+
+
+def application_summary(application, job):
+    current_round = next(
+        (
+            item for item in job.recruitment_timeline or []
+            if item["round_id"] == application.current_round
+        ),
+        None,
+    )
+
+    return {
+        "application_id": application.application_id,
+        "job_id": job.job_id,
+        "company_name": job.company_name,
+        "job_title": job.job_title,
+        "ctc": job.ctc,
+        "job_status": job.status,
+        "status": application.status,
+        "current_round": current_round,
+        "current_round_id": application.current_round,
+        "applied_at": application.applied_at,
+        "updated_at": application.updated_at,
+        "withdrawn_at": application.withdrawn_at,
+        "edit_allowed": job.edit_allowed,
+        "edit_closes_at": job.edit_closes_at,
+        "can_edit": can_edit_application(application, job),
+        "can_withdraw": can_withdraw_application(application, job),
+        "pending_updates_count": len(get_pending_updates(application, job)),
+    }
+
+
+def get_my_applications(reg_no):
+    applications = JobApplications.objects.filter(
+        reg_no_id=reg_no
+    ).select_related("job").order_by("-applied_at", "-application_id")
+
+    rows = [
+        application_summary(application, application.job)
+        for application in applications
+    ]
+
+    return {"total_applications": len(rows), "applications": rows}
+
+
+def get_application_details(reg_no, job_id):
+    application, job = get_owned_application(reg_no, job_id)
+    biodata = get_student_biodata(reg_no)
+    fields = get_completed_application_fields(application, job)
+
+    return {
+        **application_summary(application, job),
+        "job_description": job.job_description,
+        "job_details": job.job_details,
+        "recruitment_timeline": job.recruitment_timeline,
+        "answers": application.answers or {},
+        "status_history": application.status_history or [],
+        "completed_updates": application.completed_updates or [],
+        "application_fields": prepare_existing_fields(
+            fields,
+            biodata,
+            application.answers or {},
+            can_edit_application(application, job),
+        ),
+    }
+
+
+@transaction.atomic
+def manage_application(reg_no, job_id, data):
+    if not isinstance(data, dict):
+        raise ValueError("Invalid request body")
+
+    application, job = get_owned_application(reg_no, job_id, lock=True)
+    action = data.get("action")
+
+    if action == "EDIT":
+        if set(data) != {"action", "answers"}:
+            raise ValueError("Provide action and answers only")
+
+        if not can_edit_application(application, job):
+            raise PermissionDenied("Application editing is not allowed")
+
+        fields = get_completed_application_fields(application, job)
+        application.answers = merge_application_answers(
+            reg_no, fields, application.answers, data["answers"], partial=True
+        )
+        application.updated_at = timezone.now()
+        application.save(update_fields=["answers", "updated_at"])
+
+        return {
+            "message": "Application updated successfully",
+            "application_id": application.application_id,
+            "answers": application.answers,
+            "updated_at": application.updated_at,
+        }
+
+    if action == "WITHDRAW":
+        if set(data) != {"action"}:
+            raise ValueError("Provide action only")
+
+        if not can_withdraw_application(application, job):
+            raise PermissionDenied("Application cannot be withdrawn")
+
+        now = timezone.now()
+        application.status = "WITHDRAWN"
+        application.withdrawn_at = now
+        application.updated_at = now
+        application.status_history = [
+            *(application.status_history or []),
+            {
+                "status": "WITHDRAWN",
+                "round_id": application.current_round,
+                "timestamp": now.isoformat(),
+                "performed_by": reg_no,
+                "performed_by_role": "student",
+            },
+        ]
+
+        application.save(update_fields=[
+            "status", "withdrawn_at", "updated_at", "status_history"
+        ])
+
+        return {
+            "message": "Application withdrawn successfully",
+            "application_id": application.application_id,
+            "status": application.status,
+        }
+
+    raise ValueError("Action must be EDIT or WITHDRAW")
+
+
+# ============================================
+# ADDITIONAL INFORMATION
+# ============================================
+
+def get_application_updates(reg_no, job_id):
+    application, job = get_owned_application(reg_no, job_id)
+    pending = get_pending_updates(application, job)
+    biodata = get_student_biodata(reg_no)
+
+    updates = [
+        {
+            "update_id": update["update_id"],
+            "created_at": update.get("created_at"),
+            "fields": prepare_existing_fields(
+                update.get("fields", []), biodata, application.answers or {}, True
+            ),
+        }
+        for update in pending
+    ]
+
+    return {
+        "job_id": job_id,
+        "application_id": application.application_id,
+        "total_pending_updates": len(updates),
+        "updates": updates,
+    }
+
+
+@transaction.atomic
+def submit_application_update(reg_no, job_id, data):
+    if not isinstance(data, dict) or set(data) != {"update_id", "answers"}:
+        raise ValueError("Provide update_id and answers")
+
+    update_id = data["update_id"]
+    if type(update_id) is not int or update_id <= 0:
+        raise ValueError("Invalid update ID")
+
+    application, job = get_owned_application(reg_no, job_id, lock=True)
+
+    if (
+        application.status not in UPDATE_ALLOWED_STATUSES
+        or job.status not in ACTIVE_JOB_STATUSES
+    ):
+        raise PermissionDenied("Additional information cannot be submitted")
+
+    completed = list(application.completed_updates or [])
+    if update_id in completed:
+        raise ValueError("Update already submitted")
+
+    update = next(
+        (item for item in job.updates or [] if item["update_id"] == update_id),
+        None,
+    )
+
+    if update is None:
+        raise NotFound("Update not found")
+
+    # Prevent malformed or conflicting field definitions from overwriting
+    # original answers. The TPO service also validates all field IDs.
+    get_job_form_fields(job)
+    new_fields = update.get("fields", [])
+    application.answers = merge_application_answers(
+        reg_no, new_fields, application.answers, data["answers"]
+    )
+
+    completed.append(update_id)
+    application.completed_updates = completed
+    application.updated_at = timezone.now()
+
+    application.save(update_fields=[
+        "answers", "completed_updates", "updated_at"
+    ])
+
+    return {
+        "message": "Additional information submitted successfully",
+        "application_id": application.application_id,
+        "update_id": update_id,
+        "completed_updates": completed,
+        "pending_updates_count": len(get_pending_updates(application, job)),
+    }
+
+
+# ============================================
+# CONFIRMED PLACEMENTS
+# ============================================
+
+def get_my_placements(reg_no):
+    placements = StudentPlacements.objects.filter(
+        reg_no=reg_no
+    ).select_related("job").order_by("-placed_at", "-placement_id")
+
+    rows = [
+        {
+            "placement_id": placement.placement_id,
+            "job_id": placement.job_id,
+            "company_name": placement.job.company_name,
+            "job_title": placement.job.job_title,
+            "ctc": placement.ctc,
+            "stipend": placement.stipend,
+            "placement_details": placement.placement_details,
+            "placed_at": placement.placed_at,
+        }
+        for placement in placements
+    ]
+
+    return {
+        "is_placed": bool(rows),
+        "total_placements": len(rows),
+        "highest_ctc": max(
+            (row["ctc"] for row in rows if row["ctc"] is not None),
+            default=None,
+        ),
+        "placements": rows,
+    }
