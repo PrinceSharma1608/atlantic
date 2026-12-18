@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
 import { capabilities } from "@/lib/config/capabilities";
 import type {
   AcademicDetails,
@@ -60,7 +61,7 @@ export type QualificationSavePayload = {
 export function usePersonalDetailsQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.personal,
-    queryFn: () => apiFetch<PersonalDetails>("/biodata/personal/"),
+    queryFn: () => apiFetch<PersonalDetails>(API_ROUTES.biodata.personal),
     staleTime: 60_000,
     enabled: enabled && capabilities.biodataPersonal,
   });
@@ -69,7 +70,7 @@ export function usePersonalDetailsQuery(enabled = true) {
 export function useAcademicDetailsQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.academic,
-    queryFn: () => apiFetch<AcademicDetails>("/biodata/academic/"),
+    queryFn: () => apiFetch<AcademicDetails>(API_ROUTES.biodata.academic),
     staleTime: 60_000,
     enabled: enabled && capabilities.biodataAcademic,
   });
@@ -78,7 +79,7 @@ export function useAcademicDetailsQuery(enabled = true) {
 export function useDegreesQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.degrees,
-    queryFn: () => apiFetch<DegreeOption[]>("/biodata/degrees/"),
+    queryFn: () => apiFetch<DegreeOption[]>(API_ROUTES.biodata.degrees),
     staleTime: 300_000,
     enabled: enabled && capabilities.biodataDegrees,
   });
@@ -88,7 +89,7 @@ export function useProgramsQuery(degreeId?: number | null, enabled = true) {
   return useQuery({
     queryKey: qk.biodata.programs(degreeId),
     queryFn: () =>
-      apiFetch<ProgramOption[]>("/biodata/programs/", {
+      apiFetch<ProgramOption[]>(API_ROUTES.biodata.programs, {
         params: degreeId ? { degree_id: degreeId } : undefined,
       }),
     staleTime: 300_000,
@@ -99,7 +100,7 @@ export function useProgramsQuery(degreeId?: number | null, enabled = true) {
 export function useQualificationsQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.qualifications,
-    queryFn: () => apiFetch<BiodataQualification[]>("/biodata/qualifications/"),
+    queryFn: () => apiFetch<BiodataQualification[]>(API_ROUTES.biodata.qualifications),
     staleTime: 60_000,
     enabled: enabled && capabilities.biodataQualifications,
   });
@@ -108,7 +109,7 @@ export function useQualificationsQuery(enabled = true) {
 export function useResumesQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.resumes,
-    queryFn: () => apiFetch<ResumeFile[]>("/biodata/resumes/"),
+    queryFn: () => apiFetch<ResumeFile[]>(API_ROUTES.biodata.resumes),
     staleTime: 60_000,
     enabled: enabled && capabilities.biodataResumes,
   });
@@ -127,7 +128,7 @@ export function useSavePersonalDetailsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: PersonalDetailsSavePayload) =>
-      apiFetch<BiodataPersonalSaveResponse>("/biodata/personal/", {
+      apiFetch<BiodataPersonalSaveResponse>(API_ROUTES.biodata.personal, {
         method: "POST",
         body: payload,
       }),
@@ -145,7 +146,7 @@ export function useSaveAcademicDetailsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: AcademicDetailsSavePayload) =>
-      apiFetch<BiodataAcademicSaveResponse>("/biodata/academic/", {
+      apiFetch<BiodataAcademicSaveResponse>(API_ROUTES.biodata.academic, {
         method: "POST",
         body: payload,
       }),
@@ -162,7 +163,7 @@ export function useSaveQualificationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: QualificationSavePayload) =>
-      apiFetch<BiodataQualificationSaveResponse>("/biodata/qualifications/", {
+      apiFetch<BiodataQualificationSaveResponse>(API_ROUTES.biodata.qualifications, {
         method: "POST",
         body: payload,
       }),
@@ -179,7 +180,7 @@ export function useDeleteQualificationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (qualificationId: number) =>
-      apiFetch<{ message: string; qualificationId: number }>("/biodata/qualifications/", {
+      apiFetch<{ message: string; qualificationId: number }>(API_ROUTES.biodata.qualifications, {
         method: "DELETE",
         // Proxy forwards search params verbatim, so use backend query key `qualification_id`.
         params: { qualification_id: qualificationId },
@@ -210,7 +211,7 @@ export function useSaveResumeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (fileIds: number[]) =>
-      apiFetch<BiodataResumeSaveResponse>("/biodata/resumes/", {
+      apiFetch<BiodataResumeSaveResponse>(API_ROUTES.biodata.resumes, {
         method: "POST",
         body: { fileIds },
       }),
@@ -227,7 +228,7 @@ export function useDeleteResumeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (fileId: number) =>
-      apiFetch<{ message: string; fileId: number }>("/biodata/resumes/", {
+      apiFetch<{ message: string; fileId: number }>(API_ROUTES.biodata.resumes, {
         method: "DELETE",
         // Proxy forwards search params verbatim, so use backend query key `file_id`.
         params: { file_id: fileId },

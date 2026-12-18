@@ -8,6 +8,7 @@ import type {
   User,
 } from "@/types/domain";
 import { toCamelCase } from "@/lib/api/case-mapper";
+import { API_ROUTES } from "@/lib/api/routes";
 import { deriveOnboardingStep } from "@/lib/biodata/completeness";
 import { BFF_JSON_TIMEOUT_MS } from "@/lib/config/constants";
 import { capabilities } from "@/lib/config/capabilities";
@@ -71,7 +72,7 @@ export async function resolveUserFromToken(
 
   if (capabilities.firstLoginForcePassword) {
     try {
-      const response = await fetch(`${backendUrl}/accounts/me/`, {
+      const response = await fetch(`${backendUrl}${API_ROUTES.accounts.me}`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -114,17 +115,21 @@ export async function resolveUserFromToken(
 
   try {
     const [personalRes, academicRes, qualsRes, resumesRes] = await Promise.all([
-      fetchJsonWithToken<PersonalDetails>(`${backendUrl}/biodata/personal/`, token, requestId),
-      fetchJsonWithToken<AcademicDetails>(`${backendUrl}/biodata/academic/`, token, requestId),
+      fetchJsonWithToken<PersonalDetails>(`${backendUrl}${API_ROUTES.biodata.personal}`, token, requestId),
+      fetchJsonWithToken<AcademicDetails>(`${backendUrl}${API_ROUTES.biodata.academic}`, token, requestId),
       capabilities.fileManager
         ? fetchJsonWithToken<BiodataQualification[]>(
-            `${backendUrl}/biodata/qualifications/`,
+            `${backendUrl}${API_ROUTES.biodata.qualifications}`,
             token,
             requestId,
           )
         : Promise.resolve({ status: 200, data: [] as BiodataQualification[] }),
       capabilities.fileManager
-        ? fetchJsonWithToken<ResumeFile[]>(`${backendUrl}/biodata/resumes/`, token, requestId)
+        ? fetchJsonWithToken<ResumeFile[]>(
+            `${backendUrl}${API_ROUTES.biodata.resumes}`,
+            token,
+            requestId,
+          )
         : Promise.resolve({ status: 200, data: [] as ResumeFile[] }),
     ]);
 

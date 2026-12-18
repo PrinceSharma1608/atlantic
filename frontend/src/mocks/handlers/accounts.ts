@@ -48,7 +48,7 @@ function extractRegNoFromEmail(email: string): string {
 
 export function createAccountHandlers(baseUrl: string) {
   return [
-    http.post(`${baseUrl}/accounts/signup/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/signup/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as { email?: string };
       const email = (body.email ?? "").trim().toLowerCase();
@@ -79,7 +79,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "Password sent successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/accounts/logon/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/logon/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as {
         email?: string;
@@ -107,7 +107,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ token: createMockJwt(account) }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/accounts/resetpw/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/resetpw/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as { email?: string };
       const email = (body.email ?? "").trim().toLowerCase();
@@ -128,7 +128,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "OTP sent successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/accounts/validate/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/validate/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as {
         email?: string;
@@ -150,7 +150,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "OTP validated successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/accounts/newpw/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/newpw/`, async ({ request }) => {
       await mockDelay();
       const body = (await request.json().catch(() => ({}))) as {
         email?: string;
@@ -179,7 +179,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "Password changed successfully" }, { status: 200 });
     }),
 
-    http.get(`${baseUrl}/accounts/me/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/accounts/me/`, async ({ request }) => {
       await mockDelay();
       const account = findAccountFromAuthHeader(request);
       if (!account) {
@@ -194,7 +194,7 @@ export function createAccountHandlers(baseUrl: string) {
       });
     }),
 
-    http.post(`${baseUrl}/accounts/change-password/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/accounts/change-password/`, async ({ request }) => {
       await mockDelay();
       const account = findAccountFromAuthHeader(request);
       if (!account) {
@@ -214,7 +214,7 @@ export function createAccountHandlers(baseUrl: string) {
       return HttpResponse.json({ message: "Password updated successfully" }, { status: 200 });
     }),
 
-    http.post(`${baseUrl}/accounts/logout/`, async () => {
+    http.post(`${baseUrl}/api/accounts/logout/`, async () => {
       return HttpResponse.json({ message: "Logged out" }, { status: 200 });
     }),
   ];

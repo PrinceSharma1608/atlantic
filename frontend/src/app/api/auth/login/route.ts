@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { API_ROUTES } from "@/lib/api/routes";
 import type { LogonResponseDto } from "@/types/api";
 import { resolveUserFromToken } from "@/lib/auth/session";
 import {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
   try {
     const loginRes = await forwardToBackend({
       request,
-      targetPath: "/accounts/logon/",
+      targetPath: API_ROUTES.accounts.logon,
       requestId,
       body: bounded.body,
       contentType: "application/json",

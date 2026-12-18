@@ -1,37 +1,36 @@
 /**
  * Single source of truth for all backend API paths.
- * Verified against `atlan/urls.py` in `github.com/PrinceSharma1608/atlantic`:
- * - Biodata mounts at `/biodata/`
- * - Student placements mount at `/placements/` (doc used `/api/placement/`)
- * - TPO management mounts at `/tpo/` (doc used `/api/tpo/`)
+ * Verified against `atlan/urls.py` after merging `origin/main` (`8ac06e1`):
+ * all Django apps (`accounts`, `biodata`, `placements`, `tpo`, `dash`) mount under `/api/`.
  */
 export const API_ROUTES = {
   accounts: {
-    signup: "/accounts/signup/",
-    logon: "/accounts/logon/",
-    resetpw: "/accounts/resetpw/",
-    validate: "/accounts/validate/",
-    newpw: "/accounts/newpw/",
-    me: "/accounts/me/",
-    changePassword: "/accounts/change-password/",
+    signup: "/api/accounts/signup/",
+    logon: "/api/accounts/logon/",
+    resetpw: "/api/accounts/resetpw/",
+    validate: "/api/accounts/validate/",
+    newpw: "/api/accounts/newpw/",
+    me: "/api/accounts/me/",
+    changePassword: "/api/accounts/change-password/",
+    logout: "/api/accounts/logout/",
   },
   biodata: {
-    personal: "/biodata/personal/",
-    academic: "/biodata/academic/",
-    qualifications: "/biodata/qualifications/",
-    degrees: "/biodata/degrees/",
-    programs: "/biodata/programs/",
-    resumes: "/biodata/resumes/",
+    personal: "/api/biodata/personal/",
+    academic: "/api/biodata/academic/",
+    qualifications: "/api/biodata/qualifications/",
+    degrees: "/api/biodata/degrees/",
+    programs: "/api/biodata/programs/",
+    resumes: "/api/biodata/resumes/",
   },
   placements: {
-    jobs: "/placements/jobs/",
-    apply: (jobId: number) => `/placements/jobs/${jobId}/apply/`,
+    jobs: "/api/placement/jobs/",
+    apply: (jobId: number) => `/api/placement/jobs/${jobId}/apply/`,
   },
   tpo: {
-    createJob: "/tpo/jobs/create/",
-    jobs: "/tpo/jobs/",
-    manageJob: (jobId: number) => `/tpo/jobs/${jobId}/manage/`,
-    applicants: (jobId: number) => `/tpo/jobs/${jobId}/applicants/`,
+    createJob: "/api/tpo/jobs/create/",
+    jobs: "/api/tpo/jobs/",
+    manageJob: (jobId: number) => `/api/tpo/jobs/${jobId}/manage/`,
+    applicants: (jobId: number) => `/api/tpo/jobs/${jobId}/applicants/`,
   },
   files: {
     upload: "/files/",

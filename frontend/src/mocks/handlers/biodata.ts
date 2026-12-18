@@ -45,7 +45,7 @@ const QUAL_TYPES = new Set([
 
 export function createBiodataHandlers(baseUrl: string) {
   return [
-    http.get(`${baseUrl}/biodata/personal/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/personal/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -53,7 +53,7 @@ export function createBiodataHandlers(baseUrl: string) {
       return HttpResponse.json(scoped.personal);
     }),
 
-    http.post(`${baseUrl}/biodata/personal/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/biodata/personal/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -149,14 +149,14 @@ export function createBiodataHandlers(baseUrl: string) {
       });
     }),
 
-    http.get(`${baseUrl}/biodata/degrees/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/degrees/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
       return HttpResponse.json(getMockDb().degrees);
     }),
 
-    http.get(`${baseUrl}/biodata/programs/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/programs/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -172,7 +172,7 @@ export function createBiodataHandlers(baseUrl: string) {
       return HttpResponse.json(programs);
     }),
 
-    http.get(`${baseUrl}/biodata/academic/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/academic/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -180,7 +180,7 @@ export function createBiodataHandlers(baseUrl: string) {
       return HttpResponse.json(scoped.academic);
     }),
 
-    http.post(`${baseUrl}/biodata/academic/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/biodata/academic/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -310,7 +310,7 @@ export function createBiodataHandlers(baseUrl: string) {
       }
     }),
 
-    http.get(`${baseUrl}/biodata/qualifications/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/qualifications/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -318,7 +318,7 @@ export function createBiodataHandlers(baseUrl: string) {
       return HttpResponse.json(scoped.qualifications);
     }),
 
-    http.post(`${baseUrl}/biodata/qualifications/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/biodata/qualifications/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -505,7 +505,7 @@ export function createBiodataHandlers(baseUrl: string) {
       }
     }),
 
-    http.delete(`${baseUrl}/biodata/qualifications/`, async ({ request }) => {
+    http.delete(`${baseUrl}/api/biodata/qualifications/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -528,7 +528,7 @@ export function createBiodataHandlers(baseUrl: string) {
       });
     }),
 
-    http.get(`${baseUrl}/biodata/resumes/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/biodata/resumes/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -536,7 +536,7 @@ export function createBiodataHandlers(baseUrl: string) {
       return HttpResponse.json(scoped.resumes);
     }),
 
-    http.post(`${baseUrl}/biodata/resumes/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/biodata/resumes/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -569,7 +569,7 @@ export function createBiodataHandlers(baseUrl: string) {
       });
     }),
 
-    http.delete(`${baseUrl}/biodata/resumes/`, async ({ request }) => {
+    http.delete(`${baseUrl}/api/biodata/resumes/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;

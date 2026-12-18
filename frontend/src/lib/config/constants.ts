@@ -13,11 +13,11 @@ export const NOTIFICATION_POLL_INTERVAL_MS = 45_000;
 export const DEFAULT_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 
 export const ALLOWED_PROXY_PREFIXES = [
-  "/accounts/",
-  "/biodata/",
-  "/placements/",
-  "/tpo/",
-  "/dash/",
+  "/api/accounts/",
+  "/api/biodata/",
+  "/api/placement/",
+  "/api/tpo/",
+  "/api/dash/",
   "/files/",
   "/students/me/dashboard/",
   "/applications/",

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch, authFetch } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
 import { useResetPasswordStore } from "@/features/auth/stores/reset-password-store";
 import type { User } from "@/types/domain";
 
@@ -92,7 +93,7 @@ export function useChangePasswordMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { currentPassword: string; newPassword: string }) =>
-      apiFetch<{ message: string }>("/accounts/change-password/", {
+      apiFetch<{ message: string }>(API_ROUTES.accounts.changePassword, {
         method: "POST",
         body: input,
       }),

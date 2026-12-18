@@ -1,0 +1,604 @@
+ATLANTIX — BIODATA API DOCUMENTATION
+===================================
+Version: 1.0 | 14 December 2026
+Audience: Frontend developers, backend developers and QA
+Base path: /biodata/ (NOT /api/biodata/)
+
+Basis: corrected biodata/services.py, supplied biodata/views.py and the
+confirmed PostgreSQL schema. The base path above is specified by the project
+owner. This document describes the implemented service contract, not a live
+API test report. Examples use synthetic data and illustrative database IDs.
+
+CONTENTS
+1. Common request and response contract
+2. Personal details
+3. Current academic details and semester SGPA
+4. Previous qualifications and supporting documents
+5. Degrees and programs
+6. Resumes
+7. File manager integration and database relationships
+8. Frontend integration rules and errors
+9. Implementation limitations and deployment checks
+
+1. COMMON REQUEST AND RESPONSE CONTRACT
+---------------------------------------
+Host: use the configured backend origin, e.g. http://localhost:8000 locally.
+No host or production deployment URL is assumed in this documentation.
+All endpoint paths include their trailing slash. Do not prepend /api/.
+
+Endpoint                        Supported application methods
+/biodata/personal/              GET, POST
+/biodata/academic/              GET, POST
+/biodata/qualifications/        GET, POST, DELETE
+/biodata/degrees/               GET
+/biodata/programs/              GET
+/biodata/resumes/               GET, POST, DELETE
+
+All requests require a valid student access JWT:
+    Authorization: Bearer <access_token>
+    Accept: application/json
+For POST also send:
+    Content-Type: application/json
+
+The view uses JWTStatelessUserAuthentication and IsAuthenticated. The JWT
+must contain role="student" and user_id identifying the student's reg_no.
+The student must exist and have is_active=True. TPOs cannot use these routes.
+Do not include a registration number in a request to select a student.
+The authenticated identity, not a client-supplied reg_no, determines ownership.
+The existing login API supplies the JWT; use the access token, not a refresh token.
+
+GET: no JSON body. Returns the requested record or list, not a common
+     {data: ...} wrapper.
+POST: send a JSON object. Partial objects are supported. POST is also used to
+      complete previously saved biodata; PUT and PATCH are not implemented.
+DELETE: send the required ID in the URL query string. No JSON body is needed.
+HEAD/OPTIONS may be supplied by DRF. Other unsupported application methods
+normally return 405 after applicable authentication/permission checks.
+
+Successful GET, POST and DELETE methods return HTTP 200, including creation.
+There is no 201 or 204 success response in the current views.
+
+NULL-ONLY FIELD RULE (personal, academic and qualification scalar fields)
+Existing DB value     Incoming value          Outcome
+NULL                  valid non-null          validated and saved
+NULL                  absent or null          unchanged
+NULL                  invalid non-null        400; no partial write
+non-NULL              any value               silently ignored
+
+A database value of 0, false or an empty string is NOT NULL. It is locked
+by the current code. Sending null cannot clear a populated field. A blank
+string is not a substitute for null; blank strings are rejected for new
+validated text fields. Unrecognized and protected keys are ignored by the
+service whitelist, not treated as errors. Locked fields are skipped before
+validation, so even an invalid value submitted for a locked field is ignored.
+This applies to the whitelisted scalar fields, not required selectors such as
+qualification_id, nor to the structural validation of arrays such as file_ids.
+
+Corrections to existing personal data, SGPAs and backlogs are handled by TPO
+workflows, which are not provided by this student app. Verified qualifications
+are completely locked. Unverified qualifications may be deleted and recreated.
+There is no overall personal/academic verification lock in the supplied code:
+profile_verified is read-only, but NULL fields and new SGPAs can still be filled.
+
+POST responses report updated_fields for fields actually saved. A successful
+response with an empty updated_fields list is a legitimate no-op. The service
+does not report ignored field names. Re-fetch GET to confirm final state.
+Write services use transaction.atomic and lock the active student row. If an
+accepted field fails validation, the transaction rolls back all its DB writes.
+Future TPO and file-manager write operations must coordinate their locks too.
+
+Data conventions:
+- JSON null = missing/unfilled data, except fields with configured defaults.
+- Date: YYYY-MM-DD. Timestamp: ISO 8601 as rendered by DRF; offsets may vary.
+- IDs are integers; reg_no is a string. Integer validators also accept strings
+  consisting of digits (optional minus sign), subject to each field range.
+- Decimal validators accept numeric values or decimal strings, require finite
+  values, and reject more than two decimal places (including trailing zeros
+  when passed as strings). Boolean values are not accepted as numbers.
+- Decimal fields returned directly from ORM values are normally rendered as
+  JSON numbers by the default DRF renderer. Custom renderer settings may differ.
+  Do not assume trailing zeros will be preserved in JSON (9.40 may be 9.4).
+- Boolean values must be true or false, not 0/1 or strings.
+- Text validators trim surrounding whitespace, reject blank strings and
+  enforce the maximum length. Regex validators do not trim or normalize input.
+- No frontend-provided profile completion percentage is stored. Compute it
+  on the frontend; there is no backend completion endpoint or mandatory-field
+  completeness check for the entire profile.
+
+2. PERSONAL DETAILS
+-------------------
+GET /biodata/personal/
+Purpose: retrieve student identity and personal fields.
+No query parameters or request body are required.
+
+Example response (200):
+{
+  "reg_no": "2427030001",
+  "name": "Sample Student",
+  "email": "sample.2427030001@muj.manipal.edu",
+  "personal_email": null,
+  "phone_no": "9876543210",
+  "whatsapp_no": null,
+  "date_of_birth": "2005-08-16",
+  "gender": null,
+  "aadhaar_no": null,
+  "pan_no": null
+}
+
+reg_no, name and email come from students; the remaining fields come from
+student_personal. If the personal record does not exist, all its fields return
+null without creating a row. A missing name is also returned as null.
+Aadhaar/PAN, when stored, are decrypted and masked before returning; e.g.
+"********1234" for Aadhaar and "******123X" for PAN. Never expect the original
+identifier or ciphertext in a normal GET response.
+
+POST /biodata/personal/
+Purpose: fill currently NULL personal fields. No required JSON keys.
+Accepted JSON keys and validation:
+name            string, trimmed, 1–150 chars; stored in students
+personal_email  string, max 254 chars, Django email validation
+phone_no        string, exactly 10 ASCII digits; starts with 6, 7, 8 or 9
+whatsapp_no     same as phone_no
+date_of_birth  string, YYYY-MM-DD; valid calendar date, not in the future
+gender         string, trimmed, 1–20 chars; no fixed allowed-value list
+aadhaar_no     string, regex [2-9][0-9]{11}; optional
+pan_no         string, regex [A-Z]{5}[0-9]{4}[A-Z]; optional, uppercase
+
+The phone format is for Indian 10-digit mobile numbers; do not send +91,
+spaces or dashes. Aadhaar/PAN regex checks format only, not authenticity or
+Aadhaar checksum. The service encrypts valid identifiers using Fernet and
+stores ciphertext. A persistent FIELD_ENCRYPTION_KEY is required.
+
+Example request:
+{
+  "name": "Sample Student",
+  "personal_email": "student@example.com",
+  "whatsapp_no": "9123456780",
+  "gender": "Male"
+}
+Example response, assuming name is already stored and other fields are NULL:
+{
+  "message": "Personal details saved",
+  "updated_fields": ["personal_email", "whatsapp_no", "gender"]
+}
+
+Name can be entered only if missing from the original signup/master lookup.
+reg_no and email (university email) are read-only. Password, is_active and
+all other fields are ignored. No address, nationality, category or PwD fields
+are implemented. If no eligible personal field is saved, no new personal row
+is created; updating name alone does not create one. An empty object returns
+200 with updated_fields: []. No DELETE operation exists for this section.
+
+3. CURRENT ACADEMIC DETAILS AND SEMESTER SGPA
+--------------------------------------------
+GET /biodata/academic/
+Purpose: retrieve current university academic information and semester results.
+No query parameters or request body are required.
+
+Example response (200):
+{
+  "reg_no": "2427030001",
+  "program_id": 12,
+  "degree_id": 4,
+  "degree_code": "BTECH",
+  "degree_name": "Bachelor of Technology",
+  "specialization": "Computer Science and Engineering",
+  "mode": "REGULAR",
+  "admission_year": 2024,
+  "graduation_year": 2028,
+  "cgpa": null,
+  "active_backlogs": 0,
+  "total_backlogs": 0,
+  "lateral_entry": false,
+  "education_gap_years": 0,
+  "profile_verified": 0,
+  "verified_at": null,
+  "semester_results": [
+    {"semester": 1, "sgpa": 9.33},
+    {"semester": 2, "sgpa": null},
+    {"semester": 3, "sgpa": 9.05}
+  ]
+}
+
+Degree details are derived from the selected program's foreign keys. They
+are not independently entered or saved for a student. If there is no academic
+row, all academic/degree fields return null (including default-related fields)
+and semester_results is normally []. If an academic row exists, its actual
+stored values are returned. GET does not create rows or recalculate CGPA.
+
+semester_results contains actual stored rows ordered by semester ascending.
+A missing row is omitted; an existing NULL row appears with sgpa:null.
+The backend does not pre-create every semester slot or infer program length.
+The frontend should map rows by semester number and display unfilled slots
+according to the program's actual duration, not array positions.
+
+POST /biodata/academic/
+Purpose: fill missing academic fields and add new or previously NULL SGPAs.
+Accepted scalar keys (all optional and NULL-only):
+program_id          integer 1–2147483647; must reference an active program
+admission_year      integer 1900–2100
+graduation_year    integer 1900–2100; cannot precede admission_year
+lateral_entry      boolean; only saved if the existing DB value is NULL
+education_gap_years integer 0–32767; only saved if existing value is NULL
+
+New academic rows are initialized with active_backlogs=0, total_backlogs=0,
+lateral_entry=false, education_gap_years=0, profile_verified=0. As a result,
+lateral_entry and education_gap_years are usually locked from initial creation;
+only a pre-existing NULL value would let a student populate them. This is an
+explicit consequence of the default values and NULL-only rules.
+
+Always ignored as client-set fields: reg_no, cgpa, active_backlogs,
+total_backlogs, profile_verified, verified_at, degree_id, degree_code,
+degree_name, specialization and mode. Backlogs and verification belong to TPO.
+
+semester_results: optional array of objects. Missing or null = no SGPA writes.
+Each object with a non-null sgpa must contain:
+    semester: integer 1–32767 (current technical limit, not program duration)
+    sgpa: finite decimal from 0 to 10 inclusive, maximum two decimal places.
+Objects with missing/null sgpa are skipped without validating semester.
+Non-object elements or a non-array semester_results produce 400.
+Unknown keys in semester objects are ignored.
+
+Example request:
+{
+  "program_id": 12,
+  "admission_year": 2024,
+  "graduation_year": 2028,
+  "semester_results": [
+    {"semester": 1, "sgpa": 9.33},
+    {"semester": 3, "sgpa": 9.05},
+    {"semester": 5, "sgpa": 9.40}
+  ]
+}
+Example response for previously missing fields and semesters:
+{
+  "message": "Academic details saved",
+  "updated_fields": ["program_id", "admission_year", "graduation_year"],
+  "inserted_semesters": [1, 3, 5]
+}
+
+SGPA storage rules (critical):
+- student_semester_results has the composite key (reg_no, semester).
+- Every supplied SGPA is stored against its explicit semester number.
+- A missing semester row is inserted. An existing NULL SGPA is filled.
+- An existing non-NULL SGPA is never overwritten by a student, even if the
+  new SGPA is invalid. Semester identifier itself must still be valid.
+- Duplicate semester entries: the first valid non-null write wins; subsequent
+  entries for that semester are ignored once it is populated.
+- Out-of-order input is supported. The response's inserted_semesters is in
+  successful processing order, not necessarily numeric order.
+- A missing/null SGPA never clears a stored grade or creates a placeholder.
+- inserted_semesters includes BOTH inserted rows and filled NULL placeholders.
+- The academic parent row is saved before semester writes when necessary.
+- The full POST is atomic; an invalid new grade rolls back all writes from it.
+
+Concrete example:
+Before: semester 1=9.33, 2=NULL, 3=NULL, 4=8.90, 5 missing.
+Send:
+{
+  "semester_results": [
+    {"semester": 5, "sgpa": 9.40},
+    {"semester": 1, "sgpa": 9.99},
+    {"semester": 3, "sgpa": 9.05}
+  ],
+  "cgpa": 9.99
+}
+After: semester 1=9.33, 2=NULL, 3=9.05, 4=8.90, 5=9.40.
+Response: {"message":"Academic details saved","updated_fields":[],
+           "inserted_semesters":[5,3]}
+There is no shifting of grades into earlier empty semesters.
+
+CGPA calculation: the server invokes calculate_cgpa() only after at least
+one new SGPA is saved. The function reads a mapping {semester: sgpa} excluding
+NULL grades. The official credit-weighted formula is intentionally a TODO;
+it currently returns None. No new CGPA is calculated and an existing CGPA is
+preserved, even when grades are added. Manual CGPA input is always ignored.
+Do not show an old stored CGPA as freshly recalculated. Once the official
+formula is implemented it must use the actual semester/credit mapping.
+No semester credits are currently stored or accepted. No DELETE for academics.
+
+4. PREVIOUS QUALIFICATIONS AND SUPPORTING DOCUMENTS
+--------------------------------------------------
+GET /biodata/qualifications/
+Purpose: retrieve all previous qualifications of the authenticated student.
+No query parameters or body required. Returns a JSON array; [] if none.
+Ordering: passing_year ascending (NULL last), then qualification_id ascending.
+Each qualification contains its own documents array, ordered by upload time.
+
+Example response:
+[
+  {
+    "qualification_id": 15,
+    "qualification_type": "CLASS_10",
+    "qualification_title": null,
+    "institution_name": "Sample School",
+    "board_or_university": "CBSE",
+    "admission_year": null,
+    "passing_year": 2022,
+    "percentage": 94.5,
+    "cgpa": null,
+    "cgpa_scale": null,
+    "verified": 0,
+    "updated_at": "2026-12-14T10:00:00Z",
+    "documents": [
+      {
+        "file_id": 101,
+        "file_name": "marksheet.pdf",
+        "file_type": "application/pdf",
+        "file_size": 204800,
+        "uploaded_at": "2026-12-14T09:55:00Z"
+      }
+    ]
+  }
+]
+
+verified is 0 (unverified) or 1 (verified). Missing optional values are null.
+Documents are metadata, not binary content or public links. If no document
+mappings exist, documents is []. file_size is in bytes and may be null;
+file_type is MIME type and may be null. file_ref is not exposed.
+
+POST /biodata/qualifications/
+Two modes use the same endpoint:
+A. Create: omit qualification_id (or send null). qualification_type and a
+   nonempty file_ids array are REQUIRED. All other fields are optional.
+B. Update: provide qualification_id. Only that student's existing record can
+   be selected. Fill missing fields and/or attach additional owned files.
+   No requirement to resubmit existing data or documents.
+
+Accepted keys:
+qualification_id       integer 1–9223372036854775807; update selector
+qualification_type     exact uppercase enum; required for new record only
+qualification_title    trimmed string, 1–150 chars
+institution_name       trimmed string, 1–200 chars
+board_or_university    trimmed string, 1–200 chars
+admission_year         integer 1900–2100
+passing_year           integer 1900–2100; >= admission_year when both present
+percentage             decimal 0–100 inclusive, up to two decimal places
+cgpa                   decimal 0–999.99 inclusive, up to two decimal places
+cgpa_scale             decimal 0.01–999.99 inclusive, up to two decimal places
+file_ids               array of existing positive file IDs (bigint range)
+
+Supported qualification_type values (case-sensitive):
+CLASS_10, CLASS_12, DIPLOMA, UG, PG, PHD, OTHER.
+Only one CLASS_10 and one CLASS_12 per student. Repeating create for those
+types is rejected; use the existing qualification_id to complete it.
+Other types can have multiple records. Type cannot change after creation.
+Previous qualification CGPA is user-entered (unlike current university CGPA).
+When both cgpa and cgpa_scale exist, CGPA must not exceed scale. The current
+implementation does not require both together, nor force percentage and CGPA
+to be mutually exclusive. No specific marksheet type is enforced by biodata.
+Years/CGPA cross-field checks run when related fields are actually updated.
+
+Create example:
+{
+  "qualification_type": "CLASS_10",
+  "institution_name": "Sample School",
+  "board_or_university": "CBSE",
+  "passing_year": 2022,
+  "percentage": 94.5,
+  "file_ids": [101, 102]
+}
+Response (200):
+{
+  "message": "Qualification saved",
+  "qualification_id": 15,
+  "updated_fields": ["institution_name", "board_or_university", "passing_year", "percentage"],
+  "attached_files": [101, 102]
+}
+qualification_id and qualification_type are set on creation but not included
+in updated_fields. The server initializes verified=0 and updated_at.
+
+Update example:
+{"qualification_id": 15, "admission_year": 2021}
+Response (assuming field was NULL):
+{"message":"Qualification saved","qualification_id":15,
+ "updated_fields":["admission_year"],"attached_files":[]}
+
+Attach documents later:
+{"qualification_id": 15, "file_ids": [103, 103]}
+Response (assuming 103 is owned and not already linked):
+{"message":"Qualification saved","qualification_id":15,
+ "updated_fields":[],"attached_files":[103]}
+Duplicates are deduplicated; already linked files are not listed as newly
+attached. Existing record updated_at is refreshed if new scalar fields were
+saved or a nonempty file_ids list was supplied (even if already linked).
+
+File rules:
+- Files must already exist in the master files table and uploaded_by_student
+  must equal the authenticated reg_no. A missing/foreign file returns 400.
+- Duplicate file IDs are deduplicated, preserving first occurrence order.
+- Missing/null file_ids is treated as []. Non-array values return 400.
+- Creation without supporting documents returns 400. An existing unverified
+  qualification may be completed without providing file_ids again; the service
+  does not re-enforce minimum document count on existing records.
+- File IDs are attached using qualification_documents; not copied to storage.
+- reg_no, verified, updated_at and arbitrary extra fields cannot be set.
+- For verified qualifications, POST returns 200 without processing other fields:
+  {"message":"Qualification already verified","qualification_id":15,
+   "updated_fields":[],"attached_files":[]}
+- Selecting another student's or nonexistent qualification returns 404.
+
+DELETE /biodata/qualifications/?qualification_id=15
+Required query parameter: qualification_id (positive bigint). No JSON body.
+Deletes an owned, unverified qualification and its document mapping rows.
+Success: {"message":"Qualification deleted","qualification_id":15}
+Missing/invalid ID -> 400. Missing or foreign qualification -> 404.
+Verified qualification -> 403, no changes.
+Master file records and actual cloud files remain. Other mappings remain.
+There is no standalone document unlink endpoint in the current biodata app.
+
+5. DEGREES AND PROGRAMS
+-----------------------
+GET /biodata/degrees/
+Returns all degree master rows, ordered by level then degree_name.
+No body or query parameters required. Example response:
+[
+  {"degree_id":4,"degree_code":"BTECH",
+   "degree_name":"Bachelor of Technology","level":"UG"}
+]
+All entries are read-only to students. [] is possible if the master is empty.
+
+GET /biodata/programs/
+GET /biodata/programs/?degree_id=4
+Returns only active programs, optionally filtered by degree_id.
+degree_id is optional; if omitted all active programs are returned.
+When supplied it must be integer 1–2147483647; blank, nonnumeric, negative
+and out-of-range values return 400. A valid but nonexistent degree returns [].
+Ordering: degree_name then specialization.
+Example response:
+[
+  {"program_id":12,"degree_id":4,"specialization":"Computer Science and Engineering",
+   "mode":"REGULAR","degree_code":"BTECH","degree_name":"Bachelor of Technology"}
+]
+Use the actual program_id from this response in the academic POST, not the
+selected degree_id or specialization text. No POST or DELETE for either master.
+Both endpoints are still restricted to active students with valid JWTs.
+
+6. RESUMES
+----------
+GET /biodata/resumes/
+Returns the authenticated student's linked resume files ordered by uploaded_at
+descending. No query parameters or body required; [] if no resumes.
+Example response:
+[
+  {"file_id":105,"file_name":"resume.pdf","file_type":"application/pdf",
+   "file_size":145200,"uploaded_at":"2026-12-14T10:00:00Z"}
+]
+Multiple resumes are allowed. There is no primary/default resume flag.
+No binary file content or download URL is returned by this endpoint.
+
+POST /biodata/resumes/
+Required JSON key: file_ids, a nonempty array of existing owned file IDs.
+Example request: {"file_ids":[105,106]}
+Success: {"message":"Resumes saved","attached_files":[105,106]}
+The file ownership and integer validation rules are the same as qualification
+file_ids. Missing, null or empty arrays return 400. A non-array also returns
+400. All IDs must be valid and owned before mappings are created. Duplicate
+IDs and existing mappings are ignored. If all files were linked already,
+returns 200 with attached_files:[]. No file upload occurs here.
+
+DELETE /biodata/resumes/?file_id=105
+Required query parameter: file_id, positive bigint. No JSON body.
+Success: {"message":"Resume deleted","file_id":105}
+Missing/invalid ID -> 400. No owned resume mapping -> 404.
+Only the student's resume mapping is removed. The file master row and its
+cloud object remain; qualification mappings and other references are unaffected.
+
+7. FILE MANAGER INTEGRATION AND DATABASE RELATIONSHIPS
+-----------------------------------------------------
+The following tables participate in these APIs:
+students(reg_no) -> student_personal(reg_no), one-to-one
+students(reg_no) -> student_academics(reg_no), one-to-one
+student_academics(reg_no) -> student_semester_results(reg_no, semester), one-to-many
+student_academics(program_id) -> programs(program_id) -> degrees(degree_id)
+students(reg_no) -> student_qualifications(qualification_id), one-to-many
+student_qualifications(qualification_id) -> qualification_documents -> files(file_id)
+students(reg_no) -> student_resumes -> files(file_id)
+
+files is the centralized master table for uploaded files across roles.
+It holds file_id, file_ref, file_name, file_type, file_size, uploader fields
+and uploaded_at. file_ref will hold a durable storage identifier (e.g. a
+private Google Drive file ID if that backend is chosen). It is not a signed
+URL and is intentionally not included in the Biodata responses.
+qualification_documents composite PK: (qualification_id, file_id).
+student_resumes composite PK: (reg_no, file_id).
+
+Expected frontend workflow once File Manager is implemented:
+1. Upload the file to the separate authenticated File Manager endpoint.
+2. Receive its file_id from the master files table.
+3. Send that ID in file_ids to the qualifications or resumes POST endpoint.
+4. Retrieve metadata via the appropriate Biodata GET.
+5. Request the actual file using the separate authorized download mechanism.
+
+The actual File Manager routes, upload response schema, size/type limits,
+malware screening, storage credentials and download/deletion behavior have
+not been implemented in the supplied Biodata files. Google Drive is under
+consideration, not a confirmed implemented storage backend. Do not assume
+that a file upload endpoint already exists. Biodata only links database rows
+and checks uploader ownership; it does not verify cloud object existence,
+scan contents or enforce that a document is a PDF/mark sheet/resume. One file
+can currently be linked to multiple qualifications and resumes. Physical file
+cleanup must check all references and verified-record protection before deletion.
+Do not use public Drive links for real student documents.
+
+8. FRONTEND INTEGRATION RULES AND ERRORS
+---------------------------------------
+Suggested UI behavior (not additional server validation):
+- On load, GET the relevant section and populate fields using returned keys.
+- Disable existing non-null fields; 0 and false are populated, not empty.
+- Submit only new fields; sending the entire object is tolerated but unnecessary.
+- For SGPAs, key inputs by semester and not by the index in the GET array.
+- Treat masked Aadhaar/PAN as populated; do not try to resubmit masks.
+- Allow deletion only for unverified qualifications and owned resume mappings.
+- Keep track of qualification_id for updates; otherwise POST creates a record.
+- Re-fetch the section after a successful mutation and use persisted values as
+  source of truth. Do not assume that every submitted key was accepted.
+- Use degrees/programs dropdowns and actual database IDs.
+- Calculate completion locally. Optional Aadhaar/PAN need not count toward
+  mandatory completion. The exact mandatory completion field list is a frontend
+  product decision; it is not enforced by a global server completeness check.
+
+HTTP status      Meaning
+200              Success, including no-op and verified qualification POST
+400              Validation error, invalid IDs/inputs or malformed JSON
+401              Missing/invalid/expired access JWT (SimpleJWT default behavior)
+403              Non-student/invalid identity, or verified qualification deletion
+404              Missing/inactive student, missing/foreign selected qualification,
+                 or missing/foreign resume mapping
+405              Unsupported application HTTP method
+415              Unsupported request media type, when applicable
+500              Unexpected server/DB/configuration error; not an intended
+                 validation response
+
+Field validation errors use DRF ValidationError with the relevant field key.
+Examples (default DRF rendering):
+{"phone_no":"Invalid format"}
+{"sgpa":"Must be between 0 and 10"}
+{"program_id":"Invalid or inactive program"}
+{"file_ids":"Invalid or unauthorized file"}
+{"file_ids":"Supporting document required"}
+{"qualification_type":"Qualification already exists"}
+Non-object POST error from validate_payload is normally a JSON array:
+["Expected a JSON object"]
+NotFound/PermissionDenied normally return a detail object:
+{"detail":"Qualification not found"}
+{"detail":"Verified qualification cannot be deleted"}
+{"detail":"Student access only"}
+{"detail":"Student not found"}
+Authentication, parser and unsupported-method error wording is generated by
+DRF/SimpleJWT and can depend on settings/version. Do not hardcode exact error
+message strings in the client; use HTTP status plus the supplied details.
+The current implementation has no custom uniform error envelope.
+
+9. IMPLEMENTATION LIMITATIONS AND DEPLOYMENT CHECKS
+--------------------------------------------------
+The following items are deliberately not represented as completed features:
+- Official CGPA formula and semester-specific credit mapping: TODO.
+- Program-specific semester count validation: absent (current upper bound 32767).
+- Complete placeholder rows for all semesters: not automatically generated.
+- File upload/download/cloud cleanup: separate File Manager pending.
+- TPO correction/verification endpoints: separate future workflow.
+- Frontend completion computation: no backend completion API.
+- Swagger request/response schema annotations: not supplied with these views.
+- Live test results, latency, DB query counts and security testing: not verified.
+
+Required configuration/compatibility checks:
+- Project URL include must mount biodata.urls at "biodata/". The actual root
+  urls.py was not supplied; this document uses the owner's corrected base path.
+- views.py imports .services (plural), so use biodata/services.py.
+- Verify inspectdb-generated model names, foreign-key attributes, and genuine
+  composite primary keys match the service queries. Models were not supplied
+  for verification. An incorrect primary key mapping can break writes/deletes.
+- students.name and student_academics.program_id must permit NULL as agreed.
+- student_semester_results.sgpa must allow NULL if placeholder rows are used.
+- Ensure database defaults and ORM initialization match the intended locks.
+- Install cryptography and keep FIELD_ENCRYPTION_KEY persistent and secret.
+  Existing Aadhaar/PAN values must be compatible Fernet ciphertext; plaintext,
+  a lost key or invalid ciphertext can cause a GET failure. Use a properly
+  planned data migration if old identifiers exist. Never log raw identifiers.
+- All real student records and documents require appropriate institutional
+  authorization, restricted access, retention controls and secure storage.
+- Test with synthetic data before production. Do not modify master_directory
+  or real student records as part of regression testing.
+
+END OF DOCUMENT

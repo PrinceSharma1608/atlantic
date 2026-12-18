@@ -146,7 +146,7 @@ const ALLOWED_JOB_TRANSITIONS: Record<MockPlacementJob["status"], Set<MockPlacem
 export function createPlacementHandlers(baseUrl: string) {
   return [
     // Student: GET /placements/jobs/
-    http.get(`${baseUrl}/placements/jobs/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/placement/jobs/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -165,7 +165,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // Student: GET /placements/jobs/:id/apply/
-    http.get(`${baseUrl}/placements/jobs/:id/apply/`, async ({ params, request }) => {
+    http.get(`${baseUrl}/api/placement/jobs/:id/apply/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -238,7 +238,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // Student: POST /placements/jobs/:id/apply/
-    http.post(`${baseUrl}/placements/jobs/:id/apply/`, async ({ params, request }) => {
+    http.post(`${baseUrl}/api/placement/jobs/:id/apply/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireStudent(request);
       if (auth.error) return auth.error;
@@ -367,7 +367,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: GET /tpo/jobs/
-    http.get(`${baseUrl}/tpo/jobs/`, async ({ request }) => {
+    http.get(`${baseUrl}/api/tpo/jobs/`, async ({ request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;
@@ -392,7 +392,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: POST /tpo/jobs/create/
-    http.post(`${baseUrl}/tpo/jobs/create/`, async ({ request }) => {
+    http.post(`${baseUrl}/api/tpo/jobs/create/`, async ({ request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;
@@ -473,7 +473,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: PATCH /tpo/jobs/:id/manage/
-    http.patch(`${baseUrl}/tpo/jobs/:id/manage/`, async ({ params, request }) => {
+    http.patch(`${baseUrl}/api/tpo/jobs/:id/manage/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;
@@ -538,7 +538,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: DELETE /tpo/jobs/:id/manage/
-    http.delete(`${baseUrl}/tpo/jobs/:id/manage/`, async ({ params, request }) => {
+    http.delete(`${baseUrl}/api/tpo/jobs/:id/manage/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;
@@ -569,7 +569,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: GET /tpo/jobs/:id/applicants/
-    http.get(`${baseUrl}/tpo/jobs/:id/applicants/`, async ({ params, request }) => {
+    http.get(`${baseUrl}/api/tpo/jobs/:id/applicants/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;
@@ -643,7 +643,7 @@ export function createPlacementHandlers(baseUrl: string) {
     }),
 
     // TPO: PATCH /tpo/jobs/:id/applicants/
-    http.patch(`${baseUrl}/tpo/jobs/:id/applicants/`, async ({ params, request }) => {
+    http.patch(`${baseUrl}/api/tpo/jobs/:id/applicants/`, async ({ params, request }) => {
       await mockDelay();
       const auth = requireTpo(request);
       if (auth.error) return auth.error;

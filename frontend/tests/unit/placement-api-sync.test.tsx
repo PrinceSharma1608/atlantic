@@ -46,11 +46,11 @@ describe("Placement & TPO error normalizer", () => {
   });
 
   it("centralizes real backend URL prefixes in API_ROUTES and allows them in BFF proxy", () => {
-    expect(API_ROUTES.biodata.personal).toBe("/biodata/personal/");
-    expect(API_ROUTES.placements.jobs).toBe("/placements/jobs/");
-    expect(API_ROUTES.tpo.jobs).toBe("/tpo/jobs/");
-    expect(isAllowedProxyPath("/placements/jobs/1/apply/")).toBe(true);
-    expect(isAllowedProxyPath("/tpo/jobs/create/")).toBe(true);
+    expect(API_ROUTES.biodata.personal).toBe("/api/biodata/personal/");
+    expect(API_ROUTES.placements.jobs).toBe("/api/placement/jobs/");
+    expect(API_ROUTES.tpo.jobs).toBe("/api/tpo/jobs/");
+    expect(isAllowedProxyPath("/api/placement/jobs/1/apply/")).toBe(true);
+    expect(isAllowedProxyPath("/api/tpo/jobs/create/")).toBe(true);
   });
 });
 
