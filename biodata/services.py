@@ -3,7 +3,7 @@ import re
 
 from collections.abc import Mapping
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from cryptography.fernet import Fernet
 
@@ -90,6 +90,14 @@ QUALIFICATION_TYPES = {
 }
 
 MAX_BIGINT = 9223372036854775807
+
+SEMESTER_CREDITS = {
+    1: 20,
+    2: 20,
+    3: 25,
+    4: 24,
+    5: 24,
+}
 
 
 # ==================================================
@@ -627,22 +635,33 @@ def get_academic_details(reg_no):
 # ==================================================
 
 def calculate_cgpa(reg_no):
+    semester_gpas = StudentSemesterResults.objects.filter(
+        reg_no=reg_no,
+        sgpa__isnull=False
+    ).values_list("semester", "sgpa")
 
-    semester_gpas = dict(
-        StudentSemesterResults.objects.filter(
-            reg_no=reg_no,
-            sgpa__isnull=False
-        ).values_list("semester", "sgpa")
+    weighted_sum = Decimal("0")
+    total_credits = 0
+
+    for semester, sgpa in semester_gpas:
+        if semester not in SEMESTER_CREDITS:
+            invalid(
+                "semester_results",
+                f"Credit weight not configured for semester {semester}"
+            )
+
+        credits = SEMESTER_CREDITS[semester]
+
+        weighted_sum += Decimal(str(sgpa)) * credits
+        total_credits += credits
+
+    if total_credits == 0:
+        return None
+
+    return (weighted_sum / total_credits).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP
     )
-
-    # TODO: Define semester-wise credits.
-
-    # TODO: Map each SGPA to its respective
-    # semester credits using the semester number.
-
-    # TODO: Implement the official CGPA formula.
-
-    return None
 
 # ==================================================
 # 10. ACADEMIC DETAILS - POST
@@ -813,15 +832,20 @@ def save_academic_details(reg_no, data):
         pending_results
     )
 
-    # Recalculate CGPA only when an SGPA was saved.
+    # Recalculate CGPA and reset verification when an SGPA was saved.
     if inserted_semesters:
+        changes = {
+            "profile_verified": 0,
+            "verified_at": None,
+        }
         cgpa = calculate_cgpa(reg_no)
 
-        # Preserve existing CGPA until the formula is implemented.
         if cgpa is not None:
-            StudentAcademics.objects.filter(
-                reg_no=reg_no
-            ).update(cgpa=cgpa)
+            changes["cgpa"] = cgpa
+
+        StudentAcademics.objects.filter(
+            reg_no=reg_no
+        ).update(**changes)
 
     return {
         "message": "Academic details saved",
@@ -1337,11 +1361,8 @@ def get_programs(degree_id=None):
     if degree_id is not None:
 
         degree_id = validate_integer(
-
             degree_id,
-
             "degree_id",
-
             1
         )
 
@@ -1350,33 +1371,19 @@ def get_programs(degree_id=None):
         )
 
     return list(
-
         programs.values(
-
             "program_id",
-
             "degree_id",
-
+            "course_name",
             "specialization",
-
             "mode",
-
-            degree_code=F(
-                "degree__degree_code"
-            ),
-
-            degree_name=F(
-                "degree__degree_name"
-            )
-
+            degree_code=F("degree__degree_code"),
+            degree_name=F("degree__degree_name")
         ).order_by(
-
             "degree_name",
-
+            "course_name",
             "specialization"
-
         )
-
     )
 
 

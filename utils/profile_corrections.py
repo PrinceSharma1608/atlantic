@@ -289,8 +289,11 @@ def apply_academic(reg_no, values, semesters, verification):
 
     # An explicit official CGPA overrides the calculated provisional CGPA.
     if semester_changed and "cgpa" not in values:
-        academic.cgpa = calculate_cgpa(reg_no)
-        changes.append("cgpa")
+        cgpa = calculate_cgpa(reg_no)
+
+        if cgpa is not None:
+            academic.cgpa = cgpa
+            changes.append("cgpa")
 
     if verification is True:
         if academic.cgpa is None:

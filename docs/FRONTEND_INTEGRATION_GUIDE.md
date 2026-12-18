@@ -95,11 +95,8 @@ All paths below are relative to the backend base URL (e.g. `http://127.0.0.1:800
 | TPO Admin | `GET` | `/api/dash/tpo/` | `TpoDashboard` |
 | Student | `GET` | `/api/dash/student/` | `StudentDashboard` |
 
-#### Schema & Admin
+#### Admin
 
-- `GET /api/schema/` — OpenAPI schema (`drf-spectacular`)
-- `GET /swagger/` — Swagger UI
-- `GET /redoc/` — ReDoc UI
 - `/admin/` — Django Admin
 
 ---
@@ -399,7 +396,7 @@ Source: [biodata/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlanti
   ```
   - If no `student_personal` row exists yet, personal fields are returned as `null` without creating a row.
   - When stored, `aadhaar_no` and `pan_no` are decrypted and masked (`"********1234"`, `"******123X"`). **Frontend must never prefill masked strings back into editable inputs.**
-  - *(See Section 10.1 regarding current `FIELD_ENCRYPTION_KEY` and DB column width caveats for Aadhaar/PAN.)*
+  - *(See Section 10.1 regarding PostgreSQL column width caveats for Aadhaar/PAN.)*
 
 ---
 
@@ -475,8 +472,11 @@ Source: [biodata/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlanti
   - Array of objects `{"semester": <int 1..32767>, "sgpa": <number 0..10, max 2 decimal places>}`.
   - Entries with `sgpa: null` (or missing `sgpa`) are skipped.
   - Existing non-null SGPAs for a semester are silently ignored (locked).
-- **Important Backend Behavior (`calculate_cgpa`):**
-  - Currently `calculate_cgpa()` in `biodata/services.py` is a `# TODO` stub returning `None`, and `save_academic_details()` explicitly preserves existing `cgpa` when `calculate_cgpa()` returns `None`.
+- **Weighted CGPA Calculation (`calculate_cgpa`) & Verification Reset:**
+  - When new SGPAs are saved, `profile_verified` resets to `0` and `verified_at` resets to `null`.
+  - CGPA is recalculated as `sum(sgpa * credits) / sum(credits)` rounded `ROUND_HALF_UP` to 2 decimal places (`SEMESTER_CREDITS`: `{1: 20, 2: 20, 3: 25, 4: 24, 5: 24}`).
+  - Submitting an SGPA for a semester not in `SEMESTER_CREDITS` (e.g. semester 6+) returns `400 {"semester_results": "Credit weight not configured for semester ..."}` and rolls back.
+  - If `calculate_cgpa()` returns `None` (no non-null SGPAs), existing `cgpa` is preserved.
 - **Example Request:**
   ```json
   {
@@ -587,12 +587,13 @@ Source: [biodata/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlanti
     ]
     ```
 - `GET /api/biodata/programs/?degree_id={id}` — **Student** (`degree_id` query param optional)
-  - Returns raw JSON array of active programs ordered by `degree_name`, `specialization`:
+  - Returns raw JSON array of active programs ordered by `degree_name`, `course_name`, `specialization`:
     ```json
     [
       {
         "program_id": 14,
         "degree_id": 2,
+        "course_name": "B.Tech",
         "specialization": "CSE",
         "mode": "REGULAR",
         "degree_code": "BTECH",
@@ -600,7 +601,6 @@ Source: [biodata/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlanti
       }
     ]
     ```
-  - Note: `course_name` is not included in the returned `.values(...)` list in `biodata/services.py`; label programs using `degree_code` / `degree_name`, `specialization`, and `mode`.
 
 ---
 
@@ -1595,7 +1595,7 @@ Source: [dash/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlantic/d
 - **Caveats to Know on Student Dashboard:**
   - `announcements` is always `[]` (placeholder).
   - `verification.pending_documents` and `rejected_documents` are always `null`.
-  - `editable_applications` checks legacy `application.edit_allowed` instead of `job.edit_allowed` (see Section 10.3). Use `GET /api/placement/applications/` (`can_edit`) as the source of truth for whether an application can be edited.
+  - `editable_applications` uses `can_edit_application(application, application.job)` (matching `GET /api/placement/applications/`).
   - `profile_completion` evaluates 13 fields: `name`, `personal_email`, `phone_no`, `date_of_birth`, `gender`, `program_id`, `admission_year`, `graduation_year`, `cgpa`, `active_backlogs`, `total_backlogs`, `lateral_entry`, `education_gap_years`.
 
 ---
@@ -1862,7 +1862,7 @@ Source: [dash/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlantic/d
 | **Forgot Password** | Step 1: `POST /api/accounts/resetpw/` -> start 60s resend cooldown timer. Step 2 (optional): `POST /api/accounts/validateotp/`. Step 3: `POST /api/accounts/newpw/` -> route to Login on `200`. |
 | **Change Password** | `POST /api/accounts/change-password/`. Mode A (first-login): send `{password_change_token, new_password}`, store returned `token`, route to Dashboard. Mode B (signed in): send `{current_password, new_password}` with Bearer header, replace stored `token`. |
 | **Logout** | `POST /api/accounts/logout/`, then always clear local session/cookies/query cache (even if backend returns 401/network error). |
-| **Student Dashboard** | `GET /api/dash/student/`. Render `student_overview`, `profile_completion` checklist, `verification` badge (`profile_verified === 1`), `academic_performance`, `recommended_jobs`, `upcoming_rounds`, `upcoming_deadlines` (countdown from `seconds_remaining` + re-fetch on expiry), `pending_actions`, `recent_activity`, `placement_offers`. Do not use `editable_applications` from dashboard to gate editing (check `/api/placement/applications/`). |
+| **Student Dashboard** | `GET /api/dash/student/`. Render `student_overview`, `profile_completion` checklist, `verification` badge (`profile_verified === 1`), `academic_performance`, `recommended_jobs`, `upcoming_rounds`, `upcoming_deadlines` (countdown from `seconds_remaining` + re-fetch on expiry), `pending_actions`, `recent_activity`, `placement_offers`. |
 | **My Profile — Personal** | `GET /api/biodata/personal/` & `POST /api/biodata/personal/`. Lock any field whose value is non-null (`!== null`). Render Aadhaar/PAN as read-only masked strings when non-null; show clear warning/disable Aadhaar & PAN submit until backend encryption fix is deployed (see 10.1). Only include newly filled non-empty fields in `POST`. |
 | **My Profile — Academics** | `GET /api/biodata/degrees/`, `GET /api/biodata/programs/?degree_id=...`, `GET /api/biodata/academic/`, `POST /api/biodata/academic/`. Lock non-null `program_id`, `admission_year`, `graduation_year`, `lateral_entry` (`false` is locked!), `education_gap_years` (`0` is locked!), and existing non-null semester SGPAs. `cgpa`, `backlogs`, `profile_verified` are always read-only. Re-fetch `GET` after `POST`. |
 | **My Profile — Qualifications** | `GET /api/biodata/qualifications/`, `POST /api/biodata/qualifications/`, `DELETE /api/biodata/qualifications/?qualification_id=...`. Show verified badge (`verified === 1`); hide Edit/Delete when `verified === 1`. Confirm before `DELETE`. Disable new qualification creation until file upload endpoint is available or user has `file_ids`. |
@@ -1913,23 +1913,15 @@ APPLIED ──▶ SHORTLISTED (round[0]) ──▶ ... ──▶ SHORTLISTED (ro
 
 Frontend and backend teams must account for these exact behaviors observed in the current repository before go-live:
 
-1. **Aadhaar/PAN Encryption Broken (`FIELD_ENCRYPTION_KEY` & DB Column Size):**
-   - `biodata/services.py` calls `settings.FIELD_ENCRYPTION_KEY`, which is missing from `atlan/settings.py` and `.env`.
-   - `student_personal.aadhaar_no` and `pan_no` in PostgreSQL and `database/models.py` are `varchar(12)` / `varchar(10)`, too short for Fernet ciphertext.
-   - **Frontend impact:** Until fixed on backend/DB, submitting `aadhaar_no`/`pan_no` on `POST /api/biodata/personal/` will fail with `500`. Keep Aadhaar/PAN inputs disabled or omitted until backend deploys the fix.
-2. **TPO Semester Results Update Wipes `cgpa` (`utils/profile_corrections.py`):**
-   - `calculate_cgpa()` in `biodata/services.py` returns `None` (`# TODO`). Unlike `biodata/services.py`, `apply_academic()` in `utils/profile_corrections.py` sets `academic.cgpa = calculate_cgpa(reg_no)` without checking `if cgpa is not None`.
-   - **Frontend impact:** Whenever TPO submits `changes.semester_results` in `PATCH /api/tpo/students/{reg_no}/profile/`, always include the official `changes.academic.cgpa` in the same request until `calculate_cgpa()` is implemented.
-3. **Student Dashboard `editable_applications` Uses Legacy Flag (`dash/services.py`):**
-   - `get_student_dashboard()` filters `editable_applications` using `application.edit_allowed` (always `False` on new submissions) instead of `job.edit_allowed && now < job.edit_closes_at`.
-   - **Frontend impact:** Determine editability using `can_edit` from `GET /api/placement/applications/` or `GET /api/placement/jobs/{job_id}/apply/`, not `dashboard.editable_applications`.
-4. **No Standalone File Upload / Presigned View Endpoints Yet:**
+1. **Aadhaar/PAN PostgreSQL Column Size (`student_personal`):**
+   - `FIELD_ENCRYPTION_KEY` is configured in `atlan/settings.py` / `atlan/.env` and `database/models.py` uses `TextField`, **but** the live PostgreSQL `student_personal` table may still have `aadhaar_no` as `varchar(12)` and `pan_no` as `varchar(10)` if `ALTER TABLE ... TYPE TEXT` has not been run.
+   - `decrypt_value()` also has no legacy-plaintext fallback if unencrypted values exist.
+   - **Frontend impact:** Keep Aadhaar/PAN inputs disabled until the PostgreSQL column migration to `TEXT` is verified.
+2. **Semester Credit Weights Beyond Semester 5 (`biodata/services.py`):**
+   - `SEMESTER_CREDITS` currently configures semesters `1..5` (`{1: 20, 2: 20, 3: 25, 4: 24, 5: 24}`). Submitting or updating an SGPA for semester `6+` raises a `400 ValidationError` (`"Credit weight not configured for semester ..."`).
+   - `save_academic_details()` and `apply_academic()` reset `profile_verified = 0` and `verified_at = null` whenever SGPAs change without explicit `cgpa_verified: true`, and preserve existing `cgpa` if `calculate_cgpa()` returns `None`.
+3. **No Standalone File Upload / Presigned View Endpoints Yet:**
    - `utils/filemanager.py` and `upload_resumes()`/`remove_resume_with_file()` exist in Python, and `Resumes`/`OtherQualifications` views currently only accept `file_ids` JSON. No `/files/` HTTP endpoint exists yet for uploading raw PDFs or fetching presigned view URLs.
-5. **Notification Feed & `course_name` in Programs:**
+4. **Notification Feed & `course_name` in Academic Details:**
    - No student `GET` notifications endpoint exists yet (`StudentDashboard.announcements` returns `[]`).
-   - `GET /api/biodata/programs/` does not return `course_name`; format labels from `degree_code` / `degree_name`, `specialization`, and `mode`.
-   - `GET /api/biodata/academic/` also does not return `course_name`.
-6. **OpenAPI / Swagger Warnings:**
-   - `biodata` views and `tpo` profile-correction views lack `@extend_schema` / `serializer_class`, and `AtlantixJWTAuthentication` lacks an OpenAPI extension—so `/api/schema/` omits those endpoints and Bearer auth definitions. Use **this document** and live endpoint testing as the source of truth rather than relying solely on generated `/api/schema/`.
-7. **TPO Views Minor Cleanup Needed:**
-   - `tpo/views.py` line 126 has `from accounts.Auth import AtlantixJWTAuthentication` indented inside `GenerateReport` (harmless because `ProfileCorrectionRequests` and `ManageStudentProfile` use the aliased `JWTStatelessUserAuthentication`, which is `AtlantixJWTAuthentication`, but should be cleaned up).
+   - `GET /api/biodata/academic/` does not return `course_name` (though `GET /api/biodata/programs/` does).

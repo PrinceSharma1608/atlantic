@@ -1,6 +1,5 @@
 from django.urls import path
 from . import views
-from accounts.Auth import AtlantixJWTAuthentication
 
 urlpatterns = [
     path("jobs/create/", views.CreateJobPosting.as_view()),

@@ -6,9 +6,6 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, ValidationError
 
-from drf_spectacular.utils import extend_schema
-from drf_spectacular.types import OpenApiTypes
-
 from .Auth import AtlantixJWTAuthentication, revoke_token
 from .service import (
     signup_student,
@@ -22,9 +19,6 @@ from .service import (
 )
 
 
-TAG = ["Accounts"]
-
-
 class PublicAccountView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -32,14 +26,12 @@ class PublicAccountView(APIView):
 
 class Signup(PublicAccountView):
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         return Response(signup_student(request.data), status=status.HTTP_200_OK)
 
 
 class Login(PublicAccountView):
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         try:
             return Response(login(request.data))
@@ -52,7 +44,6 @@ class Login(PublicAccountView):
 
 class resetPassword(PublicAccountView):
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         validate_payload(request.data)
         reset_pw(request.data.get("email"))
@@ -64,7 +55,6 @@ class resetPassword(PublicAccountView):
 
 class validateOTP(PublicAccountView):
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         validate_payload(request.data)
 
@@ -81,7 +71,6 @@ class validateOTP(PublicAccountView):
 class changePassword(PublicAccountView):
     """Existing forgot-password endpoint (email + OTP + new password)."""
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         if reset_password(request.data):
             return Response({"message": "Password changed successfully"})
@@ -98,7 +87,6 @@ class ChangePassword(APIView):
     authentication_classes = [AtlantixJWTAuthentication]
     permission_classes = [AllowAny]
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         validate_payload(request.data)
 
@@ -119,7 +107,6 @@ class Logout(APIView):
     authentication_classes = [AtlantixJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(request=None, responses=OpenApiTypes.OBJECT, tags=TAG)
     def post(self, request):
         revoke_token(request.auth)
         return Response({"message": "Logged out successfully"})
