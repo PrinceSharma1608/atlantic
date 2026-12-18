@@ -36,6 +36,9 @@ INSTALLED_APPS = [
    'accounts',
     'database',
     'biodata',
+    'tpo',
+    'placements',
+    'dash',
     
 ]
 
@@ -179,3 +182,10 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+
+B2_KEY_ID = os.getenv("B2_KEY_ID")
+B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY")
+B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME")
+B2_REGION = os.getenv("B2_REGION")
+B2_ENDPOINT = os.getenv("B2_ENDPOINT")
