@@ -3,6 +3,8 @@ export interface ApiErrorOptions {
   message: string;
   code?: string;
   fields?: Record<string, string[]>;
+  reasons?: string[];
+  invalidRegNos?: string[];
   requestId?: string;
   retryAfterSeconds?: number;
 }
@@ -12,6 +14,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly fields?: Record<string, string[]>;
+  readonly reasons?: string[];
+  readonly invalidRegNos?: string[];
   readonly requestId?: string;
   readonly retryAfterSeconds?: number;
 
@@ -21,6 +25,8 @@ export class ApiError extends Error {
     this.status = options.status;
     this.code = options.code;
     this.fields = options.fields;
+    this.reasons = options.reasons;
+    this.invalidRegNos = options.invalidRegNos;
     this.requestId = options.requestId;
     this.retryAfterSeconds = options.retryAfterSeconds;
   }
@@ -58,6 +64,8 @@ export interface NormalizedErrorResult {
   message: string;
   code?: string;
   fields?: Record<string, string[]>;
+  reasons?: string[];
+  invalidRegNos?: string[];
 }
 
 const SENSITIVE_LOG_KEYS = new Set([
@@ -125,9 +133,25 @@ export function normalizeErrorPayload(status: number, payload: unknown): Normali
 
   const record = payload as Record<string, unknown>;
   const code = typeof record.code === "string" ? record.code : undefined;
+  const reasons = Array.isArray(record.reasons)
+    ? record.reasons.filter((item): item is string => typeof item === "string")
+    : undefined;
+  const rawInvalid = Array.isArray(record.invalid_reg_nos)
+    ? record.invalid_reg_nos
+    : Array.isArray(record.invalidRegNos)
+      ? record.invalidRegNos
+      : undefined;
+  const invalidRegNos = rawInvalid
+    ? rawInvalid.filter((item): item is string => typeof item === "string")
+    : undefined;
 
-  // Shape 5 with explicit envelope `{ message, code?, fields? }`
-  if (typeof record.message === "string" || record.fields !== undefined) {
+  // Shape 5 with explicit envelope `{ message, code?, fields?, reasons?, invalid_reg_nos? }`
+  if (
+    typeof record.message === "string" ||
+    record.fields !== undefined ||
+    reasons !== undefined ||
+    invalidRegNos !== undefined
+  ) {
     const rawFields =
       typeof record.fields === "object" && record.fields !== null && !Array.isArray(record.fields)
         ? (record.fields as Record<string, unknown>)
@@ -140,6 +164,8 @@ export function normalizeErrorPayload(status: number, payload: unknown): Normali
       ),
       code,
       fields,
+      reasons: reasons && reasons.length > 0 ? reasons : undefined,
+      invalidRegNos: invalidRegNos && invalidRegNos.length > 0 ? invalidRegNos : undefined,
     };
   }
 
@@ -169,7 +195,15 @@ function normalizeFieldRecord(
   let hasEntries = false;
 
   for (const [rawKey, rawVal] of Object.entries(record)) {
-    if (rawKey === "code" || rawKey === "message" || rawKey === "detail" || rawKey === "requestId") {
+    if (
+      rawKey === "code" ||
+      rawKey === "message" ||
+      rawKey === "detail" ||
+      rawKey === "requestId" ||
+      rawKey === "reasons" ||
+      rawKey === "invalid_reg_nos" ||
+      rawKey === "invalidRegNos"
+    ) {
       continue;
     }
     const camelKey = snakeToCamelKey(rawKey);

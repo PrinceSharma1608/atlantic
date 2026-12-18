@@ -25,6 +25,14 @@ export function formatCtcLpa(ctcLpa: number | null): string {
   return `₹${formatted} LPA`;
 }
 
+/** Format annual CTC stored in INR (e.g. 1800000 -> "₹18.00 LPA"). */
+export function formatInrToLpa(ctcInr: number | string | null | undefined): string {
+  const num = toFiniteNumber(ctcInr);
+  if (num === null) return "Not disclosed";
+  const lpa = num / 100_000;
+  return `₹${lpa.toFixed(2)} LPA`;
+}
+
 /** Format monthly internship stipend in INR (e.g. ₹40,000 / month). */
 export function formatStipend(stipendMonthly: number | null): string {
   if (stipendMonthly === null || Number.isNaN(stipendMonthly)) return "Not disclosed";

@@ -1,85 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MotionConfig } from "framer-motion";
-import { EligibilityPanel } from "@/components/domain/EligibilityPanel";
+import { JobCard } from "@/components/domain/JobCard";
 import { StageTimeline } from "@/components/domain/StageTimeline";
 import { ResumeCard } from "@/features/resumes/components/ResumeCard";
 
 describe("Phase 2 domain components", () => {
-  it("renders per-rule eligibility pass/fail comparisons using Sprint 02 biodata fields", () => {
+  it("renders JobCard using isApplicationOpen and INR-to-LPA CTC formatting", () => {
     render(
-      <EligibilityPanel
-        eligibility={{
-          eligible: false,
-          reasons: ["Requires CGPA ≥ 9.00 (yours: 8.70)"],
-        }}
-        rules={{
-          minCgpa: 9.0,
-          maxBacklogs: 0,
-          branches: ["CSE", "IT"],
-          batches: [2028],
-          min10th: 75,
-          min12th: 75,
-        }}
-        academics={{
-          regNo: "2400000001",
-          programId: 1,
-          degreeId: 1,
-          degreeCode: "BTECH",
-          degreeName: "Bachelor of Technology",
-          specialization: "CSE",
-          mode: "Regular",
-          admissionYear: 2024,
-          graduationYear: 2028,
-          cgpa: 8.7,
-          activeBacklogs: 0,
-          totalBacklogs: 0,
-          lateralEntry: false,
-          educationGapYears: 0,
-          profileVerified: 1,
-          verifiedAt: "2026-12-01T10:00:00Z",
-          semesterResults: [{ semester: 1, sgpa: 8.7 }],
-        }}
-        qualifications={[
-          {
-            qualificationId: 1,
-            qualificationType: "CLASS_10",
-            qualificationTitle: "Secondary",
-            institutionName: "DPS Jaipur",
-            boardOrUniversity: "CBSE",
-            admissionYear: 2021,
-            passingYear: 2022,
-            percentage: 93.6,
-            cgpa: null,
-            cgpaScale: null,
-            verified: 1,
-            updatedAt: "2026-12-01T10:00:00Z",
-            documents: [],
-          },
-          {
-            qualificationId: 2,
-            qualificationType: "CLASS_12",
-            qualificationTitle: "Senior Secondary",
-            institutionName: "DPS Jaipur",
-            boardOrUniversity: "CBSE",
-            admissionYear: 2023,
-            passingYear: 2024,
-            percentage: 86.4,
-            cgpa: null,
-            cgpaScale: null,
-            verified: 1,
-            updatedAt: "2026-12-01T10:00:00Z",
-            documents: [],
-          },
-        ]}
-      />,
+      <MotionConfig reducedMotion="always">
+        <JobCard
+          job={{
+            jobId: 1,
+            companyName: "Nimbus Data",
+            jobTitle: "SDE Intern",
+            jobDescription: "Telemetry services",
+            ctc: 1800000,
+            jobDetails: { location: "Bangalore", employment_type: "Internship + PPO" },
+            eligibilityCriteria: { minCgpa: 7.5 },
+            applicationFields: [],
+            recruitmentTimeline: [{ roundId: 10, name: "DSA" }],
+            updates: [],
+            opensAt: "2026-12-01T09:00:00+05:30",
+            closesAt: "2027-12-25T23:59:00+05:30",
+            status: "PUBLISHED",
+            createdAt: "2026-12-10T10:00:00+05:30",
+            updatedAt: "2026-12-10T10:00:00+05:30",
+            isApplicationOpen: true,
+          }}
+        />
+      </MotionConfig>,
     );
 
-    expect(screen.getByText("Requires CGPA ≥ 9.00 (yours: 8.70)")).toBeInTheDocument();
-    expect(screen.getByText("Minimum CGPA")).toBeInTheDocument();
-    expect(screen.getByText("(Yours: 8.70)")).toBeInTheDocument();
-    expect(screen.getByText("Active backlogs")).toBeInTheDocument();
-    expect(screen.getByText("(Yours: 93.6%)")).toBeInTheDocument();
+    expect(screen.getByText("Nimbus Data")).toBeInTheDocument();
+    expect(screen.getByText("SDE Intern")).toBeInTheDocument();
+    expect(screen.getByText("₹18.00 LPA")).toBeInTheDocument();
+    expect(screen.getByText("Open")).toBeInTheDocument();
   });
 
   it("renders StageTimeline milestones with scheduled dates", () => {

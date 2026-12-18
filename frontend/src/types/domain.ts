@@ -10,6 +10,218 @@ export interface User {
   onboardingComplete: boolean;
 }
 
+export type JobPostingStatus = "DRAFT" | "PUBLISHED" | "CLOSED" | "COMPLETED";
+
+export type PlacementApplicationStatus =
+  | "APPLIED"
+  | "SHORTLISTED"
+  | "REJECTED"
+  | "WITHDRAWN"
+  | "SELECTED"
+  | "PLACED"
+  | "OFFER_DECLINED";
+
+export type PlacementRuleType =
+  | "UNPLACED_ONLY"
+  | "ALLOW_ALL"
+  | "PACKAGE_MULTIPLIER"
+  | "PACKAGE_INCREMENT"
+  | "MINIMUM_PACKAGE";
+
+export interface PlacementRuleConfig {
+  type: PlacementRuleType;
+  value?: number;
+}
+
+export interface EligibilityCriteriaConfig {
+  graduationBatches?: number[];
+  eligibleDegrees?: number[];
+  eligiblePrograms?: number[];
+  minCgpa?: number;
+  min10thPercentage?: number;
+  min12thPercentage?: number;
+  minDiplomaPercentage?: number;
+  maxActiveBacklogs?: number;
+  maxTotalBacklogs?: number;
+  maxEducationGapYears?: number;
+  allowLateralEntry?: boolean;
+  allowPlacedStudents?: boolean;
+  placementRule?: PlacementRuleConfig;
+}
+
+export type ApplicationFieldType =
+  | "text"
+  | "textarea"
+  | "tel"
+  | "number"
+  | "email"
+  | "url"
+  | "date"
+  | "select"
+  | "radio"
+  | "multiselect"
+  | "checkbox"
+  | "boolean";
+
+export interface ApplicationFieldConfig {
+  id: string;
+  label: string;
+  source?: "biodata" | "custom";
+  field?: string;
+  type?: ApplicationFieldType;
+  required?: boolean;
+  options?: string[];
+  value?: string | number | boolean | string[] | null;
+  readonly?: boolean;
+}
+
+export interface RecruitmentRound {
+  roundId: number;
+  name: string;
+  date?: string | null;
+}
+
+export interface PlacementJobUpdate {
+  updateId: number;
+  createdAt: string;
+  fields: ApplicationFieldConfig[];
+}
+
+export interface PlacementJob {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  jobDescription: string | null;
+  ctc: number | string | null;
+  jobDetails: Record<string, unknown>;
+  eligibilityCriteria: EligibilityCriteriaConfig;
+  applicationFields: ApplicationFieldConfig[];
+  recruitmentTimeline: RecruitmentRound[];
+  updates: PlacementJobUpdate[];
+  opensAt: string | null;
+  closesAt: string | null;
+  status: Exclude<JobPostingStatus, "DRAFT">;
+  createdAt: string;
+  updatedAt: string;
+  isApplicationOpen: boolean;
+}
+
+export interface PlacementJobListResponse {
+  totalJobs: number;
+  jobs: PlacementJob[];
+}
+
+export interface ApplyJobGetResponse {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  isEligible: boolean;
+  isApplicationOpen: boolean;
+  alreadyApplied: boolean;
+  applicationStatus: PlacementApplicationStatus | null;
+  canApply: boolean;
+  applicationFields: ApplicationFieldConfig[];
+}
+
+export interface ApplyJobPostResponse {
+  message: string;
+  applicationId: number;
+  jobId: number;
+  status: PlacementApplicationStatus;
+  appliedAt: string;
+}
+
+export interface TpoJobSummary {
+  jobId: number;
+  jobTitle: string;
+  companyName: string;
+  createdBy: string;
+  status: JobPostingStatus;
+  createdAt: string;
+  totalApplications: number;
+}
+
+export interface TpoJobListResponse {
+  totalJobs: number;
+  jobs: TpoJobSummary[];
+}
+
+export interface TpoCreateJobPayload {
+  companyName: string;
+  jobTitle: string;
+  jobDescription?: string | null;
+  ctc?: number | null;
+  jobDetails?: Record<string, unknown>;
+  eligibilityCriteria?: EligibilityCriteriaConfig;
+  applicationFields?: ApplicationFieldConfig[];
+  recruitmentTimeline?: RecruitmentRound[];
+  opensAt?: string | null;
+  closesAt?: string | null;
+  status?: "DRAFT" | "PUBLISHED";
+}
+
+export interface TpoCreateJobResponse {
+  message: string;
+  jobId: number;
+  status: "DRAFT" | "PUBLISHED";
+}
+
+export interface TpoManageJobPayload {
+  companyName?: string;
+  jobTitle?: string;
+  jobDescription?: string | null;
+  ctc?: number | null;
+  jobDetails?: Record<string, unknown>;
+  eligibilityCriteria?: EligibilityCriteriaConfig;
+  applicationFields?: ApplicationFieldConfig[];
+  recruitmentTimeline?: RecruitmentRound[];
+  opensAt?: string | null;
+  closesAt?: string | null;
+  status?: JobPostingStatus;
+}
+
+export interface TpoManageJobResponse {
+  message: string;
+  jobId: number;
+  status: JobPostingStatus;
+  updatedAt: string;
+}
+
+export interface TpoApplicantsColumn {
+  key: string;
+  label: string;
+}
+
+export type TpoApplicantRow = Record<string, string | number | boolean | string[] | null>;
+
+export interface TpoApplicantsResponse {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  totalApplications: number;
+  columns: TpoApplicantsColumn[];
+  rows: TpoApplicantRow[];
+}
+
+export interface TpoBulkApplicantActionPayload {
+  regNos: string[];
+  status: "SHORTLISTED" | "REJECTED" | "SELECTED";
+  roundId?: number | null;
+  rejectRemaining?: boolean;
+}
+
+export interface TpoBulkApplicantActionResponse {
+  message: string;
+  jobId: number;
+  status: "SHORTLISTED" | "REJECTED" | "SELECTED";
+  roundId: number | null;
+  roundName: string | null;
+  updatedCount: number;
+  rejectedRemainingCount: number;
+  updatedStudents: string[];
+  rejectedStudents: string[];
+}
+
 export type JobStatus = "open" | "closed" | "upcoming";
 export type JobType = "full_time" | "internship" | "internship_ppo";
 
@@ -36,37 +248,6 @@ export interface JobSummary {
   status: JobStatus;
   eligibility: Eligibility;
   applied: boolean;
-}
-
-export interface JobRound {
-  name: string;
-  description?: string;
-  scheduledAt: string | null;
-}
-
-export interface JobQuestion {
-  id: number;
-  label: string;
-  type: "text" | "textarea" | "select" | "boolean";
-  required: boolean;
-  options?: string[];
-}
-
-export interface EligibilityRules {
-  minCgpa: number | null;
-  maxBacklogs: number | null;
-  branches: string[];
-  batches: number[];
-  min10th: number | null;
-  min12th: number | null;
-}
-
-export interface JobDetail extends JobSummary {
-  description: string;
-  rounds: JobRound[];
-  eligibilityRules: EligibilityRules;
-  questions: JobQuestion[];
-  myApplication: Application | null;
 }
 
 export type ApplicationStatus =

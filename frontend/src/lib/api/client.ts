@@ -105,6 +105,8 @@ async function performRequest<T>(
       message: normalized.message,
       code: normalized.code,
       fields: normalized.fields,
+      reasons: normalized.reasons,
+      invalidRegNos: normalized.invalidRegNos,
       requestId,
       retryAfterSeconds: Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
     });

@@ -25,7 +25,7 @@ export function useWithdrawApplicationMutation() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.applications.all }),
-        queryClient.invalidateQueries({ queryKey: qk.jobs.all }),
+        queryClient.invalidateQueries({ queryKey: qk.placements.all }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },

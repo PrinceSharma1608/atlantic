@@ -45,7 +45,15 @@ export function createStudentHandlers(baseUrl: string) {
 
       const db = getMockDb();
       const scoped = getScopedStudentState(db, account);
-      const activeDrives = db.jobs.filter((j) => j.status === "open").length;
+      const now = Date.now();
+      const activeDrives = db.placementJobs.filter(
+        (j) =>
+          j.status === "PUBLISHED" &&
+          j.opens_at &&
+          j.closes_at &&
+          new Date(j.opens_at).getTime() <= now &&
+          now < new Date(j.closes_at).getTime(),
+      ).length;
       const unreadNotifications = scoped.notifications.filter((n) => !n.read).length;
 
       return HttpResponse.json({
@@ -78,139 +86,6 @@ export function createStudentHandlers(baseUrl: string) {
         return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       }
       return HttpResponse.json(getMockDb().cycles);
-    }),
-
-    http.get(`${baseUrl}/jobs/`, async ({ request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const url = new URL(request.url);
-      const err = checkMockError(url);
-      if (err) return err;
-
-      const scoped = getScopedStudentState(getMockDb(), account);
-      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
-      const status = url.searchParams.get("status");
-      const eligibleOnly = url.searchParams.get("eligible") === "true";
-      const jobType = url.searchParams.get("job_type");
-      const company = (url.searchParams.get("company") ?? "").trim().toLowerCase();
-      const ordering = url.searchParams.get("ordering") ?? "deadline";
-
-      let items = [...getMockDb().jobs];
-      if (q) {
-        items = items.filter(
-          (j) =>
-            j.title.toLowerCase().includes(q) ||
-            j.company.name.toLowerCase().includes(q) ||
-            j.location.toLowerCase().includes(q),
-        );
-      }
-      if (status) {
-        items = items.filter((j) => j.status === status);
-      }
-      if (eligibleOnly) {
-        items = items.filter((j) => j.eligibility.eligible);
-      }
-      if (jobType) {
-        items = items.filter((j) => j.job_type === jobType);
-      }
-      if (company) {
-        items = items.filter((j) => j.company.name.toLowerCase().includes(company));
-      }
-      if (ordering === "deadline") {
-        items.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
-      } else if (ordering === "-created") {
-        items.sort((a, b) => b.id - a.id);
-      }
-
-      const summaryList = items.map((j) => ({
-        id: j.id,
-        company: j.company,
-        title: j.title,
-        job_type: j.job_type,
-        location: j.location,
-        ctc_lpa: j.ctc_lpa,
-        stipend_monthly: j.stipend_monthly,
-        deadline: j.deadline,
-        status: j.status,
-        eligibility: j.eligibility,
-        applied: scoped.appliedJobIds.has(j.id),
-      }));
-      return HttpResponse.json(paginate(summaryList, url));
-    }),
-
-    http.get(`${baseUrl}/jobs/:id/`, async ({ params, request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const id = Number(params.id);
-      const db = getMockDb();
-      const scoped = getScopedStudentState(db, account);
-      const job = db.jobs.find((j) => j.id === id);
-      if (!job) return HttpResponse.json({ message: "Job not found" }, { status: 404 });
-      const myApplication = scoped.applications.find((a) => a.job.id === id) ?? null;
-      return HttpResponse.json({
-        ...job,
-        applied: scoped.appliedJobIds.has(job.id),
-        my_application: myApplication,
-      });
-    }),
-
-    http.post(`${baseUrl}/jobs/:id/apply/`, async ({ params, request }) => {
-      await mockDelay();
-      const account = findAccountFromAuthHeader(request);
-      if (!account) return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
-      const id = Number(params.id);
-      const db = getMockDb();
-      const scoped = getScopedStudentState(db, account);
-      const job = db.jobs.find((j) => j.id === id);
-      if (!job) return HttpResponse.json({ message: "Job not found" }, { status: 404 });
-      if (!job.eligibility.eligible || job.status !== "open") {
-        return HttpResponse.json(
-          { message: "You are not eligible or the drive is closed." },
-          { status: 403 },
-        );
-      }
-
-      const idempotencyKey = request.headers.get("idempotency-key");
-      if (idempotencyKey) {
-        const cacheKey = `${account.email}:${id}:${idempotencyKey}`;
-        const cached = db.idempotencyCache.get(cacheKey);
-        if (cached) {
-          return HttpResponse.json(cached, { status: 201 });
-        }
-      }
-
-      if (scoped.appliedJobIds.has(job.id)) {
-        return HttpResponse.json({ message: "Already applied to this drive." }, { status: 409 });
-      }
-
-      const created = {
-        id: Math.max(0, ...scoped.applications.map((a) => a.id)) + 1,
-        job: { id: job.id, title: job.title, company: job.company },
-        status: "applied" as const,
-        current_stage: job.rounds[0]?.name ?? "Application Submitted",
-        stages: [
-          {
-            name: "Application Submitted",
-            status: "passed" as const,
-            scheduled_at: new Date().toISOString(),
-          },
-          ...job.rounds.map((r) => ({
-            name: r.name,
-            status: "pending" as const,
-            scheduled_at: r.scheduled_at,
-          })),
-        ],
-        applied_at: new Date().toISOString(),
-      };
-
-      scoped.appliedJobIds.add(job.id);
-      scoped.applications.unshift(created);
-      if (idempotencyKey) {
-        db.idempotencyCache.set(`${account.email}:${id}:${idempotencyKey}`, created);
-      }
-      return HttpResponse.json(created, { status: 201 });
     }),
 
     http.get(`${baseUrl}/applications/`, async ({ request }) => {

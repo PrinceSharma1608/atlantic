@@ -11,10 +11,15 @@ export const qk = {
     programs: (degreeId?: number | null) => ["biodata", "programs", degreeId ?? "all"] as const,
   },
   cycles: ["cycles"] as const,
-  jobs: {
-    all: ["jobs"] as const,
-    list: (filters: object) => ["jobs", "list", filters] as const,
-    detail: (id: number) => ["jobs", "detail", id] as const,
+  placements: {
+    all: ["placements"] as const,
+    jobs: ["placements", "jobs"] as const,
+    apply: (jobId: number) => ["placements", "apply", jobId] as const,
+  },
+  tpo: {
+    all: ["tpo"] as const,
+    jobs: ["tpo", "jobs"] as const,
+    applicants: (jobId: number, filters: object) => ["tpo", "applicants", jobId, filters] as const,
   },
   applications: {
     all: ["applications"] as const,

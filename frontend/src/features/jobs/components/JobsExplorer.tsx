@@ -1,41 +1,38 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Briefcase, MousePointerClick } from "lucide-react";
+import { Briefcase, MousePointerClick, Search } from "lucide-react";
 import { motion } from "framer-motion";
-import { FilterBar } from "@/components/data/FilterBar";
-import { Pagination } from "@/components/data/Pagination";
 import { JobCard } from "@/components/domain/JobCard";
 import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
-import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { staggerContainer } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
-import { useJobsQuery } from "@/features/jobs/hooks/use-jobs";
+import { Input } from "@/components/ui/input";
+import { usePlacementJobsQuery } from "@/features/jobs/hooks/use-jobs";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { isApiError } from "@/lib/api/errors";
-import { PAGE_SIZE } from "@/lib/config/constants";
-import type { JobStatus, JobType } from "@/types/domain";
+import { capabilities } from "@/lib/config/capabilities";
 import { JobDetailView } from "./JobDetailView";
 
 /**
- * Jobs directory with URL-synced filters:
- * - >= lg: two-pane master-detail (left list + right sticky detail)
- * - < lg: filter sheet + list cards routing to `/jobs/[id]`
+ * Student Placement Drives directory backed by GET /placements/jobs/.
+ * - >= lg: two-pane master-detail
+ * - < lg: card list routing to `/jobs/[id]`
  */
 export function JobsExplorer() {
-  if (!capabilities.mockModules) {
+  if (!capabilities.placementJobs) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Placement drives" description="Explore eligible roles and deadlines" />
+        <PageHeader title="Placement Drives" description="Explore campus placement opportunities" />
         <ComingSoonState
           title="Placement drives are coming soon"
-          description="Live campus drives and applications will open here once backend tables are ready."
+          description="Live campus drives and applications will open here once backend endpoints launch."
         />
       </div>
     );
@@ -50,203 +47,163 @@ function JobsExplorerInner() {
   const isLargeDesktop = useMediaQuery("(min-width: 1024px)", true);
 
   const urlQ = searchParams.get("q") ?? "";
-  const urlStatus = (searchParams.get("status") ?? "") as JobStatus | "";
-  const urlEligible = searchParams.get("eligible") === "true";
-  const urlJobType = (searchParams.get("job_type") ?? "") as JobType | "";
-  const urlOrdering = (searchParams.get("ordering") ?? "deadline") as "deadline" | "-created";
-  const urlPage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const urlWindow = searchParams.get("status") ?? "";
   const urlSelected = Number.parseInt(searchParams.get("selected") ?? "0", 10) || null;
 
   const [searchInput, setSearchInput] = useState(urlQ);
-  const debouncedSearch = useDebounce(searchInput, 300);
+  const debouncedSearch = useDebounce(searchInput, 250);
 
-  const updateUrlParams = (patch: Record<string, string | null>) => {
+  const jobsQuery = usePlacementJobsQuery();
+
+  const updateUrlParams = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString());
-    for (const [key, val] of Object.entries(patch)) {
-      if (val === null || val === "") {
-        next.delete(key);
-      } else {
-        next.set(key, val);
-      }
+    for (const [k, v] of Object.entries(updates)) {
+      if (!v) next.delete(k);
+      else next.set(k, v);
     }
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
-  useEffect(() => {
-    if (debouncedSearch !== urlQ) {
-      updateUrlParams({ q: debouncedSearch || null, page: null });
+  const allJobs = useMemo(() => jobsQuery.data?.jobs ?? [], [jobsQuery.data]);
+  const filteredJobs = useMemo(() => {
+    const needle = debouncedSearch.trim().toLowerCase();
+    return allJobs.filter((job) => {
+      if (urlWindow === "open" && !job.isApplicationOpen) return false;
+      if (urlWindow === "closed" && job.isApplicationOpen) return false;
+      if (needle) {
+        const hay = `${job.companyName} ${job.jobTitle} ${JSON.stringify(job.jobDetails)}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [allJobs, debouncedSearch, urlWindow]);
+
+  const activeSelectedId = useMemo(() => {
+    if (urlSelected && filteredJobs.some((j) => j.jobId === urlSelected)) {
+      return urlSelected;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch]);
-
-  const jobsQuery = useJobsQuery({
-    q: urlQ,
-    status: urlStatus,
-    eligible: urlEligible,
-    jobType: urlJobType,
-    ordering: urlOrdering,
-    page: urlPage,
-  });
-
-  const activeFilterCount =
-    (urlStatus ? 1 : 0) + (urlEligible ? 1 : 0) + (urlJobType ? 1 : 0);
-
-  const clearAllFilters = () => {
-    setSearchInput("");
-    router.replace(pathname, { scroll: false });
-  };
-
-  const results = jobsQuery.data?.results ?? [];
-  const totalCount = jobsQuery.data?.count ?? 0;
-  const activeJobId =
-    urlSelected && results.some((j) => j.id === urlSelected)
-      ? urlSelected
-      : (results[0]?.id ?? null);
+    return filteredJobs[0]?.jobId ?? null;
+  }, [filteredJobs, urlSelected]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Placement Drives"
         description={
           jobsQuery.data
-            ? `${totalCount} ${totalCount === 1 ? "drive" : "drives"} matching your filters.`
-            : "Browse open, upcoming, and past placement drives."
+            ? `${filteredJobs.length} drive${filteredJobs.length === 1 ? "" : "s"} matching your view`
+            : "Browse published campus placement drives"
         }
       />
 
-      <FilterBar
-        searchValue={searchInput}
-        onSearchChange={setSearchInput}
-        searchPlaceholder="Search role, company, or location..."
-        activeFilterCount={activeFilterCount}
-        onClearFilters={clearAllFilters}
-      >
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <select
-            aria-label="Filter by drive status"
-            value={urlStatus}
-            onChange={(e) => updateUrlParams({ status: e.target.value || null, page: null })}
-            className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground md:min-h-10"
-          >
-            <option value="">All statuses</option>
-            <option value="open">Open</option>
-            <option value="upcoming">Upcoming</option>
-            <option value="closed">Closed</option>
-          </select>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[220px] flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search placement drives"
+            placeholder="Search company, role, or location..."
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              updateUrlParams({ q: e.target.value.trim() || null });
+            }}
+            className="pl-9"
+          />
+        </div>
 
-          <select
-            aria-label="Filter by job type"
-            value={urlJobType}
-            onChange={(e) => updateUrlParams({ job_type: e.target.value || null, page: null })}
-            className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground md:min-h-10"
-          >
-            <option value="">All types</option>
-            <option value="full_time">Full-time</option>
-            <option value="internship">Internship</option>
-            <option value="internship_ppo">Intern + PPO</option>
-          </select>
-
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             size="sm"
-            variant={urlEligible ? "primary" : "secondary"}
-            aria-pressed={urlEligible}
-            onClick={() =>
-              updateUrlParams({ eligible: urlEligible ? null : "true", page: null })
-            }
-            className="min-h-11 md:min-h-10"
+            variant={urlWindow === "" ? "primary" : "outline"}
+            onClick={() => updateUrlParams({ status: null })}
           >
-            Eligible only
+            All ({allJobs.length})
           </Button>
-
-          <select
-            aria-label="Sort drives"
-            value={urlOrdering}
-            onChange={(e) => updateUrlParams({ ordering: e.target.value, page: null })}
-            className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground md:min-h-10"
+          <Button
+            type="button"
+            size="sm"
+            variant={urlWindow === "open" ? "primary" : "outline"}
+            onClick={() => updateUrlParams({ status: "open" })}
           >
-            <option value="deadline">Soonest deadline</option>
-            <option value="-created">Newest first</option>
-          </select>
+            Open ({allJobs.filter((j) => j.isApplicationOpen).length})
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={urlWindow === "closed" ? "primary" : "outline"}
+            onClick={() => updateUrlParams({ status: "closed" })}
+          >
+            Closed ({allJobs.filter((j) => !j.isApplicationOpen).length})
+          </Button>
         </div>
-      </FilterBar>
+      </div>
 
       {jobsQuery.isPending ? (
         <CardListSkeleton rows={4} />
       ) : jobsQuery.isError ? (
         <ErrorState
-          message={
-            isApiError(jobsQuery.error) ? jobsQuery.error.message : "Could not load placement drives."
-          }
+          message={isApiError(jobsQuery.error) ? jobsQuery.error.message : "Failed to load drives."}
           requestId={isApiError(jobsQuery.error) ? jobsQuery.error.requestId : undefined}
           onRetry={() => void jobsQuery.refetch()}
         />
-      ) : results.length === 0 ? (
+      ) : filteredJobs.length === 0 ? (
         <EmptyState
           icon={Briefcase}
           title="No matching placement drives"
-          description="Try adjusting your search or clearing filters to view all available drives."
-          action={{ label: "Clear filters", onClick: clearAllFilters }}
+          description="Try clearing your search or status filter."
+          action={
+            urlQ || urlWindow
+              ? {
+                  label: "Reset filters",
+                  onClick: () => {
+                    setSearchInput("");
+                    updateUrlParams({ q: null, status: null });
+                  },
+                }
+              : undefined
+          }
         />
-      ) : isLargeDesktop ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[420px_1fr]">
-          <div className="space-y-3">
-            <motion.div
-              variants={staggerContainer}
-              initial="hidden"
-              animate="show"
-              className="space-y-3"
-            >
-              {results.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  selected={activeJobId === job.id}
-                  onSelect={(selectedJob) =>
-                    updateUrlParams({ selected: String(selectedJob.id) })
-                  }
-                />
-              ))}
-            </motion.div>
-            <Pagination
-              page={urlPage}
-              totalCount={totalCount}
-              pageSize={PAGE_SIZE}
-              onPageChange={(nextPage) => updateUrlParams({ page: String(nextPage) })}
-            />
-          </div>
-
-          <div className="sticky top-22">
-            {activeJobId ? (
-              <JobDetailView jobId={activeJobId} />
-            ) : (
-              <EmptyState
-                icon={MousePointerClick}
-                title="Select a job to view details"
-                description="Choose any placement drive from the list on the left."
-              />
-            )}
-          </div>
-        </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-6 lg:grid-cols-[minmax(320px,420px)_1fr] lg:items-start">
           <motion.div
             variants={staggerContainer}
             initial="hidden"
             animate="show"
             className="space-y-3"
           >
-            {results.map((job) => (
-              <JobCard key={job.id} job={job} href={`/jobs/${job.id}`} />
+            {filteredJobs.map((job) => (
+              <JobCard
+                key={job.jobId}
+                job={job}
+                selected={isLargeDesktop && activeSelectedId === job.jobId}
+                href={isLargeDesktop ? undefined : `/jobs/${job.jobId}`}
+                onSelect={
+                  isLargeDesktop
+                    ? (chosen) => updateUrlParams({ selected: String(chosen.jobId) })
+                    : undefined
+                }
+              />
             ))}
           </motion.div>
-          <Pagination
-            page={urlPage}
-            totalCount={totalCount}
-            pageSize={PAGE_SIZE}
-            onPageChange={(nextPage) => updateUrlParams({ page: String(nextPage) })}
-          />
+
+          {isLargeDesktop ? (
+            <div className="lg:sticky lg:top-20">
+              {activeSelectedId ? (
+                <JobDetailView jobId={activeSelectedId} />
+              ) : (
+                <EmptyState
+                  icon={MousePointerClick}
+                  title="Select a placement drive"
+                  description="Choose any drive from the left list to inspect details and apply."
+                />
+              )}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

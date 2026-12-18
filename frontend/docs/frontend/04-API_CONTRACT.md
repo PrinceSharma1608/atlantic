@@ -239,3 +239,9 @@ Status enum: `applied | shortlisted | in_process | selected | rejected | withdra
 1. Backend dev changes an endpoint → updates `/schema/`.
 2. Frontend runs `pnpm gen:api` against `/api/schema/`, fixes type errors.
 3. A proposed endpoint that ships is marked ✅ in this file in the same PR that removes its hand-written type.
+
+## Sprint 03 · Placement & TPO API Sync (`src/lib/api/routes.ts`)
+- **URL prefix verification against `atlan/urls.py`:** `placements/` and `tpo/` are mounted at root (not `/api/placement/` or `/api/tpo/` as written in `Atlantix_Placement_API_Documentation.md` v0.1).
+- **Student real endpoints:** `✅ GET /placements/jobs/`, `✅ GET/POST /placements/jobs/{job_id}/apply/` (403 carries `reasons[]`; POST returns 201 or 400 on duplicate; authoritative biodata overrides submitted values).
+- **TPO real endpoints:** `✅ POST /tpo/jobs/create/`, `✅ GET /tpo/jobs/`, `✅ PATCH/DELETE /tpo/jobs/{job_id}/manage/` (`DRAFT→PUBLISHED→CLOSED→COMPLETED`, `CLOSED→PUBLISHED`), `✅ GET/PATCH /tpo/jobs/{job_id}/applicants/` (dynamic grid `{columns, rows}` + atomic bulk `SHORTLISTED`/`REJECTED`/`SELECTED`).
+- **Pending / mocked (`capabilities.ts`):** `MyApplications`, `ManageApplication`, `ApplicationUpdates`, `offers`, `MyPlacements`, `ManageJob GET`, `edit_allowed`, `JobUpdates`, `PlacementResults`.

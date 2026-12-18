@@ -134,3 +134,7 @@ Invalidation matrix:
 ## Sprint 02 · Biodata Types & Completeness
 - Added `PersonalDetails`, `AcademicDetails`, `DegreeOption`, `ProgramOption`, `BiodataQualification`, `ResumeFile`, `UploadedFileRef`, and `ProfileCompleteness` in `src/types/domain.ts`, replacing superseded `/students/me/*` profile/resume types.
 - `computeProfileCompleteness` (`src/lib/biodata/completeness.ts`) computes completeness purely client-side from the four `/biodata/*` GET responses, excluding optional `whatsapp_no`, `aadhaar_no`, `pan_no` and gating documents on `capabilities.fileManager`.
+
+## Sprint 03 · Placement & TPO Types
+- Added `PlacementJob`, `PlacementJobListResponse`, `ApplicationFieldConfig` (12 types), `ApplyJobGetResponse`, `ApplyJobPostResponse`, `EligibilityCriteriaConfig`, `RecruitmentRound`, `TpoJobSummary`, `TpoCreateJobPayload`, `TpoManageJobPayload`, `TpoApplicantsResponse`, and `TpoBulkApplicantActionPayload` in `src/types/domain.ts`.
+- Added centralized `API_ROUTES` in `src/lib/api/routes.ts` and spreadsheet helpers (`buildApplicantsCsv`, `buildApplicantsXlsxBytes`, `parseRegNoSpreadsheet`, `buildBulkApplicantActionPayload`, `sanitizeSpreadsheetCell`) in `src/lib/utils/csv.ts`.

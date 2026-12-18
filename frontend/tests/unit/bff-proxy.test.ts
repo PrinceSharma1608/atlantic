@@ -4,7 +4,9 @@ import { isAllowedProxyPath, validateBffMutation } from "@/lib/bff/proxy-utils";
 
 describe("BFF proxy allowlist & CSRF guards", () => {
   it("allows documented & proposed API prefixes", () => {
-    expect(isAllowedProxyPath("/jobs/")).toBe(true);
+    expect(isAllowedProxyPath("/placements/jobs/")).toBe(true);
+    expect(isAllowedProxyPath("/tpo/jobs/")).toBe(true);
+    expect(isAllowedProxyPath("/jobs/")).toBe(false);
     expect(isAllowedProxyPath("/students/me/dashboard/")).toBe(true);
     expect(isAllowedProxyPath("/biodata/personal/")).toBe(true);
     expect(isAllowedProxyPath("/students/me/")).toBe(false);

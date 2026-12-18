@@ -63,6 +63,7 @@ export const STUDENT_MORE_SHEET_KEYS = [
 
 export const ADMIN_PRIMARY_NAV: NavItem[] = [
   { key: "admin-dashboard", label: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
+  { key: "admin-jobs", label: "Jobs", href: "/admin/jobs", icon: Briefcase },
   {
     key: "admin-imports",
     label: "Excel Import",
@@ -75,6 +76,7 @@ export const ADMIN_PRIMARY_NAV: NavItem[] = [
 
 export const ADMIN_BOTTOM_NAV_KEYS = [
   "admin-dashboard",
+  "admin-jobs",
   "admin-imports",
   "admin-students",
 ] as const;

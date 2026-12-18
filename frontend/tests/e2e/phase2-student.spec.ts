@@ -127,7 +127,7 @@ test.describe("Phase 2: Student Core", () => {
     ).toBeVisible();
   });
 
-  test("jobs master-detail/mobile route, URL filters, eligibility rules, and idempotent double-click apply", async ({
+  test("jobs master-detail/mobile route, URL filters, and dynamic apply form", async ({
     page,
     request,
     baseURL,
@@ -152,32 +152,11 @@ test.describe("Phase 2: Student Core", () => {
       [],
     );
 
-    // Filter by Eligible only (via inline control on >= 768px or Filters sheet on < 768px)
-    const isTabletOrDesktop = (page.viewportSize()?.width ?? 1280) >= 768;
-    if (isTabletOrDesktop) {
-      await page.getByRole("button", { name: "Eligible only" }).click();
-    } else {
-      await page.getByRole("button", { name: /Filters/i }).click();
-      await page.getByRole("button", { name: "Eligible only" }).click();
-      await page.getByRole("button", { name: "Show results" }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
-    await expect(page).toHaveURL(/eligible=true/);
-
-    // Filter by Open status so an open unapplied drive is visible
-    if (isTabletOrDesktop) {
-      await page.getByLabel("Filter by drive status").selectOption("open");
-    } else {
-      await page.getByRole("button", { name: /Filters/i }).click();
-      await page.getByLabel("Filter by drive status").selectOption("open");
-      await page.getByRole("button", { name: "Show results" }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
+    // Filter by Open status
+    await page.getByRole("button", { name: /^Open \(/i }).click();
     await expect(page).toHaveURL(/status=open/);
     await expect(page.getByText("Nimbus Data").first()).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // Select an unapplied open eligible drive (job #7: Nimbus Data)
     const isMasterDetail = (page.viewportSize()?.width ?? 1280) >= 1024;
     if (isMasterDetail) {
       await page.getByRole("button", { name: /Nimbus Data/i }).first().click();
@@ -196,40 +175,14 @@ test.describe("Phase 2: Student Core", () => {
       await page.getByRole("link", { name: /Nimbus Data/i }).first().click();
       await expect(page).toHaveURL(/\/jobs\/\d+$/);
       await expect(page.getByRole("heading", { level: 2, name: "SDE Intern" })).toBeVisible();
-      if (process.env.PW_SCREENSHOT_DIR) {
-        await page.screenshot({
-          path: `${process.env.PW_SCREENSHOT_DIR}/job-detail-${testInfo.project.name}.png`,
-        });
-      }
     }
 
-    // Verify per-rule eligibility breakdown
-    await expect(page.getByText("Minimum CGPA")).toBeVisible();
-    await expect(page.getByText("Active backlogs")).toBeVisible();
-
-    // Open Apply dialog & verify double-click sends only ONE POST with Idempotency-Key
-    let applyPostCount = 0;
-    let seenIdempotencyKey: string | undefined;
-    page.on("request", (req) => {
-      if (req.method() === "POST" && /\/api\/proxy\/jobs\/\d+\/apply/.test(req.url())) {
-        applyPostCount += 1;
-        seenIdempotencyKey = req.headers()["idempotency-key"];
-      }
-    });
-
-    await page.getByRole("button", { name: "Apply now" }).first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    const confirmBtn = page.getByRole("button", { name: /Confirm & apply/i });
-    await confirmBtn.dblclick();
-
-    await expect(page.getByRole("heading", { name: "Application submitted" })).toBeVisible();
-    expect(applyPostCount).toBe(1);
-    expect(seenIdempotencyKey).toBeTruthy();
-
-    await page.getByRole("link", { name: "View applications" }).click();
-    await expect(page).toHaveURL(/\/applications$/);
-    await expect(page.getByText("Nimbus Data").first()).toBeVisible();
+    // Navigate to dynamic apply page
+    await page.getByRole("link", { name: /Check eligibility & apply/i }).first().click();
+    await expect(page).toHaveURL(/\/jobs\/\d+\/apply$/);
+    await expect(
+      page.getByText(/Not eligible for this drive|Authoritative biodata values/i),
+    ).toBeVisible();
   });
 
   test("profile read-only academics, correction request, resume lifecycle, and application withdraw", async ({

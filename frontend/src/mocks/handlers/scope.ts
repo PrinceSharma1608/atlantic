@@ -4,11 +4,15 @@ export function getScopedStudentState(db: MockDb, account: MockAccount) {
   let scoped = db.scopedStateByEmail.get(account.email);
   if (!scoped) {
     const isDemo = account.email === "demo.2400000001@muj.manipal.edu";
+    const emailRegMatch = account.email.match(/\.(\d{10})@/);
+    const derivedRegNo = /^\d{10}$/.test(account.id)
+      ? account.id
+      : (emailRegMatch?.[1] ?? account.id);
     scoped = {
       personal: isDemo
         ? structuredClone(db.demoBiodata.personal)
         : {
-            reg_no: account.id,
+            reg_no: derivedRegNo,
             name: account.full_name ? account.full_name : null,
             email: account.email,
             personal_email: null,
@@ -22,7 +26,7 @@ export function getScopedStudentState(db: MockDb, account: MockAccount) {
       academic: isDemo
         ? structuredClone(db.demoBiodata.academic)
         : {
-            reg_no: account.id,
+            reg_no: derivedRegNo,
             program_id: null,
             degree_id: null,
             degree_code: null,

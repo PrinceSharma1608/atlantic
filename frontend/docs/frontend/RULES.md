@@ -91,3 +91,8 @@ Binding rules for every contributor, human or AI agent, working on the MUJ ATLAN
 62. Never claim something works without having run it. State what was and wasn't verified.
 63. Do not add dependencies casually. Justify any new dependency in the PR (size, maintenance, alternatives). Prefer what is already in the stack.
 64. Do not change these rules or the contract to make your own work easier; propose changes in the PR description instead.
+
+## 6. Placement & TPO Contracts
+32. All backend paths must live in `src/lib/api/routes.ts`; BFF proxy passes 4xx error payloads through untouched.
+33. Treat `SELECTED` as company selection only, never as confirmed `PLACED`.
+34. Guard all CSV/XLSX exports against spreadsheet formula injection (`=`, `+`, `-`, `@` prefixed with `'`) and keep `reg_no` as a 10-digit string.

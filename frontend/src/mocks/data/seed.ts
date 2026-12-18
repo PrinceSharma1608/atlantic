@@ -405,8 +405,322 @@ function buildAdminStudents(): MockAdminStudent[] {
   });
 }
 
+export interface MockPlacementJob {
+  job_id: number;
+  company_name: string;
+  job_title: string;
+  job_description: string | null;
+  ctc: number | null;
+  job_details: Record<string, unknown>;
+  eligibility_criteria: {
+    graduation_batches?: number[];
+    eligible_degrees?: number[];
+    eligible_programs?: number[];
+    min_cgpa?: number;
+    min_10th_percentage?: number;
+    min_12th_percentage?: number;
+    min_diploma_percentage?: number;
+    max_active_backlogs?: number;
+    max_total_backlogs?: number;
+    max_education_gap_years?: number;
+    allow_lateral_entry?: boolean;
+    allow_placed_students?: boolean;
+    placement_rule?: { type: string; value?: number };
+  };
+  application_fields: Array<{
+    id: string;
+    label: string;
+    source?: "biodata" | "custom";
+    field?: string;
+    type?:
+      | "text"
+      | "textarea"
+      | "tel"
+      | "number"
+      | "email"
+      | "url"
+      | "date"
+      | "select"
+      | "radio"
+      | "multiselect"
+      | "checkbox"
+      | "boolean";
+    required?: boolean;
+    options?: string[];
+  }>;
+  recruitment_timeline: Array<{ round_id: number; name: string; date?: string | null }>;
+  updates: Array<{ update_id: number; created_at: string; fields: unknown[] }>;
+  opens_at: string | null;
+  closes_at: string | null;
+  status: "DRAFT" | "PUBLISHED" | "CLOSED" | "COMPLETED";
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MockPlacementApplication {
+  application_id: number;
+  job_id: number;
+  reg_no: string;
+  student_name: string;
+  answers: Record<string, unknown>;
+  status:
+    | "APPLIED"
+    | "SHORTLISTED"
+    | "REJECTED"
+    | "WITHDRAWN"
+    | "SELECTED"
+    | "PLACED"
+    | "OFFER_DECLINED";
+  current_round: number | null;
+  status_history: Array<{
+    status: string;
+    round_id: number | null;
+    timestamp: string;
+    performed_by: string | number;
+    performed_by_role?: string;
+  }>;
+  completed_updates: number[];
+  edit_allowed: boolean;
+  applied_at: string;
+  updated_at: string;
+  withdrawn_at: string | null;
+}
+
+function createPlacementSeed(): {
+  placementJobs: MockPlacementJob[];
+  placementApplications: MockPlacementApplication[];
+} {
+  const placementJobs: MockPlacementJob[] = [
+    {
+      job_id: 1,
+      company_name: "Nimbus Data",
+      job_title: "SDE Intern",
+      job_description: "Build distributed telemetry services and dashboards with TypeScript and Python.",
+      ctc: 1800000,
+      job_details: {
+        location: "Bangalore",
+        employment_type: "Internship + PPO",
+        work_mode: "Hybrid",
+      },
+      eligibility_criteria: {
+        graduation_batches: [2028],
+        min_cgpa: 7.5,
+        max_active_backlogs: 0,
+      },
+      application_fields: [
+        { id: "name", label: "Student Name", source: "biodata", field: "name", required: true },
+        { id: "cgpa", label: "CGPA", source: "biodata", field: "cgpa", required: true },
+        { id: "personal_email", label: "Personal Email", source: "biodata", field: "personal_email", required: true },
+        {
+          id: "preferred_location",
+          label: "Preferred Location",
+          source: "custom",
+          type: "select",
+          options: ["Bangalore", "Delhi NCR", "Hyderabad"],
+          required: true,
+        },
+        {
+          id: "github_profile",
+          label: "GitHub Profile",
+          source: "custom",
+          type: "url",
+          required: false,
+        },
+        {
+          id: "willing_to_relocate",
+          label: "Willing to relocate immediately",
+          source: "custom",
+          type: "boolean",
+          required: false,
+        },
+      ],
+      recruitment_timeline: [
+        { round_id: 10, name: "DSA Assessment", date: "2026-12-28" },
+        { round_id: 20, name: "Technical Interview", date: "2027-01-04" },
+        { round_id: 30, name: "HR Interview", date: "2027-01-08" },
+      ],
+      updates: [],
+      opens_at: "2026-12-01T09:00:00+05:30",
+      closes_at: "2027-12-25T23:59:00+05:30",
+      status: "PUBLISHED",
+      created_by: "Placement Administrator",
+      created_at: "2026-12-10T10:00:00+05:30",
+      updated_at: "2026-12-10T10:00:00+05:30",
+    },
+    {
+      job_id: 2,
+      company_name: "Northstar AI",
+      job_title: "ML Platform Engineer",
+      job_description: "Applied machine learning infrastructure role for top-performing graduates.",
+      ctc: 2400000,
+      job_details: {
+        location: "Hyderabad",
+        employment_type: "Full Time",
+        work_mode: "On-site",
+      },
+      eligibility_criteria: {
+        graduation_batches: [2028],
+        min_cgpa: 9.5,
+        max_active_backlogs: 0,
+      },
+      application_fields: [
+        { id: "name", label: "Student Name", source: "biodata", field: "name", required: true },
+        { id: "cgpa", label: "CGPA", source: "biodata", field: "cgpa", required: true },
+        { id: "statement", label: "ML Project Summary", source: "custom", type: "textarea", required: true },
+      ],
+      recruitment_timeline: [
+        { round_id: 10, name: "ML Coding Challenge" },
+        { round_id: 20, name: "Final Panel" },
+      ],
+      updates: [],
+      opens_at: "2026-12-05T09:00:00+05:30",
+      closes_at: "2027-12-20T23:59:00+05:30",
+      status: "PUBLISHED",
+      created_by: "Placement Administrator",
+      created_at: "2026-12-11T10:00:00+05:30",
+      updated_at: "2026-12-11T10:00:00+05:30",
+    },
+    {
+      job_id: 3,
+      company_name: "Acme Systems",
+      job_title: "Backend Engineer",
+      job_description: "Core backend APIs and PostgreSQL reliability engineering.",
+      ctc: 1400000,
+      job_details: {
+        location: "Pune",
+        employment_type: "Full Time",
+        work_mode: "Hybrid",
+      },
+      eligibility_criteria: {
+        min_cgpa: 7.0,
+        max_active_backlogs: 0,
+      },
+      application_fields: [
+        { id: "name", label: "Student Name", source: "biodata", field: "name", required: true },
+        { id: "cgpa", label: "CGPA", source: "biodata", field: "cgpa", required: true },
+      ],
+      recruitment_timeline: [
+        { round_id: 10, name: "Online Test" },
+        { round_id: 20, name: "Technical Interview" },
+      ],
+      updates: [],
+      opens_at: "2026-12-01T09:00:00+05:30",
+      closes_at: "2027-11-30T23:59:00+05:30",
+      status: "PUBLISHED",
+      created_by: "Placement Administrator",
+      created_at: "2026-12-08T10:00:00+05:30",
+      updated_at: "2026-12-08T10:00:00+05:30",
+    },
+    {
+      job_id: 4,
+      company_name: "Example Analytics",
+      job_title: "Data Analyst",
+      job_description: "Draft posting awaiting final CTC sign-off.",
+      ctc: 1000000,
+      job_details: {
+        location: "Jaipur",
+        employment_type: "Full Time",
+      },
+      eligibility_criteria: {
+        min_cgpa: 6.5,
+      },
+      application_fields: [],
+      recruitment_timeline: [{ round_id: 10, name: "Aptitude Screening" }],
+      updates: [],
+      opens_at: null,
+      closes_at: null,
+      status: "DRAFT",
+      created_by: "Placement Administrator",
+      created_at: "2026-12-16T14:30:00+05:30",
+      updated_at: "2026-12-16T14:30:00+05:30",
+    },
+  ];
+
+  const placementApplications: MockPlacementApplication[] = [
+    {
+      application_id: 101,
+      job_id: 3,
+      reg_no: "2400000001",
+      student_name: "Prince Sharma",
+      answers: {
+        name: "Prince Sharma",
+        cgpa: "8.7",
+      },
+      status: "APPLIED",
+      current_round: null,
+      status_history: [
+        {
+          status: "APPLIED",
+          round_id: null,
+          timestamp: "2026-12-12T10:30:00+05:30",
+          performed_by: "2400000001",
+        },
+      ],
+      completed_updates: [],
+      edit_allowed: false,
+      applied_at: "2026-12-12T10:30:00+05:30",
+      updated_at: "2026-12-12T10:30:00+05:30",
+      withdrawn_at: null,
+    },
+    {
+      application_id: 102,
+      job_id: 3,
+      reg_no: "2427030002",
+      student_name: "Ananya Verma",
+      answers: {
+        name: "Ananya Verma",
+        cgpa: "9.12",
+      },
+      status: "APPLIED",
+      current_round: null,
+      status_history: [
+        {
+          status: "APPLIED",
+          round_id: null,
+          timestamp: "2026-12-12T11:00:00+05:30",
+          performed_by: "2427030002",
+        },
+      ],
+      completed_updates: [],
+      edit_allowed: false,
+      applied_at: "2026-12-12T11:00:00+05:30",
+      updated_at: "2026-12-12T11:00:00+05:30",
+      withdrawn_at: null,
+    },
+    {
+      application_id: 103,
+      job_id: 3,
+      reg_no: "2427030003",
+      student_name: "Kabir Malhotra",
+      answers: {
+        name: "Kabir Malhotra",
+        cgpa: "8.25",
+      },
+      status: "APPLIED",
+      current_round: null,
+      status_history: [
+        {
+          status: "APPLIED",
+          round_id: null,
+          timestamp: "2026-12-12T11:15:00+05:30",
+          performed_by: "2427030003",
+        },
+      ],
+      completed_updates: [],
+      edit_allowed: false,
+      applied_at: "2026-12-12T11:15:00+05:30",
+      updated_at: "2026-12-12T11:15:00+05:30",
+      withdrawn_at: null,
+    },
+  ];
+
+  return { placementJobs, placementApplications };
+}
+
 function createInitialDb() {
   const jobs = buildSeedJobs();
+  const { placementJobs, placementApplications } = createPlacementSeed();
   const adminStudents = buildAdminStudents();
   const importHistory: MockImportHistory[] = [
     {
@@ -869,6 +1183,8 @@ function createInitialDb() {
       },
     ],
     jobs,
+    placementJobs,
+    placementApplications,
     applications,
     notifications,
     offers,

@@ -3,66 +3,58 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
 import { capabilities } from "@/lib/config/capabilities";
-import type { Application, JobDetail, JobStatus, JobSummary, JobType, Paginated } from "@/types/domain";
+import type {
+  ApplyJobGetResponse,
+  ApplyJobPostResponse,
+  PlacementJobListResponse,
+} from "@/types/domain";
 
-export interface JobFilters {
-  q?: string;
-  status?: JobStatus | "";
-  eligible?: boolean;
-  jobType?: JobType | "";
-  ordering?: "deadline" | "-created";
-  page?: number;
-}
-
-export function useJobsQuery(filters: JobFilters) {
+export function usePlacementJobsQuery() {
   return useQuery({
-    queryKey: qk.jobs.list(filters),
-    queryFn: () =>
-      apiFetch<Paginated<JobSummary>>("/jobs/", {
-        params: {
-          q: filters.q,
-          status: filters.status,
-          eligible: filters.eligible ? "true" : undefined,
-          job_type: filters.jobType,
-          ordering: filters.ordering,
-          page: filters.page ?? 1,
-        },
-      }),
+    queryKey: qk.placements.jobs,
+    queryFn: () => apiFetch<PlacementJobListResponse>(API_ROUTES.placements.jobs),
     staleTime: 30_000,
-    enabled: capabilities.mockModules,
+    enabled: capabilities.placementJobs,
   });
 }
 
-export function useJobDetailQuery(jobId: number | null) {
+export function useApplyJobQuery(jobId: number | null) {
   return useQuery({
-    queryKey: qk.jobs.detail(jobId ?? 0),
-    queryFn: () => apiFetch<JobDetail>(`/jobs/${jobId}/`),
-    enabled: Boolean(jobId) && capabilities.mockModules,
-    staleTime: 30_000,
+    queryKey: qk.placements.apply(jobId ?? 0),
+    queryFn: () => apiFetch<ApplyJobGetResponse>(API_ROUTES.placements.apply(jobId ?? 0)),
+    enabled: Boolean(jobId) && capabilities.placementApply,
+    staleTime: 15_000,
+    retry: (failureCount, error) => {
+      // Do not retry 403 ineligible or 404 responses
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "status" in error &&
+        ((error as { status: number }).status === 403 ||
+          (error as { status: number }).status === 404)
+      ) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 }
 
-export interface ApplyJobPayload {
-  resumeId: number;
-  answers: Array<{ questionId: number; value: string }>;
-  idempotencyKey: string;
-}
-
-export function useApplyJobMutation(jobId: number) {
+export function useSubmitApplicationMutation(jobId: number) {
   const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: ({ resumeId, answers, idempotencyKey }: ApplyJobPayload) =>
-      apiFetch<Application>(`/jobs/${jobId}/apply/`, {
+    mutationFn: (answers: Record<string, unknown>) =>
+      apiFetch<ApplyJobPostResponse>(API_ROUTES.placements.apply(jobId), {
         method: "POST",
-        idempotencyKey,
-        body: { resumeId, answers },
+        body: { answers },
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.jobs.all }),
-        queryClient.invalidateQueries({ queryKey: qk.jobs.detail(jobId) }),
-        queryClient.invalidateQueries({ queryKey: qk.applications.all }),
+        queryClient.invalidateQueries({ queryKey: qk.placements.apply(jobId) }),
+        queryClient.invalidateQueries({ queryKey: qk.placements.jobs }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },
