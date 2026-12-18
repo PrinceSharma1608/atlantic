@@ -355,7 +355,8 @@ export interface DegreeOption {
 export interface ProgramOption {
   programId: number;
   degreeId: number;
-  specialization: string;
+  courseName?: string | null;
+  specialization: string | null;
   mode: string;
   degreeCode: string;
   degreeName: string;

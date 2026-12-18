@@ -827,7 +827,7 @@ export function ProfileView() {
                       <option value="">Select program</option>
                       {programs.map((p) => (
                         <option key={p.programId} value={p.programId}>
-                          {p.specialization} ({p.mode})
+                          {p.specialization || p.courseName || p.degreeName} ({p.mode})
                         </option>
                       ))}
                     </select>
