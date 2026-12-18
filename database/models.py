@@ -129,7 +129,7 @@ class DjangoSession(models.Model):
 
 class EmailOtps(models.Model):
     email = models.CharField(unique=True, max_length=254)
-    otp = models.CharField(max_length=7)
+    otp = models.CharField(max_length=64)
     attempts = models.IntegerField()
     created_at = models.DateTimeField()
 
@@ -263,8 +263,8 @@ class StudentPersonal(models.Model):
     whatsapp_no = models.CharField(max_length=15, blank=True, null=True)
     date_of_birth = models.DateField(blank=True, null=True)
     gender = models.CharField(max_length=20, blank=True, null=True)
-    aadhaar_no = models.CharField(max_length=12, blank=True, null=True)
-    pan_no = models.CharField(max_length=10, blank=True, null=True)
+    aadhaar_no = models.TextField(blank=True, null=True)
+    pan_no = models.TextField(blank=True, null=True)
 
     class Meta:
         managed = False
@@ -390,3 +390,34 @@ class Notifications(models.Model):
     class Meta:
         managed = False
         db_table = "notifications"
+
+class ProfileCorrectionRequests(models.Model):
+
+    request_id = models.BigAutoField(primary_key=True)
+
+    reg_no = models.ForeignKey(
+        Students,
+        models.DO_NOTHING,
+        db_column="reg_no"
+    )
+
+    reason = models.TextField()
+    requested_changes = models.JSONField(default=dict)
+    status = models.CharField(max_length=10)
+    created_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(blank=True, null=True)
+
+    resolved_by = models.ForeignKey(
+        Tpo,
+        models.DO_NOTHING,
+        db_column="resolved_by",
+        blank=True,
+        null=True
+    )
+
+    remark = models.TextField(blank=True, null=True)
+    resolution = models.JSONField(default=dict)
+
+    class Meta:
+        managed = False
+        db_table = "profile_correction_requests"

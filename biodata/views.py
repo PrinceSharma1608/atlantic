@@ -8,9 +8,7 @@ from rest_framework.exceptions import (
     NotFound
 )
 
-from rest_framework_simplejwt.authentication import (
-    JWTStatelessUserAuthentication
-)
+from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 
 from .services import (
     student_exists,
@@ -265,4 +263,39 @@ class Resumes(StudentAPIView):
                 file_id
             )
 
+        )
+
+
+from accounts.Auth import AtlantixJWTAuthentication
+
+from utils.profile_corrections import (
+    create_profile_request,
+    list_profile_requests,
+)
+
+
+class ProfileCorrectionRequests(StudentAPIView):
+
+    authentication_classes = [AtlantixJWTAuthentication]
+
+    def get(self, request):
+
+        return Response(
+            list_profile_requests(
+                reg_no=self.reg_no,
+                status=request.query_params.get("status"),
+                request_id=request.query_params.get("request_id"),
+                limit=request.query_params.get("limit", 50),
+                offset=request.query_params.get("offset", 0)
+            )
+        )
+
+    def post(self, request):
+
+        return Response(
+            create_profile_request(
+                self.reg_no,
+                request.data
+            ),
+            status=201
         )

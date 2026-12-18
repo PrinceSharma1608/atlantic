@@ -1,18 +1,16 @@
-from .views import (
-    PersonalDetails,
-    AcademicDetails,
-    OtherQualifications,
-    Degrees,
-    Programs,
-    Resumes
-)
 from django.urls import path
+from . import views
 
 urlpatterns = [
-    path("personal/", PersonalDetails.as_view(), name="personal-details"),
-    path("academic/", AcademicDetails.as_view(), name="academic-details"),
-    path("qualifications/", OtherQualifications.as_view(), name="qualifications"),
-    path("degrees/", Degrees.as_view(), name="degrees"),
-    path("programs/", Programs.as_view(), name="programs"),
-    path("resumes/", Resumes.as_view(), name="resumes"),
+    path("personal/", views.PersonalDetails.as_view()),
+    path("academic/", views.AcademicDetails.as_view()),
+    path("qualifications/", views.OtherQualifications.as_view()),
+    path("degrees/", views.Degrees.as_view()),
+    path("programs/", views.Programs.as_view()),
+    path("resumes/", views.Resumes.as_view()),
+    path(
+    "correction-requests/",
+    views.ProfileCorrectionRequests.as_view()
+),
+
 ]

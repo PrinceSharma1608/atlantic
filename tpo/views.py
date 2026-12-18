@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework_simplejwt.authentication import JWTStatelessUserAuthentication
+from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 from drf_spectacular.types import OpenApiTypes
 from database.models import Tpo
@@ -121,3 +121,50 @@ class GenerateReport(TPOAdminView):
     def post(self, request):
 
         return Response(generate_report(request.data))
+
+
+    from accounts.Auth import AtlantixJWTAuthentication
+
+from utils.profile_corrections import (
+    list_profile_requests,
+    get_student_profile,
+    manage_student_profile,
+)
+
+
+class ProfileCorrectionRequests(TPOAdminView):
+
+    authentication_classes = [JWTStatelessUserAuthentication]
+
+    def get(self, request):
+
+        return Response(
+            list_profile_requests(
+                reg_no=request.query_params.get("reg_no"),
+                status=request.query_params.get("status"),
+                request_id=request.query_params.get("request_id"),
+                limit=request.query_params.get("limit", 50),
+                offset=request.query_params.get("offset", 0)
+            )
+        )
+
+
+class ManageStudentProfile(TPOAdminView):
+
+    authentication_classes = [JWTStatelessUserAuthentication]
+
+    def get(self, request, reg_no):
+
+        return Response(
+            get_student_profile(reg_no)
+        )
+
+    def patch(self, request, reg_no):
+
+        return Response(
+            manage_student_profile(
+                reg_no,
+                request.data,
+                self.tpo.tpo_id
+            )
+        )

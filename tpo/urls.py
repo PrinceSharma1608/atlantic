@@ -1,23 +1,17 @@
 from django.urls import path
-
-from .views import (
-    CreateJobPosting,
-    ListJobPostings,
-    ManageJob,
-    JobApplicants,
-    JobUpdates,
-    PlacementResults, Announcements, GenerateReport
-)
+from . import views
+from accounts.Auth import AtlantixJWTAuthentication
 
 urlpatterns = [
-    path("jobs/create/", CreateJobPosting.as_view()),
-    path("jobs/", ListJobPostings.as_view()),
-    path("jobs/<int:job_id>/manage/", ManageJob.as_view()),
-    path("jobs/<int:job_id>/applicants/", JobApplicants.as_view()),
-    path("jobs/<int:job_id>/updates/", JobUpdates.as_view()),
-    path("jobs/<int:job_id>/placements/", PlacementResults.as_view()),
-    path("announcements/", Announcements.as_view()),
-    path("reports/", GenerateReport.as_view()),
-    
+    path("jobs/create/", views.CreateJobPosting.as_view()),
+    path("jobs/", views.ListJobPostings.as_view()),
+    path("jobs/<int:job_id>/manage/", views.ManageJob.as_view()),
+    path("jobs/<int:job_id>/applicants/", views.JobApplicants.as_view()),
+    path("jobs/<int:job_id>/updates/", views.JobUpdates.as_view()),
+    path("jobs/<int:job_id>/placements/", views.PlacementResults.as_view()),
+    path("reports/", views.GenerateReport.as_view()),
+    path("announcements/", views.Announcements.as_view()),
+path("correction-requests/", views.ProfileCorrectionRequests.as_view()),
 
+path("students/<str:reg_no>/profile/", views.ManageStudentProfile.as_view()),
 ]

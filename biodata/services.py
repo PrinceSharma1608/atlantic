@@ -614,6 +614,11 @@ def get_academic_details(reg_no):
 
     )
 
+    academic["profile_verified"] = int(
+        academic.get("profile_verified") == 1
+        and academic.get("cgpa") is not None
+    )
+
     return academic
 
 
@@ -1510,3 +1515,87 @@ def delete_resume(reg_no, file_id):
 
         "file_id": file_id
     }
+
+
+import logging
+from utils import filemanager
+
+logger = logging.getLogger(__name__)
+
+
+def upload_resumes(request, reg_no, uploaded_files):
+
+    if not uploaded_files:
+        raise ValidationError("At least one file is required")
+
+    # Validate all files before uploading anything.
+    for file in uploaded_files:
+        filemanager.validate_file(file)
+
+    uploaded = []
+
+    try:
+
+        for file in uploaded_files:
+
+            document = filemanager.upload_file(
+                request, file
+            )
+
+            uploaded.append(document)
+
+        result = save_resume(
+            reg_no,
+            {
+                "file_ids": [
+                    document["file_id"]
+                    for document in uploaded
+                ]
+            }
+        )
+
+        return {
+            **result,
+            "files": uploaded
+        }
+
+    except Exception:
+
+        # Clean up newly uploaded files if resume attachment fails.
+        for document in uploaded:
+
+            try:
+                filemanager.delete_file(
+                    request,
+                    document["file_id"]
+                )
+
+            except Exception:
+                logger.exception(
+                    "Resume upload cleanup failed for file %s",
+                    document["file_id"]
+                )
+
+        raise
+
+
+@transaction.atomic
+def remove_resume_with_file(request, reg_no, file_id):
+
+    result = delete_resume(reg_no, file_id)
+
+    try:
+
+        filemanager.delete_file(
+            request,
+            result["file_id"]
+        )
+
+        result["file_record_deleted"] = True
+
+    except filemanager.FileInUse:
+
+        # Keep the file if another record still references it.
+        result["file_record_deleted"] = False
+
+    return result
