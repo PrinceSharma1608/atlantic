@@ -16,7 +16,7 @@ export default async function OnboardingPage() {
     redirect("/admin/dashboard");
   }
   if (session.user.mustChangePassword) {
-    redirect("/first-login/set-password");
+    redirect("/change-password");
   }
   if (session.user.onboardingComplete) {
     redirect("/home");

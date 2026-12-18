@@ -39,7 +39,10 @@ export const capabilities = {
   forcedFirstLoginChange: true,
 
   // Gated / Mock-only modules
-  fileManager: publicEnv.useMocks || publicEnv.fileManagerReady,
+  fileManager:
+    process.env.NEXT_PUBLIC_FORCE_DISABLE_FILE_MANAGER === "true"
+      ? false
+      : publicEnv.useMocks || publicEnv.fileManagerReady,
   sensitiveIdentityEdit: publicEnv.useMocks,
   maxSgpaSemester: publicEnv.useMocks ? 8 : 5,
   jwtRefresh: false,

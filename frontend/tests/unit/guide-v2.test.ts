@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { resolvePostLoginRoute } from "@/lib/auth/guards";
+import { deriveOnboardingStep } from "@/lib/biodata/completeness";
 import {
   buildApplicationEditPayload,
   buildApplicationUpdatePayload,
@@ -133,5 +135,67 @@ describe("Guide v2 payload builders and guards", () => {
       message: "Hall 1 at 4 PM",
       recipients: { scope: "ALL" },
     });
+  });
+
+  it("completes onboarding without documents when fileManagerReady is false and routes to /home", () => {
+    const personal = {
+      regNo: "2400000001",
+      name: "Disha Chopra",
+      email: "disha.2427030215@muj.manipal.edu",
+      personalEmail: "disha@gmail.com",
+      phoneNo: "9876543210",
+      whatsappNo: null,
+      dateOfBirth: "2006-01-01",
+      gender: "Female",
+      aadhaarNo: null,
+      panNo: null,
+    };
+    const academic = {
+      regNo: "2400000001",
+      programId: 1,
+      degreeId: 1,
+      degreeCode: "BTECH",
+      degreeName: "B.Tech",
+      specialization: "CSE",
+      mode: "Regular",
+      admissionYear: 2024,
+      graduationYear: 2028,
+      cgpa: null,
+      activeBacklogs: 0,
+      totalBacklogs: 0,
+      lateralEntry: false,
+      educationGapYears: 0,
+      profileVerified: 0,
+      verifiedAt: null,
+      semesterResults: [{ semester: 1, sgpa: 8.8 }],
+    };
+
+    expect(
+      deriveOnboardingStep({
+        personal,
+        academic,
+        qualifications: [],
+        resumes: [],
+        fileManagerReady: false,
+      }),
+    ).toBe("complete");
+
+    expect(
+      deriveOnboardingStep({
+        personal,
+        academic,
+        qualifications: [],
+        resumes: [],
+        fileManagerReady: true,
+      }),
+    ).toBe(2);
+
+    expect(
+      resolvePostLoginRoute({
+        role: "student",
+        mustChangePassword: false,
+        onboardingComplete: true,
+      }),
+    ).toBe("/home");
   });
 });
