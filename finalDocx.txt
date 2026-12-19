@@ -71,11 +71,11 @@ A1  POST /api/accounts/signup/                                      Public
   prefill. A matching registration number, email and year may provide a
   name and unique active regular program. A missing or conflicting entry
   leaves those fields blank. Admission year always comes from the number.
-  200 {"message":"Password sent successfully"}. No session. 400 bad address,
+  200 {"message":"Password sent successfully"}. No session. 400 bad address
   or closed batch. 409 already registered. 503 mail failed, signup rolls back.
   Signup does not save student-supplied profile fields or staff role. Student
-  defaults are lateral_entry=null, education_gap_years=0, both backlogs=0
-  and profile_verified=0. Ask explicitly in onboarding. See C5 and D1.
+  defaults are null for lateral_entry, education_gap_years, active_backlogs
+  and total_backlogs. profile_verified starts at 0. See C5 and C6.
 
 A2  POST /api/accounts/login/                                       Public
   In {"email":"riya.2412345678@muj.manipal.edu","password":"<password>"}
@@ -175,9 +175,12 @@ C4  POST /api/biodata/personal/
   and whatsapp_no (strings of 10 digits starting 6–9), date_of_birth (real
   date through today), gender (text 1–20), aadhaar_no (12 digits starting
   2–9), pan_no (five uppercase letters, four digits, one uppercase letter).
-  200 {message,updated_fields:[field names]}. Only non-null input for empty
-  stored fields is applied. University email and reg_no are fixed. For changes
-  see D1. There is no correction field for PAN or Aadhaar.
+  200 {message,updated_fields:[field names]}. Students may replace phone_no,
+  whatsapp_no and personal_email at any time. Send changed fields only, e.g.
+  {"phone_no":"9876543210","personal_email":"student@example.com"}.
+  Null inputs are ignored. Name, date of birth, gender, PAN and Aadhaar can
+  only be filled when empty. University email and reg_no are fixed. See D1
+  for corrections. There is no correction field for PAN or Aadhaar.
 
 C5  GET /api/biodata/academic/
   In none. 200 {reg_no,program_id,degree_id,degree_code,degree_name,
@@ -187,9 +190,10 @@ C5  GET /api/biodata/academic/
   available_semesters:[{semester,credits}]}.
   Show saved grades separately from open unfilled terms. Ask whether the
   student entered laterally, how many years of education gap they had and
-  their active and total backlog counts. Defaults are not student confirmation.
+  their active and total backlog counts. Leave null counts blank until answered.
   When lateral_entry is null show Yes and No with neither selected. Save
-  the answer through C6. Existing false means No. Route changes through D1.
+  all four answers through C6. Existing false means No and 0 is a saved
+  count, including on older profiles. Route later corrections through D1.
   Calculated CGPA = sum(SGPA × credits) / sum(credits) over recorded grades,
   rounded half up to two decimals. Official CGPA takes priority for cgpa.
   profile_verified is 1 only with verified, present CGPA, otherwise 0.
@@ -197,13 +201,18 @@ C5  GET /api/biodata/academic/
 C6  POST /api/biodata/academic/
   In any subset of program_id (active), admission_year, graduation_year
   (1900–2100, graduation >= admission), lateral_entry (boolean),
-  education_gap_years (0–32767), semester_results (array).
+  education_gap_years (integer 0–32767), active_backlogs and total_backlogs
+  (integers 0–2147483647), semester_results (array).
   Example {"program_id":7,"graduation_year":2028,"lateral_entry":true,
+           "education_gap_years":0,"active_backlogs":1,"total_backlogs":3,
            "semester_results":[{"semester":1,"sgpa":8.45}]}
   Fill empty fields only. Save the program and refresh C5 before choosing
   semesters. SGPA 0–10 with up to two decimals. Null grades skipped, duplicate
   non-null terms invalid, existing grades skipped. Closed new terms fail.
-  Students cannot directly set backlog counts, CGPA or verification.
+  Each unanswered count can be saved once. Prefer submitting both backlog
+  counts together. Active cannot exceed total, including a previously stored
+  count. Invalid input rolls back the whole save. Previously filled fields
+  are skipped. Students cannot set CGPA or verification directly.
   200 {message,updated_fields,inserted_semesters:[semester numbers]}.
   New grades recalculate and clear verification. Refresh C5 after success.
 
@@ -301,7 +310,8 @@ D   CORRECTIONS AND VERIFICATION
   PAGE = {count,limit,offset,requests:[REQUEST]} newest first.
 
 D1  POST /api/biodata/correction-requests/                         Student
-  In reason (1–2000 characters), changes? CHANGES.
+  In reason (1–2000 characters) and changes containing at least one proposed
+  field or grade. Missing changes, {} and empty sections alone return 400.
   {"reason":"I entered directly into second year after my diploma.",
    "changes":{"academic":{"lateral_entry":true,"education_gap_years":1}}}
   201 {request_id,status:"PENDING",created_at}. Proposal only. The student
@@ -354,7 +364,8 @@ E1  POST /api/tpo/jobs/create/
       {"id":"name","source":"biodata","field":"name","label":"Full name","required":true},
       {"id":"city","type":"select","label":"Preferred city","options":["Jaipur","Pune"],"required":true}
     ],
-    "recruitment_timeline":[{"round_id":1,"name":"Interview","date":"2030-08-12"}]
+    "recruitment_timeline":[{"round_id":1,"name":"Interview","date":"2030-08-12",
+      "description":"Bring your student ID and a printed resume."}]
   }
   Required company_name and job_title nonblank up to 255 each. Optional
   job_description text or null, ctc amount or null, job_details free JSON
@@ -375,7 +386,13 @@ E1  POST /api/tpo/jobs/create/
     eligible_degrees, eligible_programs = distinct existing positive IDs.
     All three are nonempty integer arrays when supplied.
     min_cgpa = 0–10. require_verified_cgpa defaults true with min_cgpa.
-    require_verified_profile checks the academic verification flag.
+    require_verified_profile requires profile_verified=1 and a present CGPA.
+    allow_unverified_students controls the TPO application checkbox. Send a
+    JSON boolean. True defers verification for recommendations and applying.
+    Scores, supporting files when required, resumes and all other criteria
+    still apply. Shortlisting, selection and confirmation recheck configured
+    verification rules. False requires a verified profile. Omitting this
+    field preserves the job's other verification rules without a new gate.
     require_resume checks for a linked resume. These switches are booleans.
     max_active_backlogs, max_total_backlogs, max_education_gap_years are
     nonnegative integers. Missing data can block eligibility.
@@ -411,7 +428,8 @@ E1  POST /api/tpo/jobs/create/
       date_of_birth                                                   date
       program_id, degree_id, admission_year, graduation_year, cgpa,
       active_backlogs, total_backlogs, education_gap_years             number
-      lateral_entry, profile_verified                               boolean
+      lateral_entry                                                 boolean
+      profile_verified (read-only, 0 or 1)                           number
       reg_no, name, gender, degree_name, degree_code, specialization,
       mode                                                            text
     Custom IDs cannot use reserved biodata names. Custom type required.
@@ -431,10 +449,20 @@ E1  POST /api/tpo/jobs/create/
     does not update the profile. profile_verified stays read-only.
 
   E1c  recruitment_timeline
-    Ordered array of {round_id,name,date?}. Unique positive integer IDs up
-    to 2147483647, nonempty names, optional ISO date or datetime. Array order
-    determines advancement. Do not assume IDs are contiguous. [] allows
-    direct final selection from APPLIED.
+    Ordered array of {round_id,name,date?,description?}. IDs must increase
+    strictly from left to right (1–2147483647). Gaps like 10,20 are valid.
+    Each round needs a nonempty name. description is optional plain text.
+    Dates are optional ISO dates or datetimes. Use chronological order even
+    across undated rounds. Date-only entries may share a day. Explicit times
+    must strictly increase, with timezone offsets compared in India time.
+    Invalid order returns 400. [] allows direct final selection from APPLIED.
+    Keep round IDs stable. New rounds cannot be inserted before a reached
+    stage. After round 10 and before round 20 is reached, insert round 15 by
+    sending [10,15,20] as full round objects. Candidates at 10 must advance
+    to 15 first. Once final selection occurs, the sequence is locked. Names,
+    dates and descriptions can still be edited until completion.
+    Read descriptions from recruitment_timeline in E3, F1 and F5, current_round
+    in F4/F5, or upcoming_rounds[].details.description in H3.
 
 E2  GET /api/tpo/jobs/
   In none. 200 {total_jobs,jobs:[{job_id,job_title,company_name,created_by,
@@ -457,7 +485,8 @@ E4  PATCH /api/tpo/jobs/{job_id}/manage/
   After publication application_fields is fixed. Use G3 for extra questions.
   Cannot remove a round referenced in current or historical applications.
   After a placement, company_name, job_title, ctc and job_details are locked.
-  Completion requires no APPLIED, SHORTLISTED or SELECTED records. It disables
+  Completion requires no APPLIED, SHORTLISTED or SELECTED records and no
+  outstanding required updates for placed students. It disables
   edits permanently. Changes can generate deadline, schedule and status notices.
   200 {message,job_id,status,updated_at,edit_allowed,edit_closes_at,
   edit_window_open}. 400 forbidden transition, invalid or locked change.
@@ -509,7 +538,7 @@ F5  GET /api/placement/applications/{job_id}/
   Path only. 200 {…APP,job_description,job_details,recruitment_timeline,
   answers,status_history:[{status,round_id,timestamp,performed_by,
   performed_by_role}],completed_updates:[IDs],application_fields:[FORM_FIELD]}.
-  answers is the saved snapshot. Form values can reflect current biodata.
+  answers and form values use the submitted snapshot for saved fields.
   Completed follow-up fields appear here. Pending ones are in F7.
 
 F6  PATCH /api/placement/applications/{job_id}/
@@ -787,4 +816,4 @@ H5  POST /api/tpo/reports/                                         TPO
     400 unknown parameters, bad columns, invalid group, conflicting or
     malformed filters. This endpoint returns JSON even for large reports.
 
-End of reference. See Disha_Workflow.txt for the same IDs in journey order.
+End of reference. See Disha Story.txt for the same APIs in journey order.

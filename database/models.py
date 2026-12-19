@@ -255,12 +255,16 @@ class StudentAcademics(models.Model):
     cgpa = models.DecimalField(max_digits=4, decimal_places=2, blank=True, null=True)
     calculated_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
     official_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
-    active_backlogs = models.IntegerField()
-    total_backlogs = models.IntegerField()
+    active_backlogs = models.IntegerField(blank=True, null=True)
+    total_backlogs = models.IntegerField(blank=True, null=True)
     lateral_entry = models.BooleanField(blank=True, null=True)
-    education_gap_years = models.SmallIntegerField()
+    education_gap_years = models.SmallIntegerField(blank=True, null=True)
     profile_verified = models.SmallIntegerField()
     verified_at = models.DateTimeField(blank=True, null=True)
+
+    @property
+    def effective_verification(self):
+        return int(self.profile_verified == 1 and self.cgpa is not None)
 
     class Meta:
         managed = False
@@ -334,7 +338,13 @@ class StudentQualifications(models.Model):
     class Meta:
         managed = False
         db_table = 'student_qualifications'
-        unique_together = (('reg_no', 'qualification_type'),)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("reg_no", "qualification_type"),
+                condition=models.Q(qualification_type__in=["CLASS_10", "CLASS_12"]),
+                name="idx_qualifications_unique_school",
+            ),
+        ]
 
 
 class StudentResumes(models.Model):

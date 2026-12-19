@@ -1,7 +1,7 @@
 # Atlantix End-to-End Test Scenarios
 
 **Scope:** Sequential end-to-end QA test scenarios covering all 13 business workflows across `accounts`, `biodata`, `placements`, `tpo`, `dash`, and `utils/profile_corrections.py`.  
-**Prerequisites:** Use synthetic accounts (`sample.2427030001@muj.manipal.edu`, `sample.2427030002@muj.manipal.edu`, and a pre-seeded `TPO Admin` account in `tpo` with `@jaipur.manipal.edu`), local PostgreSQL (`DB_ENV=local`), and valid `master_directory`, `degrees`, and `programs` seed data.  
+**Prerequisites:** Use isolated PostgreSQL, synthetic student accounts, an active TPO account, and an enabled 2024 admission batch. Seed the degree and program catalog. Directory prefill is optional. Complete onboarding and obtain a TPO token before testing staff actions.
 **Important Note on Execution Status:** All expected outcomes below are derived from code inspection (`accounts/`, `biodata/`, `placements/`, `tpo/`, `dash/`, `utils/`). Do not run destructive flows against `NEON_DATABASE_URL` (`DB_ENV=production`).
 
 ---
@@ -36,7 +36,7 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | `POST /api/accounts/signup/` | `{"email": "sample.2427030001@muj.manipal.edu"}` | `200` `{"message": "Password sent successfully"}` (assuming SMTP succeeds). | `students` row created (`last_login=NULL`, hashed 16-char password); `student_academics` row created (`program_id`/year preloaded if unique `master_directory` match). |
+| 1 | `POST /api/accounts/signup/` | `{"email": "sample.2427030001@muj.manipal.edu"}` | `200` `{"message": "Password sent successfully"}` (assuming mail submission succeeds). | `students` row created (`last_login=NULL`, hashed 16-char password); `student_academics` row created (`program_id` prefilled on a unique match, year from registration number). |
 | 2 | `POST /api/accounts/login/` | `{"email": "sample.2427030001@muj.manipal.edu", "password": "<temp_pw>"}` | `200` with `first_login: true`, `password_change_required: true`, `password_change_token`, `expires_in: 600`. **No `token` key.** | Retain `password_change_token`. `last_login` remains `NULL`. |
 | 3 | `GET /api/biodata/personal/` | Send `Authorization: Bearer <password_change_token>` | `401 Unauthorized`. | Confirms challenge token cannot access protected APIs. |
 | 4 | `POST /api/accounts/change-password/` | `{"password_change_token": "...", "new_password": "ExamplePass!2027"}` (no `Authorization` header) | `200` with `token`, `first_login: false`, `password_change_required: false`, `role: "student"`. | Store `student_token = token`. `last_login` populated; password hash updated. |
@@ -68,14 +68,14 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 
 ## E2E-03 — Biodata Completion & Fill-Once Field Locking
 
-**Objective:** Verify incremental fill-once behavior (`NULL` -> saved; non-null/`0`/`false` -> locked/ignored).  
+**Objective:** Verify that students can update their mobile, WhatsApp and personal email while saved academic and identity fields remain locked.
 **Prerequisites:** Fresh `student_token` from login.
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | `GET /api/biodata/personal/` | Bearer `student_token` | `200` showing which fields are `null`. | Identify `null` fields. |
 | 2 | `POST /api/biodata/personal/` | `{"personal_email": "alt@example.com", "phone_no": "9876543210", "gender": "Male"}` | `200` `updated_fields: ["personal_email", "phone_no", "gender"]`. | `student_personal` row created/updated. |
-| 3 | `POST /api/biodata/personal/` | Attempt to overwrite `phone_no` (`"9111111111"`) and fill `date_of_birth` (`"2005-05-10"`), plus unknown key `{"reg_no": "9999999999"}` | `200` `updated_fields: ["date_of_birth"]`. | `phone_no` stays `"9876543210"`; `reg_no` ignored; `date_of_birth` saved. |
+| 3 | `POST /api/biodata/personal/` | Attempt to overwrite `phone_no` (`"9111111111"`) and fill `date_of_birth` (`"2005-05-10"`), plus unknown key `{"reg_no": "9999999999"}` | `200` `updated_fields: ["phone_no", "date_of_birth"]`. | Phone changes to `9111111111` and date of birth is saved. Registration number remains unchanged. |
 | 4 | `GET /api/biodata/degrees/` | Bearer `student_token` | `200` array of degrees. | Retain valid `degree_id`. |
 | 5 | `GET /api/biodata/programs/?degree_id={{degree_id}}` | Query param `degree_id` | `200` array including `program_id`, `course_name`, `specialization`, `mode`. | Retain valid `program_id`. |
 | 6 | `POST /api/biodata/academic/` | `{"lateral_entry": false, "education_gap_years": 0, "graduation_year": 2028}` | `200` `updated_fields` contains newly set non-null fields (including `graduation_year` if previously null). | `lateral_entry=false` and `education_gap_years=0` are now non-null and **locked**. |
@@ -85,8 +85,8 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 
 ## E2E-04 — SGPA Addition, Weighted CGPA Calculation & Verification Reset
 
-**Objective:** Verify weighted CGPA calculation across semesters 1–5, semester lock, and verification invalidation.  
-**Prerequisites:** Student row exists; TPO sets `cgpa_verified: true` after Step 2 (or via E2E-12).
+**Objective:** Verify weighted CGPA, semester locking and verification reset with configured credits.
+**Prerequisites:** Assign a program and configure semesters 1, 2 and 3 for the student's cohort with 20, 20 and 25 credits respectively. Leave semester 6 closed.
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
@@ -95,14 +95,14 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 | 3 | `PATCH /api/tpo/students/{{student_reg_no}}/profile/` | Bearer `tpo_token`, `{"cgpa_verified": true}` | `200` `academic_result.profile_verified: 1`. | `profile_verified=1`, `verified_at` set. |
 | 4 | `POST /api/biodata/academic/` | Student adds `{"semester_results": [{"semester": 1, "sgpa": 10.00}, {"semester": 3, "sgpa": 9.20}]}` | `200` `inserted_semesters: [3]` (Sem 1 ignored). | `cgpa` recalculated: `(9.00*20 + 8.50*20 + 9.20*25)/65 = 8.92`; **`profile_verified` reset to `0` and `verified_at=NULL`**. |
 | 5 | `GET /api/biodata/academic/` | Bearer `student_token` | `200` `cgpa: "8.92"`, `profile_verified: 0`, `verified_at: null`. | Verification invalidation confirmed. |
-| 6 | `POST /api/biodata/academic/` | `{"semester_results": [{"semester": 6, "sgpa": 9.00}]}` | `400` (`"Credit weight not configured for semester 6"`). | Transaction rolled back; no partial write. |
+| 6 | `POST /api/biodata/academic/` | `{"semester_results": [{"semester": 6, "sgpa": 9.00}]}` | `400` (`"Semester 6 is not open for this batch and program"`). | Transaction rolled back; no partial write. |
 
 ---
 
 ## E2E-05 — Resume & Qualification Document Management
 
 **Objective:** Verify qualification uniqueness (`CLASS_10`/`CLASS_12`), document linking via `file_ids`, verification lock on deletion, and resume linking/unlinking.  
-**Prerequisites:** Pre-seeded owned `Files` record ID (`{{file_id}}`) where `uploaded_by_student = "2427030001"` (since standalone upload HTTP endpoints are not yet wired).
+**Prerequisites:** Upload a document using `POST /api/files/` as the student and keep the returned `file_id`, or seed a file belonging to that student.
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
@@ -119,12 +119,12 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 
 ## E2E-06 — TPO Job Creation, Draft Lifecycle & Publication
 
-**Objective:** Verify TPO Admin authorization, draft edit/delete rules, dynamic job configuration validation, and publishing notification creation.  
+**Objective:** Verify TPO authorization, draft edit/delete rules, dynamic job configuration validation, and publishing notification creation.
 **IDs / Tokens to Retain:** `tpo_token`, `job_id`, `draft_job_id`, `round_id_1`, `round_id_2`.
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | `POST /api/accounts/login/` | Valid TPO Admin credentials (`@jaipur.manipal.edu`) | `200` returning `token` (`tpo_token`), `role: "tpo"`. | Retain `tpo_token`. |
+| 1 | `POST /api/accounts/login/` | Valid TPO credentials (`@jaipur.manipal.edu`) | `200` returning `token` (`tpo_token`), `role: "tpo"`. | Retain `tpo_token`. |
 | 2 | `POST /api/tpo/jobs/create/` | Draft job with `company_name`, `job_title`, `ctc: 1200000`, `eligibility_criteria: {"min_cgpa": 7.5}`, `application_fields` (`student_name` biodata + `portfolio` custom url + `preferred_location` select), `recruitment_timeline` (`round_id: 10`, `round_id: 20`), `status: "DRAFT"` | `201` returning `job_id`. | Retain `job_id`, `round_id_1=10`, `round_id_2=20`. Hidden from `GET /api/placement/jobs/`. |
 | 3 | `PATCH /api/tpo/jobs/{{job_id}}/manage/` | `{"job_title": "Software Engineer"}` | `200` `status: "DRAFT"`. | Draft updated; no notification row created. |
 | 4 | `PATCH /api/tpo/jobs/{{job_id}}/manage/` | `{"status": "PUBLISHED", "opens_at": "<past_or_now_iso>", "closes_at": "<future_iso>"}` | `200` `status: "PUBLISHED"`. | Job now visible to students; `NOTIFICATION` row (`{"all": true}`) created. |
@@ -137,7 +137,7 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 ## E2E-07 — Student Eligibility Checking & Dynamic Application Submission
 
 **Objective:** Verify eligibility enforcement on both `GET` and `POST`, biodata override protection, and atomic `APPLIED` creation.  
-**Prerequisites:** Published `job_id` from E2E-06; Student 1 (`cgpa: 8.92`, eligible) and Student 2 (`cgpa: 6.50`, ineligible).
+**Prerequisites:** Publish the E2E-06 job. Reverify the first student's 8.92 CGPA after the semester 3 update and verify the second student's 6.50 CGPA. Leave the application verification exception off.
 
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
@@ -241,6 +241,6 @@ E2E-06 (TPO Job Create & Publish) ──▶ E2E-07 (Eligibility & Dynamic Apply)
 | Step | API Call | Input / Action | Expected Status & Outcome | Retained Data / State Change |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | `GET /api/dash/student/` | Bearer `student_token` | `200` reflecting `placement_status: "PLACED"`, `highest_ctc: "1000000.00"`, `verification.profile_verified: 1`, `pending_updates_count: 0`, `announcements: []`. | All KPIs reflect prior E2E state. |
-| 2 | `GET /api/dash/tpo/?batch=2028` | Bearer `tpo_token` | `200` with `students`, `recruitment`, `applications`, `packages`, `department_wise`, `monthly_placements`, `package_distribution`, `multiple_offer_statistics`, `recent_recruitment_activity`. | Filter validation + IST aggregation verified. |
+| 2 | `GET /api/dash/tpo/?graduation_year=2028` | Bearer `tpo_token` | `200` with `students`, `recruitment`, `applications`, `packages`, `department_wise`, `monthly_placements`, `package_distribution`, `multiple_offer_statistics`, `recent_recruitment_activity`. | Filter validation + IST aggregation verified. |
 | 3 | `POST /api/tpo/reports/` | `{"filters": {"placement_status": "PLACED", "min_ctc": 500000}, "group_by": "program", "columns": ["reg_no", "name", "company_name", "ctc"]}` | `200` returning `summary`, `grouped_statistics`, `total_rows`, and projected `rows`. | Report matches confirmed `student_placements`. |
 | 4 | `POST /api/tpo/announcements/` | `{"title": "Drive Briefing", "message": "Report to auditorium at 10 AM.", "recipients": {"all": true}}` | `201` `type: "ANNOUNCEMENT"`. | Row persisted in `notifications` table. |

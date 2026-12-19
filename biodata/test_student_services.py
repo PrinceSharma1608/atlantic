@@ -75,6 +75,20 @@ class StudentServicesTests(UnmanagedTestCase):
         record.refresh_from_db()
         self.assertEqual(record.status, "RESOLVED")
 
+    def test_correction_requires_changes_but_resolution_can_be_empty(self):
+        url = "/api/biodata/correction-requests/"
+        for body in ({}, {"changes":{}}, {"changes":{"academic":{}, "semester_results":[]}}):
+            response = self.student.post(url, {"reason":"Check my grade", **body}, format="json")
+            self.assertEqual(response.status_code, 400)
+        self.assertFalse(ProfileCorrectionRequests.objects.exists())
+        response = self.student.post(url, {"reason":"Check name","changes":{"name":"Sample"}}, format="json")
+        self.assertEqual(response.status_code, 201)
+        decision = self.staff.patch(f"/api/tpo/students/{self.reg}/profile/", {
+            "request_id":response.data["request_id"], "status":"RESOLVED"
+        }, format="json")
+        self.assertEqual(decision.status_code, 200)
+        self.assertIsNone(decision.data["profile"]["personal"]["name"])
+
     def test_backlog_aliases_keep_existing_validation(self):
         url = f"/api/tpo/students/{self.reg}/profile/"
         for changes in ({"active_backlogs": 2, "total_backlogs": 1},
@@ -171,6 +185,37 @@ class StudentServicesTests(UnmanagedTestCase):
             retry = self.student.post(self.academic_url, {"lateral_entry": not choice}, format="json")
             self.assertEqual(retry.data["updated_fields"], [])
             self.assertIs(self.student.get(self.academic_url).data["lateral_entry"], choice)
+
+    def test_first_backlog_and_gap_answers_are_locked(self):
+        StudentAcademics.objects.update(active_backlogs=None, total_backlogs=None, education_gap_years=None)
+        def save(**values):
+            return self.student.post(self.academic_url, values, format="json")
+        for bad in ({"active_backlogs": 3, "total_backlogs": 2},
+                    {"education_gap_years": -1}, {"total_backlogs": 1.5}, {"active_backlogs": False}):
+            self.assertEqual(save(**bad).status_code, 400)
+        self.assertEqual(save(active_backlogs=1).status_code, 200)
+        self.assertEqual(save(total_backlogs=0, education_gap_years=2).status_code, 400)
+        self.assertIsNone(self.student.get(self.academic_url).data["education_gap_years"])
+        self.assertEqual(save(total_backlogs=3, education_gap_years=0).status_code, 200)
+        locked = save(active_backlogs=0, total_backlogs=5, education_gap_years=1)
+        self.assertEqual(locked.data["updated_fields"], [])
+        self.academic.refresh_from_db()
+        self.assertEqual((self.academic.active_backlogs, self.academic.total_backlogs,
+                          self.academic.education_gap_years), (1, 3, 0))
+
+    def test_contact_updates_keep_identity_locked(self):
+        url = "/api/biodata/personal/"
+        old = {"name":"Student", "date_of_birth":"2003-01-01", "phone_no":"9123456789",
+               "whatsapp_no":"9123456789", "personal_email":"a@example.com"}
+        self.assertEqual(self.student.post(url, old, format="json").status_code, 200)
+        contacts = {"phone_no":"8123456789", "whatsapp_no":"7123456789", "personal_email":"b@example.com"}
+        changed = self.student.post(url, {**contacts, "name":"Changed", "date_of_birth":"2004-01-01"},
+                                    format="json")
+        self.assertCountEqual(changed.data["updated_fields"], contacts)
+        self.assertEqual(self.student.post(url, {"phone_no":"bad"}, format="json").status_code, 400)
+        saved = self.student.get(url).json()
+        for key, value in {**old, **contacts}.items():
+            self.assertEqual(saved[key], value)
 
     def test_program_limit_and_duplicate_semesters(self):
         self.assertEqual(self.configure(99, credits=10).status_code, 400)

@@ -19,7 +19,7 @@ from biodata.services import (
     invalid, validate_text, validate_email_address, validate_phone,
     validate_date_of_birth, validate_integer, validate_decimal,
     validate_boolean, validate_year, validate_program,
-    lock_student, get_academic_details, calculate_cgpa,
+    lock_student, get_academic_details, calculate_cgpa, validate_backlog_counts,
     MAX_BIGINT,
 )
 
@@ -184,6 +184,8 @@ def create_profile_request(reg_no, data):
     lock_student(reg_no)
     reason = validate_text(data.get("reason"), "reason", 2000)
     changes = normalize_changes(data.get("changes", {}), reg_no)
+    if not changes:
+        invalid("changes", "Propose at least one profile change")
     record = ProfileCorrectionRequests.objects.create(
         reg_no_id=reg_no,
         reason=reason,
@@ -231,9 +233,6 @@ def get_student_profile(reg_no):
         *personal_fields
     ).first() or dict.fromkeys(personal_fields)
     academic = get_academic_details(reg_no)
-    academic["profile_verified"] = int(
-        academic.get("profile_verified") == 1 and academic.get("cgpa") is not None
-    )
     qualifications = list(StudentQualifications.objects.filter(
         reg_no_id=reg_no
     ).values("qualification_id", "qualification_type", "verified",
@@ -277,10 +276,7 @@ def apply_academic(reg_no, values, semesters, verification):
         reg_no_id=reg_no
     ).first()
     if academic is None:
-        academic = StudentAcademics(
-            reg_no_id=reg_no, active_backlogs=0, total_backlogs=0,
-            lateral_entry=None, education_gap_years=0, profile_verified=0
-        )
+        academic = StudentAcademics(reg_no_id=reg_no, profile_verified=0)
     was_new = academic._state.adding
     values = dict(values)
     if "cgpa" in values:
@@ -290,8 +286,7 @@ def apply_academic(reg_no, values, semesters, verification):
             and academic.graduation_year is not None
             and academic.graduation_year < academic.admission_year):
         invalid("graduation_year", "Cannot precede admission year")
-    if academic.active_backlogs > academic.total_backlogs:
-        invalid("active_backlogs", "Cannot exceed total backlogs")
+    validate_backlog_counts(academic)
 
     # Parent must exist before semester FK rows are written.
     if was_new:
@@ -339,8 +334,8 @@ def apply_academic(reg_no, values, semesters, verification):
 
     if changes:
         academic.save(update_fields=list(dict.fromkeys(changes)))
-    return {"cgpa": academic.cgpa, "profile_verified": academic.profile_verified,
-            "verified_at": academic.verified_at}
+    return {"cgpa": academic.cgpa, "profile_verified": academic.effective_verification,
+            "verified_at": academic.verified_at if academic.effective_verification else None}
 
 
 def apply_qualifications(reg_no, rows):

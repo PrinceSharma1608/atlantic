@@ -1,5 +1,9 @@
 # Atlantix: Complete API & Frontend Integration Guide
 
+> Historical guide. Use [the current API reference](../finalDocx.txt) and
+> [Disha's walkthrough](../Disha%20Story.txt) for the latest role, verification,
+> profile editing, job timeline, document and notification behavior.
+
 **Manipal University Jaipur — Placement & Recruitment Portal**  
 **Document Purpose:** Complete, unambiguous engineering specification for building the Student and TPO Admin frontend applications from scratch against the live Django REST Framework (`atlan`) backend.  
 **Source Authority:** Verified directly from the live backend source code (`atlan/`, `accounts/`, `biodata/`, `placements/`, `tpo/`, `dash/`, `database/`, `utils/`). Every URL, HTTP method, request key, validator, response key, and edge case below reflects what the backend actually executes.

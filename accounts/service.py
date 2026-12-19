@@ -249,10 +249,6 @@ def signup(data):
                 reg_no_id=reg_no,
                 program_id=program_id,
                 admission_year=batch_year,
-                active_backlogs=0,
-                total_backlogs=0,
-                lateral_entry=None,
-                education_gap_years=0,
                 profile_verified=0
             )
 

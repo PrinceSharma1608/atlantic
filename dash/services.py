@@ -23,7 +23,7 @@ from placements.services import (
     ACTIVE_JOB_STATUSES,
     get_pending_updates,
     can_edit_application,
-    check_eligibility,
+    eligible_job_ids,
     get_student_biodata,
     is_missing
 )
@@ -267,7 +267,7 @@ def get_tpo_dashboard(params):
     # ========================================
 
     verified_students = (
-        academics.filter(profile_verified=True)
+        academics.filter(profile_verified=1, cgpa__isnull=False)
         .values("reg_no")
         .distinct()
         .count()
@@ -1079,11 +1079,7 @@ def get_student_dashboard(reg_no):
         biodata
     )
 
-    profile_verified = getattr(
-        academic,
-        "profile_verified",
-        None
-    )
+    profile_verified = biodata["profile_verified"]
 
     # ========================================
     # 2. ACADEMIC PERFORMANCE
@@ -1134,9 +1130,7 @@ def get_student_dashboard(reg_no):
 
         "profile_verified": profile_verified,
 
-        "verified_at": getattr(
-            academic, "verified_at", None
-        ),
+        "verified_at": academic.verified_at if profile_verified else None,
 
         "total_qualifications": total_qualifications,
 
@@ -1206,6 +1200,7 @@ def get_student_dashboard(reg_no):
 
     ineligible_count = 0
 
+    eligible_ids = eligible_job_ids(reg_no, [job for job in open_jobs if job.job_id not in applied_job_ids])
     for job in open_jobs:
 
         if job.job_id in applied_job_ids:
@@ -1214,12 +1209,7 @@ def get_student_dashboard(reg_no):
 
             continue
 
-        eligibility = check_eligibility(
-            reg_no,
-            job
-        )
-
-        if eligibility["is_eligible"]:
+        if job.job_id in eligible_ids:
 
             eligible_jobs.append(
                 dashboard_job_summary(job)

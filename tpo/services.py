@@ -357,6 +357,7 @@ def validate_eligibility_criteria(criteria):
         raise ValueError("Eligibility criteria must be an object")
 
     verification_flags = {
+        "allow_unverified_students",
         "require_verified_profile", "require_verified_cgpa",
         "require_verified_documents", "require_resume",
     }
@@ -592,7 +593,9 @@ def validate_recruitment_timeline(rounds):
     if not isinstance(rounds, list):
         raise ValueError("Recruitment timeline must be a list")
 
-    round_ids = set()
+    previous_id = 0
+    last_day = None
+    last_time = None
 
     for recruitment_round in rounds:
 
@@ -611,10 +614,12 @@ def validate_recruitment_timeline(rounds):
 
         validate_text(name, "Round name")
 
-        if round_id in round_ids:
-            raise ValueError(f"Duplicate round ID: {round_id}")
-
-        round_ids.add(round_id)
+        if round_id <= previous_id:
+            raise ValueError(f"Round IDs must increase in order: {round_id} follows {previous_id}")
+        previous_id = round_id
+        description = recruitment_round.get("description")
+        if description is not None and not isinstance(description, str):
+            raise ValueError(f"Description for round {round_id} must be text")
 
         round_date = recruitment_round.get("date")
 
@@ -625,18 +630,28 @@ def validate_recruitment_timeline(rounds):
                     f"Invalid date for round {round_id}"
                 )
 
+            # Date-only rounds can share a day. Compare explicit times in
+            # campus time even if the submitted UTC offsets differ.
             try:
-                parsed = (
-                    parse_datetime(round_date)
-                    or parse_date(round_date)
-                )
-            except (ValueError, TypeError):
-                parsed = None
-
-            if parsed is None:
-                raise ValueError(
-                    f"Invalid date for round {round_id}"
-                )
+                day = parse_date(round_date)
+                moment = None
+                if day is None:
+                    moment = parse_datetime(round_date)
+                    if moment is None:
+                        raise ValueError
+                    zone = timezone.get_default_timezone()
+                    if timezone.is_naive(moment):
+                        moment = timezone.make_aware(moment, zone)
+                    moment = timezone.localtime(moment, zone)
+                    day = moment.date()
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise ValueError(f"Invalid date for round {round_id}") from exc
+            if ((last_day is not None and day < last_day) or
+                    (moment is not None and last_time is not None and moment <= last_time)):
+                raise ValueError(f"Round {round_id} must follow earlier rounds chronologically")
+            last_day = day
+            if moment is not None:
+                last_time = moment
 
 
 # ============================================
@@ -648,14 +663,16 @@ def validate_job_configuration(
     application_fields,
     recruitment_timeline,
     ctc,
-    job_status
+    job_status,
+    validate_timeline=True,
 ):
 
     validate_eligibility_criteria(eligibility_criteria)
 
     validate_application_fields(application_fields)
 
-    validate_recruitment_timeline(recruitment_timeline)
+    if validate_timeline:
+        validate_recruitment_timeline(recruitment_timeline)
 
     placement_rule = eligibility_criteria.get(
         "placement_rule", {}
@@ -983,24 +1000,29 @@ def manage_job(job_id, data):
                 "to modify published application forms"
             )
 
-        if field == "recruitment_timeline":
+        if field == "recruitment_timeline" and value != job.recruitment_timeline:
 
             validate_recruitment_timeline(value)
 
-            new_round_ids = {
-                item["round_id"]
-                for item in value
-            }
+            old_order = [item["round_id"] for item in job.recruitment_timeline or []]
+            new_order = [item["round_id"] for item in value]
+            if old_order == new_order:
+                # Timing, instructions and names may change without changing progression.
+                job.recruitment_timeline = value
+                continue
+            new_round_ids = set(new_order)
 
             used_round_ids = set()
 
             applications = (
                 JobApplications.objects
                 .filter(job_id=job_id)
-                .values("current_round", "status_history")
+                .values("current_round", "status_history", "status")
             )
 
             for application in applications:
+                if application["status"] in ("SELECTED", "PLACED", "OFFER_DECLINED"):
+                    raise ValueError("Cannot change the round sequence after final selection")
 
                 if application["current_round"] is not None:
                     used_round_ids.add(
@@ -1019,6 +1041,11 @@ def manage_job(job_id, data):
                     "Recruitment rounds already used "
                     "by applicants cannot be removed"
                 )
+            if used_round_ids:
+                last_used = max(used_round_ids)
+                previous_ids = [rid for rid in old_order if rid <= last_used]
+                if previous_ids != [rid for rid in new_order if rid <= last_used]:
+                    raise ValueError("Cannot insert rounds before a round already reached")
 
         setattr(job, field, value)
 
@@ -1106,7 +1133,9 @@ def manage_job(job_id, data):
         application_fields=job.application_fields,
         recruitment_timeline=job.recruitment_timeline,
         ctc=job.ctc,
-        job_status=new_status
+        job_status=new_status,
+        # Changed timelines were validated above. Legacy drives can still close.
+        validate_timeline=old_status == "DRAFT" and new_status == "PUBLISHED",
     )
 
     if 'edit_allowed' in data:
@@ -1129,6 +1158,14 @@ def manage_job(job_id, data):
             job_id=job_id, status__in=["APPLIED", "SHORTLISTED", "SELECTED"]
         ).exists():
             raise ValidationError("Resolve all applications and selected offers before completion")
+        required_ids = {update["update_id"] for update in job.updates or []
+                        if any(field.get("required") for field in update["fields"])}
+        if required_ids:
+            completed = JobApplications.objects.filter(
+                job_id=job_id, status="PLACED"
+            ).values_list("completed_updates", flat=True)
+            if any(not required_ids.issubset(ids or []) for ids in completed.iterator()):
+                raise ValidationError("Placed students still have required application updates pending")
         if data.get('edit_allowed') is True:
             raise ValidationError('Completed jobs cannot enable editing')
         job.edit_allowed = False
@@ -1184,12 +1221,16 @@ def progression_errors(job, applications, *, lock):
         students = students.select_for_update()
     active = list(students.values_list("reg_no", flat=True))
     eligibility = batch_eligibility(active, job)
+    rounds = job.recruitment_timeline or []
+    final_round = rounds[-1]["round_id"] if rounds else None
     problems = {}
     for app in applications:
         if app.reg_no_id not in eligibility:
             problems[app.reg_no_id] = ["Inactive student"]
             continue
         reasons = eligibility[app.reg_no_id]["reasons"]
+        if app.status == "SELECTED" and app.current_round != final_round:
+            reasons.append("Selection does not match the final recruitment round")
         if any(field.get("required") for update in get_pending_updates(app, job)
                for field in update["fields"]):
             reasons.append("Required application update is pending")

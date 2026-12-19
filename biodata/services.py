@@ -383,10 +383,10 @@ def lock_student(reg_no):
 
 
 # ==================================================
-# 5. COMMON NULL-ONLY UPDATE FUNCTION
+# 5. FILL EMPTY FIELDS AND UPDATE EDITABLE CONTACTS
 # ==================================================
 
-def fill_null_fields(instance, data, rules):
+def fill_profile_fields(instance, data, rules, *, editable=()):
 
     updated_fields = []
 
@@ -396,8 +396,8 @@ def fill_null_fields(instance, data, rules):
         if field not in data:
             continue
 
-        # Existing value cannot be modified
-        if getattr(instance, field) is not None:
+        previous = getattr(instance, field)
+        if previous is not None and field not in editable:
             continue
 
         # Ignore incoming NULL values
@@ -408,6 +408,9 @@ def fill_null_fields(instance, data, rules):
             data[field],
             field
         )
+
+        if value == previous:
+            continue
 
         setattr(
             instance,
@@ -536,10 +539,11 @@ def save_personal_details(reg_no, data):
                 )
     }
 
-    fields = fill_null_fields(
+    fields = fill_profile_fields(
         personal,
         data,
-        rules
+        rules,
+        editable={"personal_email", "phone_no", "whatsapp_no"},
     )
 
     if fields:
@@ -634,6 +638,8 @@ def get_academic_details(reg_no):
         academic.get("profile_verified") == 1
         and academic.get("cgpa") is not None
     )
+    if not academic["profile_verified"]:
+        academic["verified_at"] = None
 
     return academic
 
@@ -745,6 +751,13 @@ def save_semester_results(reg_no, semester_results, academic):
 
     return inserted_semesters
 
+
+def validate_backlog_counts(academic):
+    if (academic.active_backlogs is not None and academic.total_backlogs is not None
+            and academic.active_backlogs > academic.total_backlogs):
+        invalid("active_backlogs", "Cannot exceed total backlogs")
+
+
 @transaction.atomic
 def save_academic_details(reg_no, data):
 
@@ -761,14 +774,6 @@ def save_academic_details(reg_no, data):
         academic = StudentAcademics(
 
             reg_no_id=reg_no,
-
-            active_backlogs=0,
-
-            total_backlogs=0,
-
-            lateral_entry=None,
-
-            education_gap_years=0,
 
             profile_verified=0
         )
@@ -788,6 +793,9 @@ def save_academic_details(reg_no, data):
         "lateral_entry":
             validate_boolean,
 
+        "active_backlogs": validate_integer,
+        "total_backlogs": validate_integer,
+
         "education_gap_years":
             lambda value, field:
                 validate_integer(
@@ -798,11 +806,12 @@ def save_academic_details(reg_no, data):
                 )
     }
 
-    updated_fields = fill_null_fields(
+    updated_fields = fill_profile_fields(
         academic,
         data,
         rules
     )
+    validate_backlog_counts(academic)
 
     # Validate academic years
     if (
@@ -1159,7 +1168,7 @@ def save_qualification(reg_no, data):
                 )
     }
 
-    updated_fields = fill_null_fields(
+    updated_fields = fill_profile_fields(
         qualification,
         data,
         rules

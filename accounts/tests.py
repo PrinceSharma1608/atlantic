@@ -32,8 +32,29 @@ class AccountTests(UnmanagedTestCase):
             self.assertEqual(student.name, "Riya Shah" if address == "student" else None)
             self.assertIsNone(student.studentacademics.program_id)
             self.assertIsNone(student.studentacademics.lateral_entry)
+            self.assertIsNone(student.studentacademics.education_gap_years)
+            self.assertIsNone(student.studentacademics.active_backlogs)
+            self.assertIsNone(student.studentacademics.total_backlogs)
             self.assertEqual(student.studentacademics.admission_year, 2024)
         self.assertEqual(mail.call_count, 3)
+
+    @patch("accounts.mailer.requests.post")
+    def test_mail_provider_auth_and_rejections(self, post):
+        from accounts.mailer import send_email
+        with self.settings(SENDER_API_KEY=" Bearer sample-key "):
+            response = post.return_value
+            response.status_code = 401
+            with self.assertLogs("accounts.mailer", level="ERROR") as log:
+                self.assertFalse(send_email("test@example.com", "Reset", "secret"))
+            self.assertIn("401", log.output[0])
+            self.assertNotIn("sample-key", log.output[0])
+            self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer sample-key")
+            response.status_code = 202
+            response.json.return_value = {"success": False}
+            with self.assertLogs("accounts.mailer", level="ERROR"):
+                self.assertFalse(send_email("test@example.com", "Reset", "secret"))
+            response.json.return_value = {"success": True}
+            self.assertTrue(send_email("test@example.com", "Reset", "secret"))
 
     @patch("accounts.service.send_email", return_value=0)
     def test_failed_student_mail_allows_retry_without_directory(self, mail):
@@ -43,6 +64,22 @@ class AccountTests(UnmanagedTestCase):
         self.assertFalse(StudentAcademics.objects.exists())
         mail.return_value = 1
         self.assertEqual(self.post("signup", email=email).status_code, 200)
+
+    @patch("accounts.service.send_email", return_value=1)
+    def test_directory_query_failure_does_not_abort_signup(self, mail):
+        from django.db import connection
+
+        def unavailable(*args):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT reg_no FROM missing_test_directory")
+
+        email = "student.2412345678@muj.manipal.edu"
+        with patch("accounts.service._master_student_details", side_effect=unavailable):
+            with self.assertLogs("accounts.service", level="WARNING"):
+                response = self.post("signup", email=email)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(mail.call_args.args[0], email)
+        self.assertIsNone(Students.objects.get(email=email).name)
 
     @patch("accounts.service._master_student_details", return_value=(None, None, None))
     @patch("accounts.service.send_email", return_value=1)

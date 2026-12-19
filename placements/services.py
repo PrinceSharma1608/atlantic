@@ -37,49 +37,71 @@ UPDATE_ALLOWED_STATUSES = (*EDITABLE_STATUSES, "SELECTED", "PLACED")
 
 
 def check_eligibility(reg_no, job):
-    return batch_eligibility([reg_no], job)[reg_no]
+    return batch_eligibility([reg_no], job, for_application=True)[reg_no]
 
 
-def batch_eligibility(reg_nos, job):
+def batch_eligibility(reg_nos, job, *, for_application=False):
     """Load student facts in sets so a spreadsheet does not query per applicant."""
     criteria = job.eligibility_criteria or {}
+    facts = _eligibility_facts(reg_nos, [criteria])
+    return {reg: _evaluate_eligibility(job, criteria, *facts[reg],
+                                      for_application=for_application) for reg in reg_nos}
+
+
+def eligible_job_ids(reg_no, jobs):
+    """Reuse one student's facts across the open dashboard recommendations."""
+    if not jobs:
+        return set()
+    facts = _eligibility_facts([reg_no], [job.eligibility_criteria or {} for job in jobs])[reg_no]
+    return {job.job_id for job in jobs if _evaluate_eligibility(
+        job, job.eligibility_criteria or {}, *facts, for_application=True
+    )["is_eligible"]}
+
+
+def _eligibility_facts(reg_nos, rules):
     academics = StudentAcademics.objects.select_related("program").in_bulk(reg_nos)
     resumes = set()
-    if criteria.get("require_resume"):
+    if any(c.get("require_resume") for c in rules):
         resumes = set(StudentResumes.objects.filter(
             reg_no_id__in=reg_nos
         ).values_list("reg_no_id", flat=True))
     qualifications = defaultdict(list)
-    if criteria.get("require_verified_documents") or any(
-        key in criteria for key in ("min_10th_percentage", "min_12th_percentage", "min_diploma_percentage")
-    ):
+    proof = any(c.get("require_verified_documents") for c in rules)
+    cutoffs = {"min_10th_percentage", "min_12th_percentage", "min_diploma_percentage"}
+    if proof or any(cutoffs.intersection(c) for c in rules):
         for item in StudentQualifications.objects.filter(reg_no_id__in=reg_nos):
             qualifications[item.reg_no_id].append(item)
     documented = set()
-    if criteria.get("require_verified_documents"):
+    if proof:
         documented = set(QualificationDocuments.objects.filter(
             qualification__reg_no_id__in=reg_nos
         ).values_list("qualification_id", flat=True))
     offers = defaultdict(list)
-    if criteria.get("placement_rule") or criteria.get("allow_placed_students") is False:
+    if any(c.get("placement_rule") or c.get("allow_placed_students") is False for c in rules):
         for reg_no, ctc in StudentPlacements.objects.filter(
             reg_no__in=reg_nos
         ).values_list("reg_no", "ctc"):
             offers[reg_no].append(ctc)
     return {
-        reg_no: _evaluate_eligibility(job, criteria, academics.get(reg_no), reg_no in resumes,
-                                      qualifications[reg_no], documented, offers[reg_no])
+        reg_no: (academics.get(reg_no), reg_no in resumes, qualifications[reg_no],
+                 documented, offers[reg_no])
         for reg_no in reg_nos
     }
 
 
-def _evaluate_eligibility(job, criteria, academic, has_resume, qualifications, documented, placements):
+def _evaluate_eligibility(job, criteria, academic, has_resume, qualifications, documented, placements,
+                          *, for_application=False):
     reasons = []
-    verified = bool(academic and academic.profile_verified == 1)
-    if criteria.get("require_verified_profile") and not verified:
+    defer_verification = for_application and criteria.get("allow_unverified_students") is True
+    verified = bool(academic and academic.effective_verification)
+    require_profile = (criteria.get("require_verified_profile")
+                       or criteria.get("allow_unverified_students") is False)
+    if require_profile and not verified and not defer_verification:
         reasons.append("Verified academic profile required")
     if criteria.get("require_verified_cgpa", "min_cgpa" in criteria):
-        if not verified or academic.cgpa is None:
+        if defer_verification and "min_cgpa" not in criteria and (not academic or academic.cgpa is None):
+            reasons.append("CGPA is not available")
+        elif not defer_verification and (not verified or academic.cgpa is None):
             reasons.append("Verified CGPA required")
     if criteria.get("require_resume") and not has_resume:
         reasons.append("Resume required")
@@ -153,7 +175,10 @@ def _evaluate_eligibility(job, criteria, academic, has_resume, qualifications, d
     }
     require_documents = criteria.get("require_verified_documents")
     if require_documents:
-        if not qualifications or any(q.verified != 1 or q.pk not in documented for q in qualifications):
+        if defer_verification and (not qualifications or any(q.pk not in documented for q in qualifications)):
+            reasons.append("Qualifications with supporting documents required")
+        elif not defer_verification and (not qualifications or any(
+                q.verified != 1 or q.pk not in documented for q in qualifications)):
             reasons.append("Verified qualifications with supporting documents required")
 
     for criterion, qualification_type in qualification_criteria.items():
@@ -171,7 +196,7 @@ def _evaluate_eligibility(job, criteria, academic, has_resume, qualifications, d
             and academic.lateral_entry == 0
         ):
             continue
-        if require_documents is not False:
+        if require_documents is not False and not defer_verification:
             matching = [q for q in matching if q.verified == 1]
             if not matching:
                 reasons.append(f"Verified {qualification_type} percentage required")
@@ -330,7 +355,6 @@ def get_student_biodata(reg_no):
         "total_backlogs",
         "lateral_entry",
         "education_gap_years",
-        "profile_verified"
     ]
 
     for field in personal_fields:
@@ -338,6 +362,7 @@ def get_student_biodata(reg_no):
 
     for field in academic_fields:
         biodata[field] = getattr(academic, field, None)
+    biodata["profile_verified"] = academic.effective_verification if academic else 0
 
     return json.loads(
         json.dumps(biodata, cls=DjangoJSONEncoder)
@@ -360,7 +385,7 @@ BIODATA_FIELD_TYPES = {
     "education_gap_years": "number",
 
     "lateral_entry": "boolean",
-    "profile_verified": "boolean"
+    "profile_verified": "number"
 }
 
 def get_field_type(field):
@@ -570,13 +595,9 @@ def prepare_existing_fields(fields, biodata, answers, editable):
             biodata_field = field["field"]
             database_value = biodata.get(biodata_field)
 
-            if not is_missing(database_value):
+            if field_id not in answers:
                 value = database_value
-                readonly = True
-
-            # Verification cannot be self-declared, even when missing.
-            if biodata_field == "profile_verified":
-                value = database_value
+            if not is_missing(database_value) or biodata_field == "profile_verified":
                 readonly = True
 
         result.append({
@@ -624,7 +645,7 @@ def merge_application_answers(
 
             # Ignore client attempts to override existing biodata.
             if not is_missing(database_value):
-                merged_answers[field_id] = database_value
+                merged_answers.setdefault(field_id, database_value)
                 continue
 
             if biodata_field == "profile_verified":
@@ -664,13 +685,6 @@ def load_application_form(reg_no, job):
     form_fields = prepare_existing_fields(
         fields, biodata, answers, editable=application is None
     )
-
-    # Preserve the original initial-form endpoint as read-only after applying.
-    # Actual saved answers (including historical biodata) remain visible.
-    if application:
-        for field in form_fields:
-            if field["id"] in answers:
-                field["value"] = answers[field["id"]]
 
     return {
         "job_id": job.job_id,

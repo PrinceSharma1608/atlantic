@@ -75,6 +75,176 @@ class PlacementFixture(UnmanagedTestCase):
 
 
 class PlacementFlowTests(PlacementFixture):
+    def test_only_school_qualifications_are_unique(self):
+        url = "/api/biodata/qualifications/"
+        for kind in ("OTHER", "DIPLOMA", "CLASS_10", "CLASS_12"):
+            for idx in (1, 2):
+                doc = Files.objects.create(file_ref=f"{kind}-{idx}", file_name="marks.pdf",
+                                           uploaded_by_student_id=self.reg, uploaded_at=timezone.now())
+                response = self.student.post(url, {"qualification_type":kind,
+                    "qualification_title":f"Record {idx}", "file_ids":[doc.pk]}, format="json")
+                expected = 400 if idx == 2 and kind.startswith("CLASS_") else 200
+                self.assertEqual(response.status_code, expected, response.data)
+        self.assertEqual(len(self.student.get(url).data), 6)
+
+    def test_insert_between_rounds_and_freeze_sequence_after_selection(self):
+        first = {"round_id": 10, "name": "Test"}
+        middle = {"round_id": 15, "name": "Discussion"}
+        last = {"round_id": 20, "name": "Interview"}
+        self.manage("PUBLISHED", recruitment_timeline=[first, last])
+        self.assertEqual(self.stage("SHORTLISTED", round_id=10).status_code, 200)
+        self.manage("PUBLISHED", recruitment_timeline=[first, middle, last])
+        self.assertEqual(self.stage("SHORTLISTED", round_id=20).status_code, 400)
+        for rid in (15, 20):
+            self.assertEqual(self.stage("SHORTLISTED", round_id=rid).status_code, 200)
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        extended = [first, middle, last, {"round_id": 30, "name": "Another"}]
+        for status in ("SELECTED", "PLACED"):
+            self.assertEqual(self.staff.patch(self.base+"manage/", {
+                "recruitment_timeline": extended}, format="json").status_code, 400)
+            if status == "SELECTED":
+                self.manage("CLOSED", recruitment_timeline=[first, middle, dict(last, description="Lab 2")])
+                self.assertEqual(self.confirm().status_code, 201)
+
+    def test_required_updates_block_completion_until_answered(self):
+        self.select_student()
+        self.assertEqual(self.confirm().status_code, 201)
+        response = self.staff.post(self.base + "updates/", {"fields": [
+            {"id": "city", "label": "City", "type": "text", "required": True}
+        ]}, format="json")
+        self.manage("CLOSED")
+        self.assertEqual(self.staff.patch(self.base+"manage/", {"status": "COMPLETED"},
+                                          format="json").status_code, 400)
+        update_url = self.app + "updates/"
+        self.assertEqual(self.student.get(update_url).data["total_pending_updates"], 1)
+        self.assertEqual(self.student.post(update_url, {
+            "update_id": response.data["update_id"], "answers": {"city":"Jaipur"}
+        }, format="json").status_code, 200)
+        self.manage("COMPLETED")
+
+    def test_historical_answers_and_numeric_verification(self):
+        StudentAcademics.objects.update(profile_verified=1, cgpa=None, verified_at=timezone.now())
+        self.manage("PUBLISHED", eligibility_criteria={"require_verified_profile": True})
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+        self.assertEqual(self.student.get("/api/biodata/academic/").data["profile_verified"], 0)
+        self.assertEqual(self.student.get("/api/dash/student/").data["verification"]["profile_verified"], 0)
+        self.assertEqual(self.staff.get("/api/dash/tpo/").data["students"]["total_verified"], 0)
+        now = timezone.now()
+        result = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name":"Example", "job_title":"QA", "status":"PUBLISHED", "edit_allowed":True,
+            "opens_at": (now-timedelta(days=1)).isoformat(), "closes_at": (now+timedelta(days=1)).isoformat(),
+            "application_fields":[{"id":key,"label":key,"source":"biodata","field":key}
+                                  for key in ("name","profile_verified")],
+        }, format="json")
+        job = result.data["job_id"]
+        apply = f"/api/placement/jobs/{job}/apply/"
+        details = f"/api/placement/applications/{job}/"
+        flag = self.student.get(apply).data["application_fields"][1]
+        self.assertEqual((flag["type"], flag["value"], flag["readonly"]), ("number", 0, True))
+        self.assertIs(type(flag["value"]), int)
+        self.assertEqual(self.student.post(apply, {}, format="json").status_code, 201)
+        Students.objects.update(name="Corrected")
+        StudentAcademics.objects.update(cgpa=8, profile_verified=1)
+        self.assertEqual(self.student.patch(details, {"action":"EDIT","answers":{"name":"Corrected"}},
+                                           format="json").status_code, 200)
+        for path in (apply, details):
+            fields = self.student.get(path).data["application_fields"]
+            self.assertEqual([f["value"] for f in fields], ["Student", 0])
+        self.assertEqual(self.student.get(details).data["answers"], {"name":"Student","profile_verified":0})
+
+    def test_dashboard_queries_do_not_grow_per_open_job(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        def create(i):
+            now = timezone.now()
+            result = self.staff.post("/api/tpo/jobs/create/", {
+                "company_name":"Example", "job_title":str(i), "status":"PUBLISHED",
+                "opens_at": (now-timedelta(days=1)).isoformat(),
+                "closes_at": (now+timedelta(days=1)).isoformat(),
+                "eligibility_criteria": {"require_resume":True} if i%2 else {},
+            }, format="json")
+            self.assertEqual(result.status_code, 201)
+        create(1)
+        with CaptureQueriesContext(connection) as few:
+            self.student.get("/api/dash/student/")
+        for i in range(2, 10):
+            create(i)
+        with CaptureQueriesContext(connection) as many:
+            data = self.student.get("/api/dash/student/").data
+        self.assertEqual(data["job_statistics"]["eligible_jobs"], 4)
+        self.assertEqual(len(few), len(many))
+
+    def test_pending_verification_is_application_only(self):
+        now = timezone.now()
+        criteria = {"allow_unverified_students": True, "min_cgpa": 7, "min_10th_percentage": 70,
+                    "require_verified_profile": True, "require_verified_documents": True,
+                    "require_resume": True}
+        response = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name": "Example", "job_title": "Analyst", "status": "PUBLISHED",
+            "opens_at": (now - timedelta(days=1)).isoformat(),
+            "closes_at": (now + timedelta(days=1)).isoformat(), "eligibility_criteria": criteria,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        job = response.data["job_id"]
+        self.base = f"/api/tpo/jobs/{job}/"
+        url = f"/api/placement/jobs/{job}/apply/"
+        StudentAcademics.objects.update(cgpa=8)
+        grade = StudentQualifications.objects.create(reg_no_id=self.reg, qualification_type="CLASS_10",
+                                                     percentage=75, verified=0, updated_at=now)
+        doc = Files.objects.create(file_ref="test", file_name="test.pdf", uploaded_at=now,
+                                   uploaded_by_student_id=self.reg)
+        self.assertEqual(self.student.get(url).status_code, 403)
+        QualificationDocuments.objects.create(qualification=grade, file=doc)
+        self.assertEqual(self.student.get(url).status_code, 403)
+        StudentResumes.objects.create(reg_no_id=self.reg, file=doc)
+        self.assertTrue(self.student.get(url).data["can_apply"])
+        self.assertIn(job, [r["job_id"] for r in self.student.get("/api/dash/student/").data["recommended_jobs"]])
+        StudentAcademics.objects.update(cgpa=6)
+        self.assertEqual(self.student.post(url, {}, format="json").status_code, 403)
+        StudentAcademics.objects.update(cgpa=8)
+        StudentQualifications.objects.update(percentage=60)
+        self.assertEqual(self.student.post(url, {}, format="json").status_code, 403)
+        StudentQualifications.objects.update(percentage=75)
+        self.assertEqual(self.student.post(url, {}, format="json").status_code, 201)
+        self.assertEqual(self.stage("SELECTED").status_code, 400)
+        StudentAcademics.objects.update(profile_verified=1)
+        StudentQualifications.objects.update(verified=1)
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+
+    def test_verification_checkbox_is_boolean_and_optional(self):
+        self.manage("PUBLISHED", eligibility_criteria={"allow_unverified_students": False})
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+        self.assertEqual(self.staff.patch(self.base + "manage/", {
+            "eligibility_criteria":{"allow_unverified_students":"true"}}, format="json").status_code, 400)
+        self.manage("PUBLISHED", eligibility_criteria={"allow_unverified_students": True})
+        self.assertEqual(self.student.get(self.apply_url).status_code, 200)
+        self.manage("PUBLISHED", eligibility_criteria={})
+        self.assertEqual(self.student.get(self.apply_url).status_code, 200)
+
+    def test_timeline_order_and_descriptions(self):
+        first = {"round_id": 10, "name": "Test", "date": "2030-08-03T10:00:00+05:30",
+                 "description": "Bring your student ID."}
+        second = {"round_id": 20, "name": "Interview", "date": "2030-08-03T06:00:00Z"}
+        def create(rounds):
+            return self.staff.post("/api/tpo/jobs/create/", {
+                "company_name": "Example", "job_title": "Analyst", "recruitment_timeline": rounds,
+            }, format="json")
+        for rounds in ([second, first], [first, {**second, "date":"2030-08-03T04:00:00Z"}],
+                       [first, {"round_id": 15, "name":"Review"}, {**second, "date":"2030-08-02"}],
+                       [{**first, "description": ["bad"]}], [first, first]):
+            self.assertEqual(create(rounds).status_code, 400)
+            self.assertEqual(self.staff.patch(self.base+"manage/", {"recruitment_timeline": rounds},
+                                              format="json").status_code, 400)
+        valid = [first, second]
+        self.assertEqual(create(valid).status_code, 201)
+        self.manage("PUBLISHED", recruitment_timeline=valid)
+        self.assertEqual(self.student.get(self.app).data["recruitment_timeline"], valid)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=20).status_code, 400)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=10).status_code, 200)
+        self.assertEqual(self.student.get(self.app).data["current_round"]["description"], first["description"])
+        self.assertEqual(self.staff.patch(self.base+"manage/", {"recruitment_timeline": [
+            {"round_id": 5, "name": "Inserted"}, first, second]}, format="json").status_code, 400)
+
     def test_school_cutoff_aliases_on_create_and_edit(self):
         now = timezone.now()
         created = self.staff.post("/api/tpo/jobs/create/", {
