@@ -57,6 +57,8 @@ ACADEMIC_FIELDS = [
     "admission_year",
     "graduation_year",
     "cgpa",
+    "calculated_cgpa",
+    "official_cgpa",
     "active_backlogs",
     "total_backlogs",
     "lateral_entry",
@@ -679,6 +681,10 @@ def save_semester_results(reg_no, semester_results, academic):
                   .filter(enabled=True).values_list("semester", flat=True))
 
     inserted_semesters = []
+    seen = set()
+    if not academic.program_id:
+        invalid("program_id", "A program is required for semester grades")
+    maximum = academic.program.max_semesters
 
     for result in semester_results:
 
@@ -691,8 +697,11 @@ def save_semester_results(reg_no, semester_results, academic):
             result.get("semester"),
             "semester",
             1,
-            32767
+            maximum
         )
+        if semester in seen:
+            invalid("semester_results", "Duplicate semester")
+        seen.add(semester)
 
         record = StudentSemesterResults.objects.filter(
             reg_no=reg_no,
@@ -757,7 +766,7 @@ def save_academic_details(reg_no, data):
 
             total_backlogs=0,
 
-            lateral_entry=False,
+            lateral_entry=None,
 
             education_gap_years=0,
 
@@ -854,7 +863,8 @@ def save_academic_details(reg_no, data):
         }
         cgpa = calculate_cgpa(reg_no, academic)
 
-        if cgpa is not None:
+        changes["calculated_cgpa"] = cgpa
+        if academic.official_cgpa is None:
             changes["cgpa"] = cgpa
 
         StudentAcademics.objects.filter(
@@ -1389,6 +1399,7 @@ def get_programs(degree_id=None):
             "program_id",
             "degree_id",
             "course_name",
+            "max_semesters",
             "specialization",
             "mode",
             degree_code=F("degree__degree_code"),

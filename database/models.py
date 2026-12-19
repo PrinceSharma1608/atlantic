@@ -213,8 +213,18 @@ class MasterDirectory(models.Model):
         db_table = 'master_directory'
 
 
+class RegistrationBatch(models.Model):
+    batch_year = models.SmallIntegerField(primary_key=True)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "registration_batches"
+
+
 class Programs(models.Model):
     program_id = models.AutoField(primary_key=True)
+    max_semesters = models.SmallIntegerField(default=8)
     degree = models.ForeignKey(Degrees, models.DO_NOTHING)
     specialization = models.CharField(max_length=200, blank=True, null=True)
     mode = models.CharField(max_length=20)
@@ -243,9 +253,11 @@ class StudentAcademics(models.Model):
     admission_year = models.SmallIntegerField(blank=True, null=True)
     graduation_year = models.SmallIntegerField(blank=True, null=True)
     cgpa = models.DecimalField(max_digits=4, decimal_places=2, blank=True, null=True)
+    calculated_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
+    official_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
     active_backlogs = models.IntegerField()
     total_backlogs = models.IntegerField()
-    lateral_entry = models.BooleanField()
+    lateral_entry = models.BooleanField(blank=True, null=True)
     education_gap_years = models.SmallIntegerField()
     profile_verified = models.SmallIntegerField()
     verified_at = models.DateTimeField(blank=True, null=True)

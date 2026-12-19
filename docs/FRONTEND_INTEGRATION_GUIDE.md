@@ -178,13 +178,13 @@ Source: [accounts/views.py](file:///c:/Users/princ/OneDrive/Desktop/MUJ%20Atlant
   ```
 - **Validation & Server Behavior:**
   - `email` is trimmed and lowercased, max 254 chars.
-  - Must match regex `[a-zA-Z]+\.(24[0-9]{8})@muj\.manipal\.edu`.
+  - Student emails must match `[a-zA-Z]+\.((?:2[3-9]|[3-9][0-9])[0-9]{8})@muj\.manipal\.edu` and the admission batch must be enabled.
   - Extracts 10-digit `reg_no` after the last `.` before `@`.
   - Checks `Students` for duplicate `reg_no` or `email` (case-insensitive) -> `409 Conflict` (`{"detail": "Already registered"}`).
   - Looks up `master_directory` by `reg_no`:
-    - If found, `master_directory.email` (case-insensitive) **must** match the submitted `email` (otherwise `400 {"email": "Email does not match the master directory"}`). Preloads `name`, `program_id` (only if unique active `REGULAR` program matches), and `admission_year`.
-    - If not found in `master_directory`, creates `Students` and `StudentAcademics` with `name=null`, `program_id=null`, `admission_year=null`.
-  - Generates a 16-char alphanumeric temporary password, stores its hash with `last_login=None`, and emails it via Gmail SMTP. If email fails, the DB transaction rolls back completely and returns `503`.
+    - A matching email and batch allow optional name and unique active regular program prefill. Missing or conflicting records leave those fields blank and signup continues.
+    - Admission year comes from the registration number. New accounts start with `lateral_entry=null`. Ask Yes or No in academics and submit a JSON boolean once. Keep saved answers locked.
+  - Generates a 16-character temporary password, stores its hash and emails the submitted university mailbox. A send failure rolls back signup and returns `503`.
 - **Success Response (`200`):**
   ```json
   {

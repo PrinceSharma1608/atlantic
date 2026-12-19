@@ -5,6 +5,7 @@ All student-facing application access is scoped to the authenticated registratio
 """
 
 import json
+from collections import defaultdict
 import math
 from decimal import Decimal
 
@@ -31,27 +32,56 @@ from database.models import (
 
 VISIBLE_JOB_STATUSES = ("PUBLISHED", "CLOSED", "COMPLETED")
 ACTIVE_JOB_STATUSES = ("PUBLISHED", "CLOSED")
-EDITABLE_STATUSES = ("APPLIED", "SHORTLISTED", "SELECTED")
-UPDATE_ALLOWED_STATUSES = (*EDITABLE_STATUSES, "PLACED")
+EDITABLE_STATUSES = ("APPLIED", "SHORTLISTED")
+UPDATE_ALLOWED_STATUSES = (*EDITABLE_STATUSES, "SELECTED", "PLACED")
+
 
 def check_eligibility(reg_no, job):
+    return batch_eligibility([reg_no], job)[reg_no]
 
+
+def batch_eligibility(reg_nos, job):
+    """Load student facts in sets so a spreadsheet does not query per applicant."""
     criteria = job.eligibility_criteria or {}
-    reasons = []
+    academics = StudentAcademics.objects.select_related("program").in_bulk(reg_nos)
+    resumes = set()
+    if criteria.get("require_resume"):
+        resumes = set(StudentResumes.objects.filter(
+            reg_no_id__in=reg_nos
+        ).values_list("reg_no_id", flat=True))
+    qualifications = defaultdict(list)
+    if criteria.get("require_verified_documents") or any(
+        key in criteria for key in ("min_10th_percentage", "min_12th_percentage", "min_diploma_percentage")
+    ):
+        for item in StudentQualifications.objects.filter(reg_no_id__in=reg_nos):
+            qualifications[item.reg_no_id].append(item)
+    documented = set()
+    if criteria.get("require_verified_documents"):
+        documented = set(QualificationDocuments.objects.filter(
+            qualification__reg_no_id__in=reg_nos
+        ).values_list("qualification_id", flat=True))
+    offers = defaultdict(list)
+    if criteria.get("placement_rule") or criteria.get("allow_placed_students") is False:
+        for reg_no, ctc in StudentPlacements.objects.filter(
+            reg_no__in=reg_nos
+        ).values_list("reg_no", "ctc"):
+            offers[reg_no].append(ctc)
+    return {
+        reg_no: _evaluate_eligibility(job, criteria, academics.get(reg_no), reg_no in resumes,
+                                      qualifications[reg_no], documented, offers[reg_no])
+        for reg_no in reg_nos
+    }
 
-    academic = (
-        StudentAcademics.objects
-        .select_related("program")
-        .filter(reg_no=reg_no)
-        .first()
-    )
+
+def _evaluate_eligibility(job, criteria, academic, has_resume, qualifications, documented, placements):
+    reasons = []
     verified = bool(academic and academic.profile_verified == 1)
     if criteria.get("require_verified_profile") and not verified:
         reasons.append("Verified academic profile required")
     if criteria.get("require_verified_cgpa", "min_cgpa" in criteria):
         if not verified or academic.cgpa is None:
             reasons.append("Verified CGPA required")
-    if criteria.get("require_resume") and not StudentResumes.objects.filter(reg_no_id=reg_no).exists():
+    if criteria.get("require_resume") and not has_resume:
         reasons.append("Resume required")
 
     if "graduation_batches" in criteria:
@@ -121,14 +151,8 @@ def check_eligibility(reg_no, job):
         "min_12th_percentage": "CLASS_12",
         "min_diploma_percentage": "DIPLOMA"
     }
-    qualifications = list(
-        StudentQualifications.objects.filter(reg_no=reg_no)
-    )
     require_documents = criteria.get("require_verified_documents")
     if require_documents:
-        documented = set(QualificationDocuments.objects.filter(
-            qualification__reg_no_id=reg_no
-        ).values_list("qualification_id", flat=True))
         if not qualifications or any(q.verified != 1 or q.pk not in documented for q in qualifications):
             reasons.append("Verified qualifications with supporting documents required")
 
@@ -166,11 +190,6 @@ def check_eligibility(reg_no, job):
                 f"Minimum {qualification_type} percentage: "
                 f"{required}. Yours: {max(percentages)}"
             )
-    placements = list(
-        StudentPlacements.objects
-        .filter(reg_no=reg_no)
-        .values_list("ctc", flat=True)
-    )
     is_placed = bool(placements)
     highest_ctc = max(
         (ctc for ctc in placements if ctc is not None),
@@ -678,6 +697,9 @@ def submit_application(reg_no, job_id, submitted_answers):
     if not job:
         raise NotFound("Job not found")
 
+    # Use the same student lock as TPO confirmation across concurrent jobs.
+    if not Students.objects.select_for_update().filter(reg_no=reg_no, is_active=True).first():
+        raise PermissionDenied("Inactive student")
     require_eligibility(reg_no, job)
 
     if not is_application_open(job):

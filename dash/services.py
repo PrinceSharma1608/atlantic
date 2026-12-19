@@ -20,6 +20,7 @@ from database.models import (
 
 from utils.placement_stats import calculate_package_statistics, get_highest_packages
 from placements.services import (
+    ACTIVE_JOB_STATUSES,
     get_pending_updates,
     can_edit_application,
     check_eligibility,
@@ -1174,10 +1175,9 @@ def get_student_dashboard(reg_no):
         len(applications)
     )
 
-    application_statistics["active_applications"] = (
-        application_statistics["applied"]
-        + application_statistics["shortlisted"]
-        + application_statistics["selected"]
+    application_statistics["active_applications"] = sum(
+        app.job.status in ACTIVE_JOB_STATUSES and app.status in ("APPLIED", "SHORTLISTED", "SELECTED")
+        for app in applications
     )
 
     # ========================================

@@ -14,7 +14,7 @@ from database.models import (
 from database.test_support import UnmanagedTestCase
 
 
-class PlacementFlowTests(UnmanagedTestCase):
+class PlacementFixture(UnmanagedTestCase):
     tables = (Degrees, Programs, Students, StudentAcademics, StudentSemesterResults,
               StudentPersonal, StudentQualifications, Tpo, Notifications, JobPostings,
               JobApplications, StudentPlacements, Files, StudentResumes, QualificationDocuments, SemesterSetting)
@@ -72,6 +72,46 @@ class PlacementFlowTests(UnmanagedTestCase):
         return self.staff.post(self.base + "placements/", {
             "placements": [{"reg_no": self.reg, **fields}],
         }, format="json")
+
+
+class PlacementFlowTests(PlacementFixture):
+    def test_school_cutoff_aliases_on_create_and_edit(self):
+        now = timezone.now()
+        created = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name": "Example", "job_title": "Analyst", "status": "PUBLISHED",
+            "opens_at": (now - timedelta(days=1)).isoformat(),
+            "closes_at": (now + timedelta(days=1)).isoformat(),
+            "eligibility_criteria": {"min10th_percentage": 70, "min12th_percentage": 80},
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        job = created.data["job_id"]
+        manage = f"/api/tpo/jobs/{job}/manage/"
+        apply = f"/api/placement/jobs/{job}/apply/"
+        self.assertEqual(self.staff.get(manage).data["eligibility_criteria"],
+                         {"min_10th_percentage": 70, "min_12th_percentage": 80})
+        for level in ("CLASS_10", "CLASS_12"):
+            StudentQualifications.objects.create(
+                reg_no_id=self.reg, qualification_type=level, percentage=75,
+                verified=1, updated_at=now)
+        self.assertEqual(self.student.get(apply).status_code, 403)
+        for tenth, expected in [(76, 403), (75, 200)]:
+            edited = self.staff.patch(manage, {"eligibility_criteria": {
+                "min10th_percentage": tenth, "min12th_percentage": 75, "min_12th_percentage": 75,
+            }}, format="json")
+            self.assertEqual(edited.status_code, 200, edited.data)
+            self.assertEqual(self.student.get(apply).status_code, expected)
+
+    def test_invalid_school_cutoffs_are_rejected(self):
+        for criteria in (
+            {"min10th_percentage": 65, "min_10th_percentage": 80},
+            {"min12th_percentage": 101}, {"min10th_percentage": -1},
+            {"min10th_percentage": True}, {"min11th_percentage": 50},
+        ):
+            with self.subTest(criteria=criteria):
+                response = self.staff.patch(self.base + "manage/",
+                    {"eligibility_criteria": criteria}, format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(self.staff.get(self.base + "manage/").data["eligibility_criteria"], {})
 
     def test_selection_confirmation_and_readback(self):
         self.assertEqual(self.stage("SELECTED").status_code, 400)
@@ -303,3 +343,82 @@ class PlacementFlowTests(UnmanagedTestCase):
         StudentAcademics.objects.update(profile_verified=1)
         StudentQualifications.objects.update(verified=0)
         self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+
+    def test_placed_elsewhere_blocks_each_progression_step(self):
+        self.manage("PUBLISHED", eligibility_criteria={"placement_rule": {"type": "UNPLACED_ONLY"}})
+        now = timezone.now()
+        other = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name": "Other", "job_title": "Engineer", "ctc": 700000, "status": "PUBLISHED",
+            "opens_at": (now - timedelta(days=1)).isoformat(),
+            "closes_at": (now + timedelta(days=1)).isoformat(),
+        }, format="json").data["job_id"]
+        self.student.post(f"/api/placement/jobs/{other}/apply/", {}, format="json")
+        base = self.base
+        self.base = f"/api/tpo/jobs/{other}/"
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.assertEqual(self.confirm().status_code, 201)
+        self.base = base
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 400)
+        self.manage("PUBLISHED", eligibility_criteria={})
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 200)
+        self.manage("PUBLISHED", eligibility_criteria={"allow_placed_students": False})
+        self.assertEqual(self.stage("SELECTED").status_code, 400)
+        self.manage("PUBLISHED", eligibility_criteria={})
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.manage("PUBLISHED", eligibility_criteria={"allow_placed_students": False})
+        self.assertEqual(self.confirm().status_code, 400)
+        self.assertEqual(StudentPlacements.objects.count(), 1)
+
+    def test_required_updates_gate_advancement_and_selection_locks_answers(self):
+        def request_info(key):
+            r = self.staff.post(self.base + "updates/", {"fields": [
+                {"id": key, "label": key, "type": "text", "required": True}
+            ]}, format="json")
+            return r.data["update_id"]
+
+        def answer(key, update_id):
+            r = self.student.post(self.app + "updates/", {
+                "update_id": update_id, "answers": {key: "Example"}
+            }, format="json")
+            self.assertEqual(r.status_code, 200, r.data)
+
+        first = request_info("city")
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 400)
+        answer("city", first)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 200)
+        second = request_info("area")
+        self.assertEqual(self.stage("SELECTED").status_code, 400)
+        answer("area", second)
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.assertFalse(self.student.get(self.app).data["can_edit"])
+        edit = self.student.patch(self.app, {"action": "EDIT", "answers": {"skill": "Go"}}, format="json")
+        self.assertEqual(edit.status_code, 403)
+        third = request_info("joining")
+        self.assertEqual(self.confirm().status_code, 400)
+        answer("joining", third)
+        self.assertEqual(self.confirm().status_code, 201)
+
+    def test_unresolved_jobs_cannot_finish_and_completed_jobs_are_locked(self):
+        def patch(**data):
+            return self.staff.patch(self.base + "manage/", data, format="json")
+        self.manage("CLOSED")
+        self.assertEqual(patch(status="COMPLETED").status_code, 400)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 200)
+        self.assertEqual(patch(status="COMPLETED").status_code, 400)
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.assertEqual(self.confirm().status_code, 201)
+        self.assertEqual(patch(ctc=1500000).status_code, 400)
+        self.manage("COMPLETED")
+        self.assertEqual(patch(company_name="Different").status_code, 400)
+        self.assertEqual(self.student.get("/api/placement/my-placements/").data["placements"][0]["company_name"], "Example")
+
+    def test_filtered_summary_excludes_non_matching_students(self):
+        self.select_student()
+        self.confirm()
+        report = self.report(placement_status="UNPLACED")
+        self.assertEqual(report["overall_summary"]["placed_students"], 1)
+        self.assertEqual(report["total_rows"], 0)
+        self.assertEqual(report["filtered_summary"]["total_students"], 0)
+        self.assertEqual(report["filtered_summary"]["placed_students"], 0)
+        self.assertEqual(report["summary"], report["filtered_summary"])
+        self.assertEqual(report["grouped_statistics"], [])

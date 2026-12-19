@@ -93,10 +93,30 @@ def require_registration(reg_no):
     return reg_no
 
 
+FLAT_CHANGE_FIELDS = {
+    "academic": {"active_backlogs", "total_backlogs"},
+    "personal": {"name", "phone_no", "personal_email"},
+}
+
+
 def normalize_changes(changes, reg_no, *, allow_verification=False):
     validate_object(changes, "changes", {
-        "personal", "academic", "semester_results", "qualifications"
+        "personal", "academic", "semester_results", "qualifications",
+        *FLAT_CHANGE_FIELDS["academic"], *FLAT_CHANGE_FIELDS["personal"],
     })
+    # The profile and correction forms also send individual fields directly
+    # under changes. Keep one nested representation for validation and audit.
+    changes = dict(changes)
+    for section, fields in FLAT_CHANGE_FIELDS.items():
+        flat = fields.intersection(changes)
+        if not flat:
+            continue
+        nested = changes.get(section, {})
+        if not isinstance(nested, Mapping):
+            invalid(section, "Must be a JSON object")
+        if flat.intersection(nested):
+            invalid(section, "Provide each field only once")
+        changes[section] = {**nested, **{key: changes.pop(key) for key in flat}}
     result = {}
     if "personal" in changes:
         result["personal"] = normalize_fields(
@@ -259,9 +279,12 @@ def apply_academic(reg_no, values, semesters, verification):
     if academic is None:
         academic = StudentAcademics(
             reg_no_id=reg_no, active_backlogs=0, total_backlogs=0,
-            lateral_entry=False, education_gap_years=0, profile_verified=0
+            lateral_entry=None, education_gap_years=0, profile_verified=0
         )
     was_new = academic._state.adding
+    values = dict(values)
+    if "cgpa" in values:
+        values["official_cgpa"] = values.pop("cgpa")
     changes = set_fields(academic, values)
     if (academic.admission_year is not None
             and academic.graduation_year is not None
@@ -275,7 +298,11 @@ def apply_academic(reg_no, values, semesters, verification):
         academic.save(force_insert=True)
 
     semester_changed = False
+    if semesters and not academic.program_id:
+        invalid("program_id", "A program is required for semester grades")
     for entry in semesters:
+        if entry["semester"] > academic.program.max_semesters:
+            invalid("semester", "Semester exceeds this program's limit")
         row = StudentSemesterResults.objects.select_for_update().filter(
             reg_no_id=reg_no, semester=entry["semester"]
         ).first()
@@ -290,14 +317,14 @@ def apply_academic(reg_no, values, semesters, verification):
             ).update(sgpa=entry["sgpa"])
             semester_changed = True
 
-    # An explicit official CGPA overrides the calculated provisional CGPA.
     cohort_changed = bool({"program_id", "admission_year"}.intersection(changes))
-    if (semester_changed or cohort_changed) and "cgpa" not in values:
-        if semester_changed or StudentSemesterResults.objects.filter(
-            reg_no_id=reg_no, sgpa__isnull=False
-        ).exists():
-            academic.cgpa = calculate_cgpa(reg_no, academic)
-            changes.append("cgpa")
+    if semester_changed or cohort_changed:
+        academic.calculated_cgpa = calculate_cgpa(reg_no, academic)
+        changes.append("calculated_cgpa")
+    if semester_changed or cohort_changed or "official_cgpa" in changes:
+        academic.cgpa = (academic.official_cgpa if academic.official_cgpa is not None
+                         else academic.calculated_cgpa)
+        changes.append("cgpa")
 
     if verification is True:
         if academic.cgpa is None:

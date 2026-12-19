@@ -18,7 +18,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core import signing
 from django.core.validators import validate_email as validate_email_syntax
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -29,7 +29,7 @@ from rest_framework.exceptions import (
     ValidationError,
 )
 
-from database.models import Students, Tpo, StudentAcademics, EmailOtps
+from database.models import Students, Tpo, StudentAcademics, EmailOtps, RegistrationBatch
 from .mailer import send_email
 from .Auth import (
     STAFF_ROLES,
@@ -47,7 +47,7 @@ OTP_MAX_ATTEMPTS = 5
 FIRST_PASSWORD_TOKEN_TTL = 600
 FIRST_PASSWORD_TOKEN_SALT = "atlantix.first-password.v1"
 ROLE_SELECTION_SALT = "atlantix.staff-role.v1"
-STUDENT_EMAIL_PATTERN = r"[a-zA-Z]+\.(24[0-9]{8})@muj\.manipal\.edu"
+STUDENT_EMAIL_PATTERN = r"[a-z]+\.((?:2[3-9]|[3-9][0-9])[0-9]{8})@muj\.manipal\.edu"
 
 
 class MailUnavailable(APIException):
@@ -122,7 +122,7 @@ Team Atlantic
 
 
 def _master_student_details(reg_no, email):
-    # Preserve the existing master-directory matching rules and NULL fallback.
+    # Directory data is optional and must never be copied to another mailbox.
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -139,9 +139,8 @@ def _master_student_details(reg_no, email):
 
         first_name, last_name, degree, course, specialization, joining_year, official_email = record
 
-        # Do not let a different address claim a known registration number.
         if not official_email or official_email.strip().lower() != email:
-            raise ValidationError({"email": "Email does not match the master directory"})
+            return None, None, None
 
         name = " ".join(
             part.strip() for part in (first_name, last_name)
@@ -169,7 +168,20 @@ def _master_student_details(reg_no, email):
             if len(programs) == 1:
                 program_id = programs[0][0]
 
-        return name, program_id, joining_year
+        return name if name and len(name) <= 150 else None, program_id, joining_year
+
+
+def _student_prefill(reg_no, email, batch_year):
+    try:
+        # A failed optional lookup must not abort the signup transaction.
+        with transaction.atomic():
+            name, program_id, joining_year = _master_student_details(reg_no, email)
+    except DatabaseError:
+        logger.warning("Student directory lookup unavailable, skipping prefill")
+        return None, None
+    if joining_year is not None and joining_year != batch_year:
+        return None, None
+    return name, program_id
 
 
 def _signup_tpo(email, name):
@@ -203,10 +215,12 @@ def signup(data):
     role = _email_role(email)
     if role == "tpo":
         return _signup_tpo(email, data.get("name"))
-    if role != "student" or validate_email(email):
+    match = re.fullmatch(STUDENT_EMAIL_PATTERN, email)
+    if role != "student" or not match:
         raise ValidationError({"email": "Invalid university email"})
 
-    reg_no = email.split("@")[0].rsplit(".", 1)[1]
+    reg_no = match.group(1)
+    batch_year = 2000 + int(reg_no[:2])
 
     try:
         with transaction.atomic():
@@ -216,7 +230,9 @@ def signup(data):
             ):
                 raise AlreadyRegistered()
 
-            name, program_id, joining_year = _master_student_details(reg_no, email)
+            if not RegistrationBatch.objects.filter(batch_year=batch_year, enabled=True).exists():
+                raise ValidationError({"email": f"Registration is closed for batch {batch_year}"})
+            name, program_id = _student_prefill(reg_no, email, batch_year)
             password = generate_password()
 
             Students.objects.create(
@@ -232,10 +248,10 @@ def signup(data):
             StudentAcademics.objects.create(
                 reg_no_id=reg_no,
                 program_id=program_id,
-                admission_year=joining_year,
+                admission_year=batch_year,
                 active_backlogs=0,
                 total_backlogs=0,
-                lateral_entry=False,
+                lateral_entry=None,
                 education_gap_years=0,
                 profile_verified=0
             )

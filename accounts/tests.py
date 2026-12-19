@@ -4,14 +4,45 @@ from database.test_support import UnmanagedTestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
-from database.models import Degrees, EmailOtps, Programs, StudentAcademics, Students, Tpo
+from database.models import Degrees, EmailOtps, MasterDirectory, Programs, StudentAcademics, Students, Tpo, RegistrationBatch
 
 
 class AccountTests(UnmanagedTestCase):
-    tables = (Degrees, Programs, Students, StudentAcademics, Tpo, EmailOtps)
+    tables = (Degrees, Programs, Students, StudentAcademics, Tpo, EmailOtps, RegistrationBatch, MasterDirectory)
+
+    def setUp(self):
+        RegistrationBatch.objects.create(batch_year=2024, enabled=True)
 
     def post(self, path, **data):
         return APIClient().post(f"/api/accounts/{path}/", data, format="json")
+
+    @patch("accounts.service.send_email", return_value=1)
+    def test_directory_is_optional_for_student_mail(self, mail):
+        for idx, address in enumerate((None, "other", "student")):
+            reg = f"241234567{idx}"
+            email = f"student.{reg}@muj.manipal.edu"
+            if address:
+                MasterDirectory.objects.create(
+                    reg_no=reg, first_name="Riya", last_name="Shah", degree="BT",
+                    email=f"{address}.{reg}@muj.manipal.edu", joining_year=2024)
+            response = self.post("signup", email=email)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(mail.call_args.args[0], email)
+            student = Students.objects.get(pk=reg)
+            self.assertEqual(student.name, "Riya Shah" if address == "student" else None)
+            self.assertIsNone(student.studentacademics.program_id)
+            self.assertIsNone(student.studentacademics.lateral_entry)
+            self.assertEqual(student.studentacademics.admission_year, 2024)
+        self.assertEqual(mail.call_count, 3)
+
+    @patch("accounts.service.send_email", return_value=0)
+    def test_failed_student_mail_allows_retry_without_directory(self, mail):
+        email = "student.2412345678@muj.manipal.edu"
+        self.assertEqual(self.post("signup", email=email).status_code, 503)
+        self.assertFalse(Students.objects.exists())
+        self.assertFalse(StudentAcademics.objects.exists())
+        mail.return_value = 1
+        self.assertEqual(self.post("signup", email=email).status_code, 200)
 
     @patch("accounts.service._master_student_details", return_value=(None, None, None))
     @patch("accounts.service.send_email", return_value=1)
@@ -140,3 +171,42 @@ class AccountTests(UnmanagedTestCase):
             response = self.post("newpw", email=email, otp="1123456", new_password="River!Cobalt8592")
             self.assertEqual(response.status_code, 400)
         mail.assert_not_called()
+
+    @patch("accounts.service._master_student_details", return_value=(None, None, None))
+    @patch("accounts.service.send_email", return_value=1)
+    def test_registration_batches(self, mail, directory):
+        from unittest.mock import Mock
+        url = "/api/tpo/registration-batches/"
+        staff = Tpo.objects.create(name="Officer", email="staff@jaipur.manipal.edu", role="TPO")
+        client = APIClient()
+        self.assertEqual(client.get(url).status_code, 401)
+        client.force_authenticate(user=Mock(is_authenticated=True),
+                                  token={"role": "student", "user_id": "2412345678"})
+        self.assertEqual(client.post(url, {}, format="json").status_code, 403)
+        client.force_authenticate(user=Mock(is_authenticated=True),
+                                  token={"role": "tpo", "user_id": staff.pk})
+
+        def switch(year, enabled):
+            return client.post(url, {"batch_year": year, "enabled": enabled}, format="json")
+
+        self.assertEqual(switch(2022, True).status_code, 400)
+        self.assertEqual(switch(2100, True).status_code, 400)
+        self.assertEqual(switch(2023, "false").status_code, 400)
+        self.assertEqual(self.post("signup", email="a.2212345678@muj.manipal.edu").status_code, 400)
+        for year in [2023, 2025, 2026]:
+            with self.subTest(year=year):
+                reg = str(year)[2:] + "12345678"
+                email = f"student.{reg}@muj.manipal.edu"
+                self.assertEqual(self.post("signup", email=email).status_code, 400)
+                self.assertEqual(switch(year, True).status_code, 200)
+                self.assertEqual(self.post("signup", email=email.upper()).status_code, 200)
+                self.assertEqual(StudentAcademics.objects.get(pk=reg).admission_year, year)
+                self.assertEqual(switch(year, False).status_code, 200)
+                self.assertEqual(self.post("signup", email=email.replace("78@", "79@")).status_code, 400)
+                self.assertEqual(self.post("resetpw", email=email).status_code, 200)
+                self.assertEqual(mail.call_args.args[0], email)
+        self.assertIn({"batch_year": 2023, "enabled": False}, client.get(url).data)
+        directory.return_value = ("Test", None, 2023)
+        self.assertEqual(self.post("signup", email="test.2411111111@muj.manipal.edu").status_code, 200)
+        self.assertIsNone(Students.objects.get(pk="2411111111").name)
+        self.assertEqual(StudentAcademics.objects.get(pk="2411111111").admission_year, 2024)

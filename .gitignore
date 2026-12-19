@@ -7,6 +7,8 @@
 *.sql
 !database/staff_onboarding.sql
 !database/semester_settings.sql
+!database/batch_registration.sql
+!database/student_onboarding.sql
 *.dump
 *.backup
 *.bak
