@@ -1,0 +1,305 @@
+"""Placement lifecycle checks against isolated unmanaged tables, with synthetic users."""
+
+from datetime import timedelta
+from unittest.mock import Mock
+
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from database.models import (
+    Degrees, Programs, Students, StudentAcademics, StudentSemesterResults,
+    StudentPersonal, StudentQualifications, Tpo, Notifications, JobPostings,
+    JobApplications, StudentPlacements, Files, StudentResumes, QualificationDocuments, SemesterSetting,
+)
+from database.test_support import UnmanagedTestCase
+
+
+class PlacementFlowTests(UnmanagedTestCase):
+    tables = (Degrees, Programs, Students, StudentAcademics, StudentSemesterResults,
+              StudentPersonal, StudentQualifications, Tpo, Notifications, JobPostings,
+              JobApplications, StudentPlacements, Files, StudentResumes, QualificationDocuments, SemesterSetting)
+    reg = "2412345678"
+
+    def actor(self, role, pk):
+        client = APIClient()
+        client.force_authenticate(user=Mock(is_authenticated=True),
+                                  token={"role": role, "user_id": pk})
+        return client
+
+    def setUp(self):
+        now = timezone.now()
+        staff = Tpo.objects.create(name="Staff", email="staff@jaipur.manipal.edu", role="TPO")
+        self.staff = self.actor("tpo", staff.pk)
+        self.student = self.actor("student", self.reg)
+        Students.objects.create(reg_no=self.reg, name="Student", email="a.2412345678@muj.manipal.edu",
+                                is_active=True, created_at=now)
+        StudentAcademics.objects.create(
+            reg_no_id=self.reg, admission_year=2024, graduation_year=2028,
+            active_backlogs=0, total_backlogs=0, lateral_entry=False,
+            education_gap_years=0, profile_verified=0,
+        )
+        response = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name": "Example", "job_title": "Engineer", "ctc": 800000,
+            "opens_at": (now - timedelta(days=1)).isoformat(),
+            "closes_at": (now + timedelta(days=1)).isoformat(),
+            "application_fields": [{"id": "skill", "type": "text", "label": "Skill"}],
+            "recruitment_timeline": [{"round_id": 1, "name": "Interview"}],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.job = response.data["job_id"]
+        self.base = f"/api/tpo/jobs/{self.job}/"
+        self.app = f"/api/placement/applications/{self.job}/"
+        self.apply_url = f"/api/placement/jobs/{self.job}/apply/"
+        self.manage("PUBLISHED", edit_allowed=True)
+        applied = self.student.post(self.apply_url, {"answers": {"skill": "Python"}}, format="json")
+        self.assertEqual(applied.status_code, 201, applied.data)
+        self.assertEqual(applied.data["status"], "APPLIED")
+
+    def manage(self, status, **fields):
+        result = self.staff.patch(self.base + "manage/", {"status": status, **fields}, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+
+    def stage(self, status, **fields):
+        return self.staff.patch(self.base + "applicants/", {
+            "reg_nos": [self.reg], "status": status, **fields,
+        }, format="json")
+
+    def select_student(self):
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 200)
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+
+    def confirm(self, **fields):
+        return self.staff.post(self.base + "placements/", {
+            "placements": [{"reg_no": self.reg, **fields}],
+        }, format="json")
+
+    def test_selection_confirmation_and_readback(self):
+        self.assertEqual(self.stage("SELECTED").status_code, 400)
+        self.assertEqual(self.confirm().status_code, 400)
+        self.select_student()
+        before = self.student.get("/api/dash/student/").data["placement_statistics"]
+        self.assertEqual(before["awaiting_placement_confirmation"], 1)
+        self.assertFalse(before["is_placed"])
+        self.assertFalse(StudentPlacements.objects.exists())
+        result = self.confirm(ctc=910000, stipend=20000, placement_details={"city": "Jaipur"})
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(self.confirm().status_code, 400)
+        self.assertEqual(self.stage("OFFER_DECLINED").status_code, 400)
+        self.assertEqual(StudentPlacements.objects.count(), 1)
+        self.assertEqual(JobApplications.objects.get().status, "PLACED")
+        self.assertEqual(self.student.get(self.app).data["status"], "PLACED")
+        self.assertEqual(self.staff.get(self.base + "applicants/?status=PLACED").data["total_applications"], 1)
+        offers = self.student.get("/api/placement/my-placements/").data
+        self.assertTrue(offers["is_placed"])
+        self.assertEqual(offers["highest_ctc"], 910000)
+        self.assertEqual(offers["placements"][0]["stipend"], 20000)
+        dashboard = self.student.get("/api/dash/student/").data
+        self.assertEqual(dashboard["placement_statistics"]["awaiting_placement_confirmation"], 0)
+        self.assertEqual(dashboard["placement_offers"][0]["ctc"], 910000)
+        self.assertEqual(self.staff.get(self.base + "placements/").data["rows"][0]["ctc"], 910000)
+        self.assertEqual(self.staff.get("/api/dash/tpo/").data["students"]["total_placed"], 1)
+        report = self.staff.post("/api/tpo/reports/", {"filters": {"placement_status": "PLACED"}}, format="json")
+        self.assertEqual(report.data["summary"]["placed_students"], 1)
+        self.assertEqual(report.data["rows"][0]["ctc"], 910000)
+        self.assertTrue(Notifications.objects.filter(title="Placement confirmed").exists())
+
+    def test_edit_update_withdraw(self):
+        self.assertEqual(self.student.post(self.apply_url, {}, format="json").status_code, 400)
+        edited = self.student.patch(self.app, {"action": "EDIT", "answers": {"skill": "SQL"}}, format="json")
+        self.assertEqual(edited.data["answers"]["skill"], "SQL")
+        update = self.staff.post(self.base + "updates/", {
+            "fields": [{"id": "location", "label": "Location", "type": "text", "required": True}]
+        }, format="json")
+        self.assertEqual(update.status_code, 201, update.data)
+        url = self.app + "updates/"
+        self.assertEqual(self.student.get(url).data["total_pending_updates"], 1)
+        payload = {"update_id": update.data["update_id"], "answers": {"location": "Jaipur"}}
+        self.assertEqual(self.student.post(url, payload, format="json").status_code, 200)
+        self.assertEqual(self.student.post(url, payload, format="json").status_code, 400)
+        self.assertEqual(self.student.patch(self.app, {"action": "WITHDRAW"}, format="json").status_code, 200)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 400)
+
+    def test_declined_offer_is_not_a_placement(self):
+        self.select_student()
+        self.assertEqual(self.stage("OFFER_DECLINED").status_code, 200)
+        self.assertEqual(self.confirm().status_code, 400)
+        self.assertFalse(self.student.get("/api/placement/my-placements/").data["is_placed"])
+
+    def test_rejected_applicant_cannot_progress(self):
+        self.assertEqual(self.stage("REJECTED").status_code, 200)
+        self.assertEqual(self.stage("SHORTLISTED", round_id=1).status_code, 400)
+        self.assertEqual(self.confirm().status_code, 400)
+
+    def test_no_round_selection_and_second_job_eligibility(self):
+        self.manage("PUBLISHED", recruitment_timeline=[])
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.assertEqual(self.confirm().status_code, 201)
+        self.assertEqual(StudentPlacements.objects.get().ctc, 800000)
+        now = timezone.now()
+        for policy, ctc, expected in [
+            ({"type": "UNPLACED_ONLY"}, 1600000, 403),
+            ({"type": "PACKAGE_MULTIPLIER", "value": 2}, 1500000, 403),
+            ({"type": "PACKAGE_MULTIPLIER", "value": 2}, 1600000, 201),
+        ]:
+            with self.subTest(policy=policy, ctc=ctc):
+                created = self.staff.post("/api/tpo/jobs/create/", {
+                    "company_name": "Another", "job_title": "Engineer", "ctc": ctc,
+                    "status": "PUBLISHED", "eligibility_criteria": {"placement_rule": policy},
+                    "opens_at": (now - timedelta(days=1)).isoformat(),
+                    "closes_at": (now + timedelta(days=1)).isoformat(),
+                }, format="json")
+                self.assertEqual(created.status_code, 201, created.data)
+                url = f"/api/placement/jobs/{created.data['job_id']}/apply/"
+                self.assertEqual(self.student.post(url, {}, format="json").status_code, expected)
+
+    def test_bulk_placement_rolls_back_and_results_are_private(self):
+        self.select_student()
+        other = "2412345679"
+        Students.objects.create(reg_no=other, email="b.2412345679@muj.manipal.edu",
+                                is_active=True, created_at=timezone.now())
+        response = self.staff.post(self.base + "placements/", {
+            "placements": [{"reg_no": self.reg}, {"reg_no": other}]
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(StudentPlacements.objects.exists())
+        self.assertEqual(JobApplications.objects.get().status, "SELECTED")
+        self.assertEqual(self.confirm().status_code, 201)
+        second = self.actor("student", other)
+        self.assertFalse(second.get("/api/placement/my-placements/").data["is_placed"])
+        self.assertEqual(second.get(self.base + "placements/").status_code, 403)
+        self.assertEqual(second.get(self.app).status_code, 404)
+
+    def test_completion_and_decline_rules(self):
+        self.select_student()
+        self.manage("CLOSED")
+        completed = self.staff.patch(self.base + "manage/", {"status": "COMPLETED"}, format="json")
+        self.assertEqual(completed.status_code, 400)
+        self.assertEqual(JobPostings.objects.get().status, "CLOSED")
+        detail = self.student.get(self.app).data
+        self.assertFalse(detail["can_withdraw"])
+        self.assertTrue(detail["can_decline_offer"])
+        rejected = self.student.patch(self.app, {"action": "WITHDRAW"}, format="json")
+        self.assertEqual(rejected.status_code, 403)
+        declined = self.student.patch(self.app, {"action": "DECLINE_OFFER"}, format="json")
+        self.assertEqual(declined.data["status"], "OFFER_DECLINED")
+        application = JobApplications.objects.get()
+        self.assertIsNone(application.withdrawn_at)
+        self.assertEqual(application.status_history[-1]["performed_by_role"], "student")
+        self.assertEqual(self.confirm().status_code, 400)
+        self.manage("COMPLETED")
+
+    def test_completed_job_hides_non_actionable_updates(self):
+        self.select_student()
+        self.confirm()
+        update = self.staff.post(self.base + "updates/", {
+            "fields": [{"id": "city", "label": "City", "type": "text"}]
+        }, format="json")
+        self.assertEqual(update.status_code, 201)
+        self.assertEqual(self.student.get("/api/dash/student/").data["pending_updates_count"], 1)
+        self.manage("CLOSED")
+        self.manage("COMPLETED")
+        self.assertEqual(self.student.get("/api/dash/student/").data["pending_updates_count"], 0)
+        self.assertEqual(self.student.get(self.app + "updates/").data["total_pending_updates"], 0)
+
+    def test_compensation_and_advertised_vs_confirmed_ctc(self):
+        self.select_student()
+        for row in [{"ctc": None}, {"ctc": 0, "stipend": 0}, {"placement_details": {"unpaid": True}}]:
+            self.assertEqual(self.confirm(**row).status_code, 400)
+        self.assertEqual(JobApplications.objects.get().status, "SELECTED")
+        self.assertEqual(self.confirm(ctc=910000).status_code, 201)
+        for item in (self.student.get(self.app).data,
+                     self.student.get("/api/placement/applications/").data["applications"][0],
+                     self.student.get("/api/placement/my-placements/").data["placements"][0],
+                     self.student.get("/api/dash/student/").data["placement_offers"][0]):
+            self.assertEqual(item["advertised_ctc"], 800000)
+            self.assertEqual(item["confirmed_ctc"], 910000)
+            self.assertEqual(item["ctc"], 910000)
+
+    def test_unpaid_internship_requires_explicit_confirmation(self):
+        self.manage("PUBLISHED", job_details={"job_type": "Internship"})
+        self.select_student()
+        self.assertEqual(self.confirm(ctc=None).status_code, 400)
+        self.assertEqual(self.confirm(ctc=None, placement_details={"unpaid": True}).status_code, 201)
+        self.assertTrue(self.student.get("/api/placement/my-placements/").data["is_placed"])
+
+    def report(self, **filters):
+        response = self.staff.post("/api/tpo/reports/", {
+            "filters": filters, "group_by": "batch"
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def test_cohort_and_placement_status_filters(self):
+        self.select_student()
+        self.confirm(ctc=910000)
+        for key, year, total in (("batch", 2024, 1), ("batch_year", 2024, 1),
+                                 ("batch", 2028, 0), ("graduation_year", 2028, 1)):
+            dashboard = self.staff.get("/api/dash/tpo/", {key: year}).data
+            self.assertEqual(dashboard["students"]["total_placed"], total)
+            self.assertEqual(self.report(**{key: year})["summary"]["placed_students"], total)
+        self.assertEqual(self.report(batches=[2024])["summary"]["placed_students"], 1)
+        for filters in ({"min_ctc": 1000000}, {"companies": ["Other"]}, {"job_ids": [999999]}):
+            report = self.report(**filters)
+            self.assertEqual(report["rows"], [])
+            self.assertEqual(report["summary"]["unplaced_students"], 0)
+            self.assertEqual(report["summary"]["students_with_matching_offers"], 0)
+            self.assertEqual(report["grouped_statistics"][0]["placed_students"], 1)
+            self.assertEqual(self.report(placement_status="UNPLACED", **filters)["rows"], [])
+
+    def test_consistent_multiple_offer_statistics(self):
+        self.select_student()
+        self.confirm(ctc=900000)
+        Students.objects.create(reg_no="2412345679", email="inactive@muj.manipal.edu",
+                                is_active=False, created_at=timezone.now())
+        now = timezone.now()
+        created = self.staff.post("/api/tpo/jobs/create/", {
+            "company_name": "Another", "job_title": "Engineer", "ctc": 1200000,
+            "status": "PUBLISHED", "opens_at": (now - timedelta(days=1)).isoformat(),
+            "closes_at": (now + timedelta(days=1)).isoformat(),
+        }, format="json")
+        job = created.data["job_id"]
+        self.base = f"/api/tpo/jobs/{job}/"
+        self.student.post(f"/api/placement/jobs/{job}/apply/", {}, format="json")
+        self.assertEqual(self.stage("SELECTED").status_code, 200)
+        self.assertEqual(self.confirm().status_code, 201)
+        dashboard = self.staff.get("/api/dash/tpo/").data
+        summary = self.report()["summary"]
+        self.assertEqual(summary["total_students"], 1)
+        self.assertEqual(dashboard["students"]["total_registered"], 1)
+        self.assertEqual(summary["average_ctc"], 1200000)
+        self.assertEqual(dashboard["packages"]["average_ctc"], 1200000)
+        self.assertEqual(summary["offer_packages"]["average_ctc"], 1050000)
+        self.assertEqual(dashboard["offer_packages"], summary["offer_packages"])
+
+    def test_verified_eligibility_and_staff_review(self):
+        self.manage("PUBLISHED", eligibility_criteria={
+            "min_cgpa": 7, "min_10th_percentage": 65, "require_resume": True,
+            "require_verified_profile": True, "require_verified_documents": True,
+        })
+        now = timezone.now()
+        StudentAcademics.objects.update(cgpa=8)
+        q = StudentQualifications.objects.create(
+            reg_no_id=self.reg, qualification_type="CLASS_10", percentage=80,
+            verified=0, updated_at=now,
+        )
+        profile = f"/api/tpo/students/{self.reg}/profile/"
+        review = {"cgpa_verified": True, "changes": {"qualifications": [
+            {"qualification_id": q.pk, "verified": True}
+        ]}}
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+        self.assertEqual(self.student.patch(profile, review, format="json").status_code, 403)
+        self.assertEqual(self.staff.patch(profile, review, format="json").status_code, 400)
+        file = Files.objects.create(file_ref="sample", file_name="test.pdf", uploaded_at=now,
+                                    uploaded_by_student_id=self.reg)
+        QualificationDocuments.objects.create(qualification=q, file=file)
+        result = self.staff.patch(profile, review, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+        StudentResumes.objects.create(reg_no_id=self.reg, file=file)
+        self.assertEqual(self.student.get(self.apply_url).status_code, 200)
+        self.manage("PUBLISHED", eligibility_criteria={"min_cgpa": 7, "min_10th_percentage": 65})
+        StudentAcademics.objects.update(profile_verified=0)
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)
+        StudentAcademics.objects.update(profile_verified=1)
+        StudentQualifications.objects.update(verified=0)
+        self.assertEqual(self.student.get(self.apply_url).status_code, 403)

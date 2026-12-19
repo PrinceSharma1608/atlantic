@@ -190,7 +190,6 @@ class JobPostings(models.Model):
     created_by = models.ForeignKey('Tpo', models.DO_NOTHING, db_column='created_by')
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
-    edit_opens_at = models.DateTimeField(blank=True, null=True)
     edit_closes_at = models.DateTimeField(blank=True, null=True)
     edit_allowed = models.BooleanField()
 
@@ -336,6 +335,19 @@ class StudentResumes(models.Model):
         db_table = 'student_resumes'
 
 
+class SemesterSetting(models.Model):
+    pk = models.CompositePrimaryKey("batch_year", "program", "semester")
+    batch_year = models.SmallIntegerField()
+    program = models.ForeignKey(Programs, models.PROTECT)
+    semester = models.SmallIntegerField()
+    credits = models.DecimalField(max_digits=6, decimal_places=2)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "semester_settings"
+
+
 class StudentSemesterResults(models.Model):
     pk = models.CompositePrimaryKey('reg_no', 'semester')
     reg_no = models.ForeignKey(StudentAcademics, models.DB_CASCADE, db_column='reg_no')
@@ -366,7 +378,8 @@ class Tpo(models.Model):
     name = models.CharField(max_length=150)
     email = models.CharField(unique=True, max_length=254)
     password = models.CharField(max_length=255)
-    role = models.CharField(max_length=10)
+    role = models.CharField(max_length=10, null=True)
+    password_change_required = models.BooleanField(default=False)
 
     class Meta:
         managed = False

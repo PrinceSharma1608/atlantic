@@ -338,7 +338,12 @@ def validate_eligibility_criteria(criteria):
     if not isinstance(criteria, dict):
         raise ValueError("Eligibility criteria must be an object")
 
+    verification_flags = {
+        "require_verified_profile", "require_verified_cgpa",
+        "require_verified_documents", "require_resume",
+    }
     allowed_fields = {
+        *verification_flags,
         "graduation_batches",
         "eligible_degrees",
         "eligible_programs",
@@ -450,6 +455,7 @@ def validate_eligibility_criteria(criteria):
             validate_integer(criteria[field], field)
 
     boolean_fields = [
+        *verification_flags,
         "allow_lateral_entry",
         "allow_placed_students"
     ]
@@ -1091,6 +1097,8 @@ def manage_job(job_id, data):
     elif 'closes_at' in data and job.edit_closes_at == previous_closes_at:
         job.edit_closes_at = job.closes_at
     if new_status == 'COMPLETED':
+        if JobApplications.objects.filter(job_id=job_id, status="SELECTED").exists():
+            raise ValidationError("Confirm or decline all selected offers before completing this job")
         if data.get('edit_allowed') is True:
             raise ValidationError('Completed jobs cannot enable editing')
         job.edit_allowed = False
@@ -1574,6 +1582,19 @@ def confirm_placements(job_id, data, tpo_id):
         details = row.get('placement_details', {})
         if not isinstance(details, dict):
             raise ValidationError('placement_details must be an object')
+        unpaid = details.get("unpaid", False)
+        if type(unpaid) is not bool:
+            raise ValidationError("placement_details.unpaid must be a boolean")
+        job_type = str((job.job_details or {}).get("job_type", "")).strip().lower()
+        if unpaid:
+            if job_type != "internship" or ctc or stipend:
+                raise ValidationError("Only internships with no compensation can be marked unpaid")
+        elif job_type == "internship" and not stipend:
+            raise ValidationError("Provide a positive internship stipend or explicitly mark it unpaid")
+        elif job_type in {"full_time", "full-time", "full time", "fte"} and not ctc:
+            raise ValidationError("Full-time placements require a positive CTC")
+        elif not ctc and not stipend:
+            raise ValidationError("Provide a positive CTC or stipend")
         records.append(StudentPlacements(job_id=job_id, reg_no=row['reg_no'], ctc=ctc,
             stipend=stipend, placement_details=details, placed_at=now, updated_at=now))
     StudentPlacements.objects.bulk_create(records)
@@ -1745,43 +1766,27 @@ def create_announcement(data):
 
 
 from collections import defaultdict
-from statistics import median
+from utils.placement_stats import calculate_package_statistics, get_highest_packages
 from django.db.models import F
 from database.models import Students
 
 
-def calculate_report_statistics(total_students, placements):
-
-    placed_students = len({
-        row["reg_no"] for row in placements
-    })
-
-    packages = [
-        row["ctc"]
-        for row in placements
-        if row["ctc"] is not None
-    ]
-
+def calculate_report_statistics(total_students, placements, placed_students=None):
+    matching = len({row["reg_no"] for row in placements})
+    if placed_students is None:
+        placed_students = matching
+    highest = get_highest_packages((row["reg_no"], row["ctc"]) for row in placements)
     return {
         "total_students": total_students,
         "placed_students": placed_students,
         "unplaced_students": total_students - placed_students,
+        "students_with_matching_offers": matching,
         "total_placements": len(placements),
-
         "placement_percentage": round(
-            placed_students * 100 / total_students, 2
+            placed_students / total_students * 100, 2
         ) if total_students else 0,
-
-        "highest_ctc": max(packages) if packages else None,
-        "lowest_ctc": min(packages) if packages else None,
-
-        "average_ctc": round(
-            sum(packages) / len(packages), 2
-        ) if packages else None,
-
-        "median_ctc": round(
-            median(packages), 2
-        ) if packages else None
+        **calculate_package_statistics(highest.values()),
+        "offer_packages": calculate_package_statistics(row["ctc"] for row in placements),
     }
 
 
@@ -1799,6 +1804,14 @@ def generate_report(data):
 
     if not isinstance(filters, dict):
         raise ValidationError("filters must be an object")
+
+    filters = filters.copy()
+    for single, plural in (("batch", "batches"), ("batch_year", "batches"),
+                           ("graduation_year", "graduation_years")):
+        if single in filters:
+            if plural in filters:
+                raise ValidationError(f"Conflicting filters for {plural}")
+            filters[plural] = [filters.pop(single)]
 
     allowed_filters = {
         "batches",
@@ -1885,6 +1898,8 @@ def generate_report(data):
         reg_no__in=students.values("reg_no")
     )
 
+    # A filter on an offer must not change a student's actual placement status.
+    placed_ids = set(placements.values_list("reg_no", flat=True))
     placement_filters = {
         "companies": "job__company_name__in",
         "job_ids": "job_id__in",
@@ -2002,10 +2017,7 @@ def generate_report(data):
     # OVERALL STATISTICS
     # ==========================================
 
-    summary = calculate_report_statistics(
-        len(student_rows),
-        placement_rows
-    )
+    summary = calculate_report_statistics(len(student_rows), placement_rows, len(placed_ids))
 
     # ==========================================
     # GROUPED STATISTICS
@@ -2037,11 +2049,14 @@ def generate_report(data):
 
         grouped_placements = defaultdict(list)
         grouped_students = defaultdict(int)
+        grouped_placed = defaultdict(int)
 
         if group_by in student_group_fields:
 
             for student in student_rows:
                 grouped_students[student[group_by]] += 1
+                if student["reg_no"] in placed_ids:
+                    grouped_placed[student[group_by]] += 1
 
             for placement in placement_rows:
 
@@ -2066,7 +2081,8 @@ def generate_report(data):
                 group_by: group,
                 **calculate_report_statistics(
                     total,
-                    grouped_placements[group]
+                    grouped_placements[group],
+                    grouped_placed[group] if group_by in student_group_fields else None,
                 )
             })
 
@@ -2128,7 +2144,9 @@ def generate_report(data):
             student["reg_no"], []
         )
 
-        status = "PLACED" if student_placements else "UNPLACED"
+        status = "PLACED" if student["reg_no"] in placed_ids else "UNPLACED"
+        if status == "PLACED" and not student_placements:
+            continue
 
         if placement_status != "ALL" and placement_status != status:
             continue

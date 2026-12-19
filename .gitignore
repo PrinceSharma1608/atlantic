@@ -5,6 +5,8 @@
 
 # SQL files and database backups
 *.sql
+!database/staff_onboarding.sql
+!database/semester_settings.sql
 *.dump
 *.backup
 *.bak

@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 from database.models import Tpo
+from .semesters import configure_semester, list_settings
 from .services import (
     create_job_posting, get_job_applicants, manage_job, delete_job,
     update_job_applicants, get_job_details, create_job_update,
@@ -33,6 +34,14 @@ class TPOAdminView(APIView):
         if isinstance(exc, ValueError):
             exc = ValidationError({'message': str(exc)})
         return super().handle_exception(exc)
+
+
+class SemesterSettings(TPOAdminView):
+    def get(self, request):
+        return Response(list_settings(request.query_params))
+
+    def post(self, request):
+        return Response(configure_semester(request.data))
 
 
 class CreateJobPosting(TPOAdminView):

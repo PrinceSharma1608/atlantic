@@ -2,9 +2,21 @@
 import json
 
 from django.utils import timezone
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 from database.models import Notifications
+
+
+def student_notifications(reg_no, limit, offset):
+    # Only public broadcasts and explicitly addressed messages. Never return recipients.
+    rows = Notifications.objects.filter(
+        Q(recipients={"all": True}) | Q(recipients__reg_nos__contains=[reg_no])
+    ).order_by("-created_at", "-notification_id").values(
+        "notification_id", "type", "title", "message", "created_at"
+    )
+    page = list(rows[offset:offset + limit + 1])
+    return {"notifications": page[:limit], "has_more": len(page) > limit}
 
 
 def send_notification(*, title, message, recipients, type="NOTIFICATION"):
@@ -18,7 +30,6 @@ def send_notification(*, title, message, recipients, type="NOTIFICATION"):
     if not isinstance(message, str) or not message.strip():
         raise ValidationError({"message": "Message is required"})
 
-    # Do not resolve recipient filters or infer their matching semantics yet.
     # Reject blank/non-object recipients; never silently broadcast.
     if not isinstance(recipients, dict) or not recipients:
         raise ValidationError({"message": "Recipients must be a non-empty JSON object"})

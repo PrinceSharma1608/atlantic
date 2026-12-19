@@ -13,7 +13,7 @@ from rest_framework.exceptions import NotFound
 
 from database.models import (
     Students, StudentPersonal, StudentAcademics, StudentSemesterResults,
-    StudentQualifications, ProfileCorrectionRequests,
+    StudentQualifications, ProfileCorrectionRequests, QualificationDocuments,
 )
 from biodata.services import (
     invalid, validate_text, validate_email_address, validate_phone,
@@ -93,7 +93,7 @@ def require_registration(reg_no):
     return reg_no
 
 
-def normalize_changes(changes, reg_no):
+def normalize_changes(changes, reg_no, *, allow_verification=False):
     validate_object(changes, "changes", {
         "personal", "academic", "semester_results", "qualifications"
     })
@@ -127,9 +127,12 @@ def normalize_changes(changes, reg_no):
         if not isinstance(rows, list) or len(rows) > 30:
             invalid("qualifications", "Expected an array of up to 30 qualifications")
         result["qualifications"] = []
+        rules = dict(QUALIFICATION_RULES)
+        if allow_verification:
+            rules["verified"] = validate_boolean
         seen = set()
         for row in rows:
-            validate_object(row, "qualification", set(QUALIFICATION_RULES) | {"qualification_id"})
+            validate_object(row, "qualification", set(rules) | {"qualification_id"})
             qid = validate_integer(row.get("qualification_id"), "qualification_id", 1, MAX_BIGINT)
             if qid in seen:
                 invalid("qualifications", "Duplicate qualification")
@@ -140,7 +143,7 @@ def normalize_changes(changes, reg_no):
                 raise NotFound("Qualification not found")
             values = normalize_fields(
                 {k: v for k, v in row.items() if k != "qualification_id"},
-                "qualification", QUALIFICATION_RULES, set(QUALIFICATION_RULES)
+                "qualification", rules, set(QUALIFICATION_RULES)
             )
             if not values:
                 invalid("qualifications", "No qualification changes")
@@ -288,11 +291,12 @@ def apply_academic(reg_no, values, semesters, verification):
             semester_changed = True
 
     # An explicit official CGPA overrides the calculated provisional CGPA.
-    if semester_changed and "cgpa" not in values:
-        cgpa = calculate_cgpa(reg_no)
-
-        if cgpa is not None:
-            academic.cgpa = cgpa
+    cohort_changed = bool({"program_id", "admission_year"}.intersection(changes))
+    if (semester_changed or cohort_changed) and "cgpa" not in values:
+        if semester_changed or StudentSemesterResults.objects.filter(
+            reg_no_id=reg_no, sgpa__isnull=False
+        ).exists():
+            academic.cgpa = calculate_cgpa(reg_no, academic)
             changes.append("cgpa")
 
     if verification is True:
@@ -316,6 +320,7 @@ def apply_qualifications(reg_no, rows):
     for values in rows:
         values = dict(values)
         qid = values.pop("qualification_id")
+        verified = values.pop("verified", None)
         row = StudentQualifications.objects.select_for_update().filter(
             reg_no_id=reg_no, qualification_id=qid
         ).first()
@@ -328,9 +333,13 @@ def apply_qualifications(reg_no, rows):
         if (row.cgpa is not None and row.cgpa_scale is not None
                 and row.cgpa > row.cgpa_scale):
             invalid("cgpa", "CGPA exceeds its maximum scale")
-        if changed:
-            # Correcting qualification metadata requires later re-verification.
-            row.verified = 0
+        if verified and not QualificationDocuments.objects.filter(
+            qualification_id=qid, file__uploaded_by_student_id=reg_no
+        ).exists():
+            invalid("verified", "Supporting document required for verification")
+        if changed or verified is not None:
+            # Corrections invalidate prior verification unless explicitly reviewed.
+            row.verified = int(bool(verified))
             row.updated_at = timezone.now()
             row.save(update_fields=changed + ["verified", "updated_at"])
 
@@ -342,7 +351,7 @@ def manage_student_profile(reg_no, data, tpo_id):
         "changes", "cgpa_verified", "request_id", "status", "remark"
     })
     student = lock_student(reg_no)
-    changes = normalize_changes(data.get("changes", {}), reg_no)
+    changes = normalize_changes(data.get("changes", {}), reg_no, allow_verification=True)
     verification = None
     if "cgpa_verified" in data:
         verification = validate_boolean(data["cgpa_verified"], "cgpa_verified")

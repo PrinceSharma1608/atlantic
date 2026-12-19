@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import URLValidator, validate_email
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -23,6 +24,8 @@ from database.models import (
     StudentPersonal,
     StudentPlacements,
     StudentQualifications,
+    StudentResumes,
+    QualificationDocuments,
     Students,
 )
 
@@ -42,6 +45,15 @@ def check_eligibility(reg_no, job):
         .filter(reg_no=reg_no)
         .first()
     )
+    verified = bool(academic and academic.profile_verified == 1)
+    if criteria.get("require_verified_profile") and not verified:
+        reasons.append("Verified academic profile required")
+    if criteria.get("require_verified_cgpa", "min_cgpa" in criteria):
+        if not verified or academic.cgpa is None:
+            reasons.append("Verified CGPA required")
+    if criteria.get("require_resume") and not StudentResumes.objects.filter(reg_no_id=reg_no).exists():
+        reasons.append("Resume required")
+
     if "graduation_batches" in criteria:
 
         if (
@@ -112,6 +124,14 @@ def check_eligibility(reg_no, job):
     qualifications = list(
         StudentQualifications.objects.filter(reg_no=reg_no)
     )
+    require_documents = criteria.get("require_verified_documents")
+    if require_documents:
+        documented = set(QualificationDocuments.objects.filter(
+            qualification__reg_no_id=reg_no
+        ).values_list("qualification_id", flat=True))
+        if not qualifications or any(q.verified != 1 or q.pk not in documented for q in qualifications):
+            reasons.append("Verified qualifications with supporting documents required")
+
     for criterion, qualification_type in qualification_criteria.items():
         if criterion not in criteria:
             continue
@@ -127,6 +147,11 @@ def check_eligibility(reg_no, job):
             and academic.lateral_entry == 0
         ):
             continue
+        if require_documents is not False:
+            matching = [q for q in matching if q.verified == 1]
+            if not matching:
+                reasons.append(f"Verified {qualification_type} percentage required")
+                continue
         percentages = [
             q.percentage for q in matching
             if q.percentage is not None
@@ -706,7 +731,7 @@ def can_edit_application(application, job):
 
 def can_withdraw_application(application, job):
     return (
-        application.status in EDITABLE_STATUSES
+        application.status in ("APPLIED", "SHORTLISTED")
         and job.status in ACTIVE_JOB_STATUSES
     )
 
@@ -763,7 +788,11 @@ def get_completed_application_fields(application, job):
     return fields
 
 
-def application_summary(application, job):
+def can_decline_offer(application, job):
+    return application.status == "SELECTED" and job.status in ACTIVE_JOB_STATUSES
+
+
+def application_summary(application, job, confirmed_ctc=None):
     current_round = next(
         (
             item for item in job.recruitment_timeline or []
@@ -777,7 +806,9 @@ def application_summary(application, job):
         "job_id": job.job_id,
         "company_name": job.company_name,
         "job_title": job.job_title,
-        "ctc": job.ctc,
+        "ctc": confirmed_ctc if application.status == "PLACED" else job.ctc,
+        "advertised_ctc": job.ctc,
+        "confirmed_ctc": confirmed_ctc,
         "job_status": job.status,
         "status": application.status,
         "current_round": current_round,
@@ -789,6 +820,7 @@ def application_summary(application, job):
         "edit_closes_at": job.edit_closes_at,
         "can_edit": can_edit_application(application, job),
         "can_withdraw": can_withdraw_application(application, job),
+        "can_decline_offer": can_decline_offer(application, job),
         "pending_updates_count": len(get_pending_updates(application, job)),
     }
 
@@ -796,10 +828,14 @@ def application_summary(application, job):
 def get_my_applications(reg_no):
     applications = JobApplications.objects.filter(
         reg_no_id=reg_no
-    ).select_related("job").order_by("-applied_at", "-application_id")
+    ).select_related("job").annotate(
+        confirmed_ctc=Subquery(StudentPlacements.objects.filter(
+            reg_no=reg_no, job_id=OuterRef("job_id")
+        ).values("ctc")[:1])
+    ).order_by("-applied_at", "-application_id")
 
     rows = [
-        application_summary(application, application.job)
+        application_summary(application, application.job, application.confirmed_ctc)
         for application in applications
     ]
 
@@ -811,8 +847,11 @@ def get_application_details(reg_no, job_id):
     biodata = get_student_biodata(reg_no)
     fields = get_completed_application_fields(application, job)
 
+    confirmed_ctc = StudentPlacements.objects.filter(
+        reg_no=reg_no, job_id=job_id
+    ).values_list("ctc", flat=True).first()
     return {
-        **application_summary(application, job),
+        **application_summary(application, job, confirmed_ctc),
         "job_description": job.job_description,
         "job_details": job.job_details,
         "recruitment_timeline": job.recruitment_timeline,
@@ -857,21 +896,25 @@ def manage_application(reg_no, job_id, data):
             "updated_at": application.updated_at,
         }
 
-    if action == "WITHDRAW":
+    if action in ("WITHDRAW", "DECLINE_OFFER"):
         if set(data) != {"action"}:
             raise ValueError("Provide action only")
 
-        if not can_withdraw_application(application, job):
+        declining = action == "DECLINE_OFFER"
+        if declining and not can_decline_offer(application, job):
+            raise PermissionDenied("No pending offer to decline")
+        if not declining and not can_withdraw_application(application, job):
             raise PermissionDenied("Application cannot be withdrawn")
 
         now = timezone.now()
-        application.status = "WITHDRAWN"
-        application.withdrawn_at = now
+        application.status = "OFFER_DECLINED" if declining else "WITHDRAWN"
+        if not declining:
+            application.withdrawn_at = now
         application.updated_at = now
         application.status_history = [
             *(application.status_history or []),
             {
-                "status": "WITHDRAWN",
+                "status": application.status,
                 "round_id": application.current_round,
                 "timestamp": now.isoformat(),
                 "performed_by": reg_no,
@@ -884,12 +927,12 @@ def manage_application(reg_no, job_id, data):
         ])
 
         return {
-            "message": "Application withdrawn successfully",
+            "message": "Offer declined" if declining else "Application withdrawn successfully",
             "application_id": application.application_id,
             "status": application.status,
         }
 
-    raise ValueError("Action must be EDIT or WITHDRAW")
+    raise ValueError("Action must be EDIT, WITHDRAW or DECLINE_OFFER")
 
 
 # ============================================
@@ -990,6 +1033,8 @@ def get_my_placements(reg_no):
             "company_name": placement.job.company_name,
             "job_title": placement.job.job_title,
             "ctc": placement.ctc,
+            "advertised_ctc": placement.job.ctc,
+            "confirmed_ctc": placement.ctc,
             "stipend": placement.stipend,
             "placement_details": placement.placement_details,
             "placed_at": placement.placed_at,
@@ -1001,7 +1046,7 @@ def get_my_placements(reg_no):
         "is_placed": bool(rows),
         "total_placements": len(rows),
         "highest_ctc": max(
-            (row["ctc"] for row in rows if row["ctc"] is not None),
+            (row["ctc"] for row in rows if row["ctc"] is not None and row["ctc"] > 0),
             default=None,
         ),
         "placements": rows,

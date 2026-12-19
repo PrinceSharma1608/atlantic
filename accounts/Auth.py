@@ -19,6 +19,16 @@ from database.models import Students, Tpo
 
 
 ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
+STAFF_ROLES = {"TPO": "TPO", "HOD": "HoD", "Admin": "Admin"}
+
+
+def check_onboarding(account, role):
+    if role == "student" and account.last_login is None:
+        raise InvalidToken("Password change required")
+    if role == "tpo" and (
+        account.password_change_required or account.role not in STAFF_ROLES.values()
+    ):
+        raise InvalidToken("Staff onboarding required")
 
 
 def password_stamp(stored_password):
@@ -66,14 +76,14 @@ def generate_token(user_id, role, account=None):
     if account is None:
         raise InvalidToken("Account unavailable")
 
-    # A student with a temporary password cannot receive an application JWT.
-    if role == "student" and account.last_login is None:
-        raise InvalidToken("Password change required")
+    check_onboarding(account, role)
 
     token = AccessToken()
     token.set_exp(lifetime=ACCESS_TOKEN_LIFETIME)
     token["user_id"] = str(account.reg_no) if role == "student" else account.tpo_id
     token["role"] = role
+    if role == "tpo":
+        token["staff_role"] = "HOD" if account.role == "HoD" else account.role
     token["purpose"] = "access"
     token["password_stamp"] = password_stamp(account.password)
     return str(token)
@@ -134,8 +144,7 @@ def validate_access_account(token, lock=False):
     if account is None:
         raise InvalidToken("Account unavailable")
 
-    if role == "student" and account.last_login is None:
-        raise InvalidToken("Password change required")
+    check_onboarding(account, role)
 
     stamp = token.get("password_stamp")
     if not isinstance(stamp, str) or not constant_time_compare(

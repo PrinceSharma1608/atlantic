@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 from django.conf import settings
 from django.db import transaction
@@ -28,6 +28,7 @@ from database.models import (
     StudentPersonal,
     StudentAcademics,
     StudentSemesterResults,
+    SemesterSetting,
     StudentQualifications,
     Degrees,
     Programs,
@@ -90,14 +91,6 @@ QUALIFICATION_TYPES = {
 }
 
 MAX_BIGINT = 9223372036854775807
-
-SEMESTER_CREDITS = {
-    1: 20,
-    2: 20,
-    3: 25,
-    4: 24,
-    5: 24,
-}
 
 
 # ==================================================
@@ -351,7 +344,13 @@ def mask_value(value):
     if value is None:
         return None
 
-    value = decrypt_value(value)
+    try:
+        value = decrypt_value(value)
+    except (InvalidToken, ValueError):
+        # Never echo a malformed or legacy identifier, even partially.
+        return "****"
+    if len(value) not in (10, 12):
+        return "****"
 
     return "*" * (len(value) - 4) + value[-4:]
 
@@ -622,6 +621,13 @@ def get_academic_details(reg_no):
 
     )
 
+    completed = {row["semester"] for row in academic["semester_results"] if row["sgpa"] is not None}
+    academic["available_semesters"] = [
+        {"semester": rule.semester, "credits": rule.credits}
+        for rule in semester_rules(academic["admission_year"], academic["program_id"])
+        if rule.enabled and rule.semester not in completed
+    ]
+
     academic["profile_verified"] = int(
         academic.get("profile_verified") == 1
         and academic.get("cgpa") is not None
@@ -634,39 +640,43 @@ def get_academic_details(reg_no):
 # 9. CGPA CALCULATION
 # ==================================================
 
-def calculate_cgpa(reg_no):
-    semester_gpas = StudentSemesterResults.objects.filter(
-        reg_no=reg_no,
-        sgpa__isnull=False
-    ).values_list("semester", "sgpa")
+def semester_rules(batch_year, program_id):
+    return SemesterSetting.objects.filter(
+        batch_year=batch_year, program_id=program_id
+    ).order_by("semester")
 
+
+def weighted_cgpa(results, credits):
     weighted_sum = Decimal("0")
-    total_credits = 0
-
-    for semester, sgpa in semester_gpas:
-        if semester not in SEMESTER_CREDITS:
-            invalid(
-                "semester_results",
-                f"Credit weight not configured for semester {semester}"
-            )
-
-        credits = SEMESTER_CREDITS[semester]
-
-        weighted_sum += Decimal(str(sgpa)) * credits
-        total_credits += credits
-
-    if total_credits == 0:
+    total_credits = Decimal("0")
+    for semester, sgpa in results:
+        if semester not in credits:
+            invalid("semester_results", f"Missing credit weight for semester {semester}")
+        weighted_sum += sgpa * credits[semester]
+        total_credits += credits[semester]
+    if not total_credits:
         return None
+    return (weighted_sum / total_credits).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    return (weighted_sum / total_credits).quantize(
-        Decimal("0.01"),
-        rounding=ROUND_HALF_UP
-    )
+
+def calculate_cgpa(reg_no, academic):
+    results = StudentSemesterResults.objects.filter(
+        reg_no_id=reg_no, sgpa__isnull=False
+    ).values_list("semester", "sgpa")
+    # Closing entry must not erase a completed semester from the average.
+    credits = dict(semester_rules(academic.admission_year, academic.program_id)
+                   .values_list("semester", "credits"))
+    return weighted_cgpa(results, credits)
+
 
 # ==================================================
 # 10. ACADEMIC DETAILS - POST
 # ==================================================
-def save_semester_results(reg_no, semester_results):
+def save_semester_results(reg_no, semester_results, academic):
+    if not semester_results:
+        return []
+    enabled = set(semester_rules(academic.admission_year, academic.program_id)
+                  .filter(enabled=True).values_list("semester", flat=True))
 
     inserted_semesters = []
 
@@ -692,6 +702,9 @@ def save_semester_results(reg_no, semester_results):
         # Ignore already populated SGPA
         if record is not None and record.sgpa is not None:
             continue
+
+        if semester not in enabled:
+            invalid("semester_results", f"Semester {semester} is not open for this batch and program")
 
         sgpa = validate_decimal(
             result["sgpa"],
@@ -730,7 +743,7 @@ def save_academic_details(reg_no, data):
 
     lock_student(reg_no)
 
-    academic = StudentAcademics.objects.filter(
+    academic = StudentAcademics.objects.select_for_update().filter(
         reg_no=reg_no
     ).first()
 
@@ -829,7 +842,8 @@ def save_academic_details(reg_no, data):
     # Save each SGPA against its actual semester number.
     inserted_semesters = save_semester_results(
         reg_no,
-        pending_results
+        pending_results,
+        academic
     )
 
     # Recalculate CGPA and reset verification when an SGPA was saved.
@@ -838,7 +852,7 @@ def save_academic_details(reg_no, data):
             "profile_verified": 0,
             "verified_at": None,
         }
-        cgpa = calculate_cgpa(reg_no)
+        cgpa = calculate_cgpa(reg_no, academic)
 
         if cgpa is not None:
             changes["cgpa"] = cgpa
