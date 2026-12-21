@@ -10,9 +10,9 @@ export interface LogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<LogoProps["size"]>, string> = {
-  sm: "h-8 w-8",
-  md: "h-9 w-9",
-  lg: "h-10 w-10",
+  sm: "h-9 w-9",
+  md: "h-11 w-11",
+  lg: "h-14 w-14",
 };
 
 /** Single-source-of-truth MUJ ATLANTIC brand mark and wordmark. */
@@ -25,13 +25,13 @@ export function Logo({
   className,
 }: LogoProps) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    <span className={cn("inline-flex items-center gap-3", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/atlantic-icon.png"
         alt=""
         aria-hidden="true"
-        className={cn("shrink-0 rounded-sm object-cover shadow-sm", SIZE_CLASSES[size])}
+        className={cn("shrink-0 object-contain drop-shadow-sm", SIZE_CLASSES[size])}
       />
 
       {showWordmark ? (
