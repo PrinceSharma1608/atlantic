@@ -13,13 +13,13 @@ from rest_framework.exceptions import NotFound
 
 from database.models import (
     Students, StudentPersonal, StudentAcademics, StudentSemesterResults,
-    StudentQualifications, ProfileCorrectionRequests,
+    StudentQualifications, ProfileCorrectionRequests, QualificationDocuments,
 )
 from biodata.services import (
     invalid, validate_text, validate_email_address, validate_phone,
     validate_date_of_birth, validate_integer, validate_decimal,
     validate_boolean, validate_year, validate_program,
-    lock_student, get_academic_details, calculate_cgpa,
+    lock_student, get_academic_details, calculate_cgpa, validate_backlog_counts,
     MAX_BIGINT,
 )
 
@@ -93,10 +93,30 @@ def require_registration(reg_no):
     return reg_no
 
 
-def normalize_changes(changes, reg_no):
+FLAT_CHANGE_FIELDS = {
+    "academic": {"active_backlogs", "total_backlogs"},
+    "personal": {"name", "phone_no", "personal_email"},
+}
+
+
+def normalize_changes(changes, reg_no, *, allow_verification=False):
     validate_object(changes, "changes", {
-        "personal", "academic", "semester_results", "qualifications"
+        "personal", "academic", "semester_results", "qualifications",
+        *FLAT_CHANGE_FIELDS["academic"], *FLAT_CHANGE_FIELDS["personal"],
     })
+    # The profile and correction forms also send individual fields directly
+    # under changes. Keep one nested representation for validation and audit.
+    changes = dict(changes)
+    for section, fields in FLAT_CHANGE_FIELDS.items():
+        flat = fields.intersection(changes)
+        if not flat:
+            continue
+        nested = changes.get(section, {})
+        if not isinstance(nested, Mapping):
+            invalid(section, "Must be a JSON object")
+        if flat.intersection(nested):
+            invalid(section, "Provide each field only once")
+        changes[section] = {**nested, **{key: changes.pop(key) for key in flat}}
     result = {}
     if "personal" in changes:
         result["personal"] = normalize_fields(
@@ -127,9 +147,12 @@ def normalize_changes(changes, reg_no):
         if not isinstance(rows, list) or len(rows) > 30:
             invalid("qualifications", "Expected an array of up to 30 qualifications")
         result["qualifications"] = []
+        rules = dict(QUALIFICATION_RULES)
+        if allow_verification:
+            rules["verified"] = validate_boolean
         seen = set()
         for row in rows:
-            validate_object(row, "qualification", set(QUALIFICATION_RULES) | {"qualification_id"})
+            validate_object(row, "qualification", set(rules) | {"qualification_id"})
             qid = validate_integer(row.get("qualification_id"), "qualification_id", 1, MAX_BIGINT)
             if qid in seen:
                 invalid("qualifications", "Duplicate qualification")
@@ -140,7 +163,7 @@ def normalize_changes(changes, reg_no):
                 raise NotFound("Qualification not found")
             values = normalize_fields(
                 {k: v for k, v in row.items() if k != "qualification_id"},
-                "qualification", QUALIFICATION_RULES, set(QUALIFICATION_RULES)
+                "qualification", rules, set(QUALIFICATION_RULES)
             )
             if not values:
                 invalid("qualifications", "No qualification changes")
@@ -161,6 +184,8 @@ def create_profile_request(reg_no, data):
     lock_student(reg_no)
     reason = validate_text(data.get("reason"), "reason", 2000)
     changes = normalize_changes(data.get("changes", {}), reg_no)
+    if not changes:
+        invalid("changes", "Propose at least one profile change")
     record = ProfileCorrectionRequests.objects.create(
         reg_no_id=reg_no,
         reason=reason,
@@ -208,9 +233,6 @@ def get_student_profile(reg_no):
         *personal_fields
     ).first() or dict.fromkeys(personal_fields)
     academic = get_academic_details(reg_no)
-    academic["profile_verified"] = int(
-        academic.get("profile_verified") == 1 and academic.get("cgpa") is not None
-    )
     qualifications = list(StudentQualifications.objects.filter(
         reg_no_id=reg_no
     ).values("qualification_id", "qualification_type", "verified",
@@ -254,25 +276,28 @@ def apply_academic(reg_no, values, semesters, verification):
         reg_no_id=reg_no
     ).first()
     if academic is None:
-        academic = StudentAcademics(
-            reg_no_id=reg_no, active_backlogs=0, total_backlogs=0,
-            lateral_entry=False, education_gap_years=0, profile_verified=0
-        )
+        academic = StudentAcademics(reg_no_id=reg_no, profile_verified=0)
     was_new = academic._state.adding
+    values = dict(values)
+    if "cgpa" in values:
+        values["official_cgpa"] = values.pop("cgpa")
     changes = set_fields(academic, values)
     if (academic.admission_year is not None
             and academic.graduation_year is not None
             and academic.graduation_year < academic.admission_year):
         invalid("graduation_year", "Cannot precede admission year")
-    if academic.active_backlogs > academic.total_backlogs:
-        invalid("active_backlogs", "Cannot exceed total backlogs")
+    validate_backlog_counts(academic)
 
     # Parent must exist before semester FK rows are written.
     if was_new:
         academic.save(force_insert=True)
 
     semester_changed = False
+    if semesters and not academic.program_id:
+        invalid("program_id", "A program is required for semester grades")
     for entry in semesters:
+        if entry["semester"] > academic.program.max_semesters:
+            invalid("semester", "Semester exceeds this program's limit")
         row = StudentSemesterResults.objects.select_for_update().filter(
             reg_no_id=reg_no, semester=entry["semester"]
         ).first()
@@ -287,13 +312,14 @@ def apply_academic(reg_no, values, semesters, verification):
             ).update(sgpa=entry["sgpa"])
             semester_changed = True
 
-    # An explicit official CGPA overrides the calculated provisional CGPA.
-    if semester_changed and "cgpa" not in values:
-        cgpa = calculate_cgpa(reg_no)
-
-        if cgpa is not None:
-            academic.cgpa = cgpa
-            changes.append("cgpa")
+    cohort_changed = bool({"program_id", "admission_year"}.intersection(changes))
+    if semester_changed or cohort_changed:
+        academic.calculated_cgpa = calculate_cgpa(reg_no, academic)
+        changes.append("calculated_cgpa")
+    if semester_changed or cohort_changed or "official_cgpa" in changes:
+        academic.cgpa = (academic.official_cgpa if academic.official_cgpa is not None
+                         else academic.calculated_cgpa)
+        changes.append("cgpa")
 
     if verification is True:
         if academic.cgpa is None:
@@ -308,14 +334,15 @@ def apply_academic(reg_no, values, semesters, verification):
 
     if changes:
         academic.save(update_fields=list(dict.fromkeys(changes)))
-    return {"cgpa": academic.cgpa, "profile_verified": academic.profile_verified,
-            "verified_at": academic.verified_at}
+    return {"cgpa": academic.cgpa, "profile_verified": academic.effective_verification,
+            "verified_at": academic.verified_at if academic.effective_verification else None}
 
 
 def apply_qualifications(reg_no, rows):
     for values in rows:
         values = dict(values)
         qid = values.pop("qualification_id")
+        verified = values.pop("verified", None)
         row = StudentQualifications.objects.select_for_update().filter(
             reg_no_id=reg_no, qualification_id=qid
         ).first()
@@ -328,9 +355,13 @@ def apply_qualifications(reg_no, rows):
         if (row.cgpa is not None and row.cgpa_scale is not None
                 and row.cgpa > row.cgpa_scale):
             invalid("cgpa", "CGPA exceeds its maximum scale")
-        if changed:
-            # Correcting qualification metadata requires later re-verification.
-            row.verified = 0
+        if verified and not QualificationDocuments.objects.filter(
+            qualification_id=qid, file__uploaded_by_student_id=reg_no
+        ).exists():
+            invalid("verified", "Supporting document required for verification")
+        if changed or verified is not None:
+            # Corrections invalidate prior verification unless explicitly reviewed.
+            row.verified = int(bool(verified))
             row.updated_at = timezone.now()
             row.save(update_fields=changed + ["verified", "updated_at"])
 
@@ -342,7 +373,7 @@ def manage_student_profile(reg_no, data, tpo_id):
         "changes", "cgpa_verified", "request_id", "status", "remark"
     })
     student = lock_student(reg_no)
-    changes = normalize_changes(data.get("changes", {}), reg_no)
+    changes = normalize_changes(data.get("changes", {}), reg_no, allow_verification=True)
     verification = None
     if "cgpa_verified" in data:
         verification = validate_boolean(data["cgpa_verified"], "cgpa_verified")

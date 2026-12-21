@@ -8,13 +8,14 @@ from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, Va
 
 from .Auth import AtlantixJWTAuthentication, revoke_token
 from .service import (
-    signup_student,
+    signup,
     login,
     validate_payload,
     reset_pw,
     validate_otp,
     reset_password,
     change_initial_password,
+    select_staff_role,
     change_authenticated_password,
 )
 
@@ -27,7 +28,7 @@ class PublicAccountView(APIView):
 class Signup(PublicAccountView):
 
     def post(self, request):
-        return Response(signup_student(request.data), status=status.HTTP_200_OK)
+        return Response(signup(request.data), status=status.HTTP_200_OK)
 
 
 class Login(PublicAccountView):
@@ -101,6 +102,11 @@ class ChangePassword(APIView):
             raise NotAuthenticated("Access token or password-change token is required")
 
         return Response(change_authenticated_password(request.auth, request.data))
+
+
+class SelectRole(PublicAccountView):
+    def post(self, request):
+        return Response(select_staff_role(request.data))
 
 
 class Logout(APIView):

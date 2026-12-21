@@ -2,21 +2,19 @@ from django.utils import timezone
 import re
 from decimal import Decimal, InvalidOperation
 from django.utils.dateparse import parse_date, parse_datetime
-from database.models import Degrees, Programs, JobPostings, JobApplications, StudentPlacements
+from database.models import Degrees, Programs, JobPostings, JobApplications, StudentPlacements, Students
 from rest_framework.exceptions import ValidationError
 from django.db.models import Count
 from django.db import transaction
-from utils.notifications import send_notification
-
-
-EDITABLE_APPLICATION_STATUSES = ('APPLIED', 'SHORTLISTED', 'SELECTED')
+from utils.notifications import send_notification, validate_audience
+from placements.services import EDITABLE_STATUSES, batch_eligibility, get_pending_updates
 
 
 def is_edit_allowed(job, application=None):
     return bool(job.edit_allowed and job.edit_closes_at
                 and timezone.now() < job.edit_closes_at
                 and job.status in ('PUBLISHED', 'CLOSED')
-                and (application is None or application.status in EDITABLE_APPLICATION_STATUSES))
+                and (application is None or application.status in EDITABLE_STATUSES))
 
 
 def _edit_deadline(value):
@@ -77,6 +75,8 @@ def create_job_posting(data, tpo):
         if not isinstance(value, expected_type):
             raise ValueError(f"Invalid format for {field}")
 
+        if field == "eligibility_criteria":
+            value = normalize_school_cutoffs(value)
         validated_fields[field] = value
 
     ctc = data.get("ctc")
@@ -333,12 +333,36 @@ def validate_placement_rule(rule):
 # ELIGIBILITY CRITERIA VALIDATION
 # ============================================
 
+def normalize_school_cutoffs(criteria):
+    """Keep the stored keys consistent with the student eligibility checks."""
+    criteria = criteria.copy()
+    for level in ("10th", "12th"):
+        alias = f"min{level}_percentage"
+        key = f"min_{level}_percentage"
+        if alias not in criteria:
+            continue
+        value = criteria.pop(alias)
+        if key in criteria:
+            validate_number(value, alias, maximum=100)
+            if criteria[key] != value:
+                raise ValueError(f"Conflicting values for {key} and {alias}")
+        else:
+            criteria[key] = value
+    return criteria
+
+
 def validate_eligibility_criteria(criteria):
 
     if not isinstance(criteria, dict):
         raise ValueError("Eligibility criteria must be an object")
 
+    verification_flags = {
+        "allow_unverified_students",
+        "require_verified_profile", "require_verified_cgpa",
+        "require_verified_documents", "require_resume",
+    }
     allowed_fields = {
+        *verification_flags,
         "graduation_batches",
         "eligible_degrees",
         "eligible_programs",
@@ -450,6 +474,7 @@ def validate_eligibility_criteria(criteria):
             validate_integer(criteria[field], field)
 
     boolean_fields = [
+        *verification_flags,
         "allow_lateral_entry",
         "allow_placed_students"
     ]
@@ -568,7 +593,9 @@ def validate_recruitment_timeline(rounds):
     if not isinstance(rounds, list):
         raise ValueError("Recruitment timeline must be a list")
 
-    round_ids = set()
+    previous_id = 0
+    last_day = None
+    last_time = None
 
     for recruitment_round in rounds:
 
@@ -587,10 +614,12 @@ def validate_recruitment_timeline(rounds):
 
         validate_text(name, "Round name")
 
-        if round_id in round_ids:
-            raise ValueError(f"Duplicate round ID: {round_id}")
-
-        round_ids.add(round_id)
+        if round_id <= previous_id:
+            raise ValueError(f"Round IDs must increase in order: {round_id} follows {previous_id}")
+        previous_id = round_id
+        description = recruitment_round.get("description")
+        if description is not None and not isinstance(description, str):
+            raise ValueError(f"Description for round {round_id} must be text")
 
         round_date = recruitment_round.get("date")
 
@@ -601,18 +630,28 @@ def validate_recruitment_timeline(rounds):
                     f"Invalid date for round {round_id}"
                 )
 
+            # Date-only rounds can share a day. Compare explicit times in
+            # campus time even if the submitted UTC offsets differ.
             try:
-                parsed = (
-                    parse_datetime(round_date)
-                    or parse_date(round_date)
-                )
-            except (ValueError, TypeError):
-                parsed = None
-
-            if parsed is None:
-                raise ValueError(
-                    f"Invalid date for round {round_id}"
-                )
+                day = parse_date(round_date)
+                moment = None
+                if day is None:
+                    moment = parse_datetime(round_date)
+                    if moment is None:
+                        raise ValueError
+                    zone = timezone.get_default_timezone()
+                    if timezone.is_naive(moment):
+                        moment = timezone.make_aware(moment, zone)
+                    moment = timezone.localtime(moment, zone)
+                    day = moment.date()
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise ValueError(f"Invalid date for round {round_id}") from exc
+            if ((last_day is not None and day < last_day) or
+                    (moment is not None and last_time is not None and moment <= last_time)):
+                raise ValueError(f"Round {round_id} must follow earlier rounds chronologically")
+            last_day = day
+            if moment is not None:
+                last_time = moment
 
 
 # ============================================
@@ -624,14 +663,16 @@ def validate_job_configuration(
     application_fields,
     recruitment_timeline,
     ctc,
-    job_status
+    job_status,
+    validate_timeline=True,
 ):
 
     validate_eligibility_criteria(eligibility_criteria)
 
     validate_application_fields(application_fields)
 
-    validate_recruitment_timeline(recruitment_timeline)
+    if validate_timeline:
+        validate_recruitment_timeline(recruitment_timeline)
 
     placement_rule = eligibility_criteria.get(
         "placement_rule", {}
@@ -843,6 +884,8 @@ def manage_job(job_id, data):
         )
 
     old_status = job.status
+    if old_status == "COMPLETED":
+        raise ValidationError("Completed jobs are read-only")
     # Capture old values to avoid sending notifications for no-op PATCHes.
     previous = {field: getattr(job, field) for field in editable_fields}
     previous_edit_open = is_edit_allowed(job)
@@ -941,6 +984,9 @@ def manage_job(job_id, data):
         if not isinstance(value, expected_type):
             raise ValueError(f"Invalid format for {field}")
 
+        if field == "eligibility_criteria":
+            value = normalize_school_cutoffs(value)
+
         # Published application forms cannot be
         # modified directly. Use JobUpdates instead.
 
@@ -954,24 +1000,29 @@ def manage_job(job_id, data):
                 "to modify published application forms"
             )
 
-        if field == "recruitment_timeline":
+        if field == "recruitment_timeline" and value != job.recruitment_timeline:
 
             validate_recruitment_timeline(value)
 
-            new_round_ids = {
-                item["round_id"]
-                for item in value
-            }
+            old_order = [item["round_id"] for item in job.recruitment_timeline or []]
+            new_order = [item["round_id"] for item in value]
+            if old_order == new_order:
+                # Timing, instructions and names may change without changing progression.
+                job.recruitment_timeline = value
+                continue
+            new_round_ids = set(new_order)
 
             used_round_ids = set()
 
             applications = (
                 JobApplications.objects
                 .filter(job_id=job_id)
-                .values("current_round", "status_history")
+                .values("current_round", "status_history", "status")
             )
 
             for application in applications:
+                if application["status"] in ("SELECTED", "PLACED", "OFFER_DECLINED"):
+                    raise ValueError("Cannot change the round sequence after final selection")
 
                 if application["current_round"] is not None:
                     used_round_ids.add(
@@ -990,6 +1041,11 @@ def manage_job(job_id, data):
                     "Recruitment rounds already used "
                     "by applicants cannot be removed"
                 )
+            if used_round_ids:
+                last_used = max(used_round_ids)
+                previous_ids = [rid for rid in old_order if rid <= last_used]
+                if previous_ids != [rid for rid in new_order if rid <= last_used]:
+                    raise ValueError("Cannot insert rounds before a round already reached")
 
         setattr(job, field, value)
 
@@ -1077,7 +1133,9 @@ def manage_job(job_id, data):
         application_fields=job.application_fields,
         recruitment_timeline=job.recruitment_timeline,
         ctc=job.ctc,
-        job_status=new_status
+        job_status=new_status,
+        # Changed timelines were validated above. Legacy drives can still close.
+        validate_timeline=old_status == "DRAFT" and new_status == "PUBLISHED",
     )
 
     if 'edit_allowed' in data:
@@ -1090,7 +1148,24 @@ def manage_job(job_id, data):
         job.edit_closes_at = job.closes_at
     elif 'closes_at' in data and job.edit_closes_at == previous_closes_at:
         job.edit_closes_at = job.closes_at
+    # Placements reference the job for historical display. Freeze those fields at first offer.
+    if any(previous[key] != getattr(job, key) for key in (
+        "company_name", "job_title", "ctc", "job_details"
+    )) and StudentPlacements.objects.filter(job_id=job_id).exists():
+        raise ValidationError("Company, title, advertised CTC and job details are locked after placement")
     if new_status == 'COMPLETED':
+        if JobApplications.objects.filter(
+            job_id=job_id, status__in=["APPLIED", "SHORTLISTED", "SELECTED"]
+        ).exists():
+            raise ValidationError("Resolve all applications and selected offers before completion")
+        required_ids = {update["update_id"] for update in job.updates or []
+                        if any(field.get("required") for field in update["fields"])}
+        if required_ids:
+            completed = JobApplications.objects.filter(
+                job_id=job_id, status="PLACED"
+            ).values_list("completed_updates", flat=True)
+            if any(not required_ids.issubset(ids or []) for ids in completed.iterator()):
+                raise ValidationError("Placed students still have required application updates pending")
         if data.get('edit_allowed') is True:
             raise ValidationError('Completed jobs cannot enable editing')
         job.edit_allowed = False
@@ -1135,6 +1210,61 @@ def delete_job(job_id):
 
 from rest_framework.exceptions import NotFound, ValidationError
 
+
+
+def progression_errors(job, applications, *, lock):
+    # Serialize decisions across different jobs for the same student, in stable order.
+    students = Students.objects.filter(
+        reg_no__in=[app.reg_no_id for app in applications], is_active=True
+    ).order_by("reg_no")
+    if lock:
+        students = students.select_for_update()
+    active = list(students.values_list("reg_no", flat=True))
+    eligibility = batch_eligibility(active, job)
+    rounds = job.recruitment_timeline or []
+    final_round = rounds[-1]["round_id"] if rounds else None
+    problems = {}
+    for app in applications:
+        if app.reg_no_id not in eligibility:
+            problems[app.reg_no_id] = ["Inactive student"]
+            continue
+        reasons = eligibility[app.reg_no_id]["reasons"]
+        if app.status == "SELECTED" and app.current_round != final_round:
+            reasons.append("Selection does not match the final recruitment round")
+        if any(field.get("required") for update in get_pending_updates(app, job)
+               for field in update["fields"]):
+            reasons.append("Required application update is pending")
+        if reasons:
+            problems[app.reg_no_id] = reasons
+    return problems
+
+
+def _validate_progression(job, applications):
+    problems = progression_errors(job, applications, lock=True)
+    if problems:
+        raise ValidationError({"ineligible": problems})
+
+
+def recruitment_transition(job, status, round_id):
+    """Return the required status, current round and resulting round."""
+    ids = [item["round_id"] for item in job.recruitment_timeline or []]
+    if status == "SHORTLISTED":
+        if round_id not in ids:
+            raise ValidationError("Round does not exist")
+        index = ids.index(round_id)
+        source = ids[index - 1] if index else None
+        target = round_id
+    elif status == "REJECTED":
+        if round_id is not None and round_id not in ids:
+            raise ValidationError("Round does not exist")
+        source = target = round_id
+    elif status == "SELECTED":
+        source = target = ids[-1] if ids else None
+        if round_id is not None and round_id != source:
+            raise ValidationError("Final selection must occur after the last round")
+    else:
+        raise ValidationError("Invalid application status")
+    return ("SHORTLISTED" if source is not None else "APPLIED", source, target)
 
 
 @transaction.atomic
@@ -1210,80 +1340,9 @@ def _update_recruitment_stage(job_id, data, tpo_id):
         )
 
     # ============================================
-    # FETCH DYNAMIC RECRUITMENT ROUNDS
-    # ============================================
+    source_status, source_round, target_round = recruitment_transition(job, new_status, round_id)
+    round_names = {item["round_id"]: item["name"] for item in job.recruitment_timeline or []}
 
-    timeline = job.recruitment_timeline or []
-
-    round_ids = [
-        item["round_id"]
-        for item in timeline
-    ]
-
-    round_names = {
-        item["round_id"]: item["name"]
-        for item in timeline
-    }
-
-    source_round = None
-    source_status = "APPLIED"
-    target_round = None
-
-    # ============================================
-    # SHORTLIST FOR A ROUND
-    # ============================================
-
-    if new_status == "SHORTLISTED":
-
-        if round_id not in round_ids:
-            raise ValidationError("Round does not exist")
-
-        round_index = round_ids.index(round_id)
-
-        target_round = round_id
-
-        # First round: shortlist from APPLIED.
-        # Subsequent rounds: shortlist from previous round.
-
-        if round_index > 0:
-
-            source_round = round_ids[round_index - 1]
-            source_status = "SHORTLISTED"
-
-    # ============================================
-    # REJECT STUDENTS
-    # ============================================
-
-    elif new_status == "REJECTED":
-
-        if round_id is not None:
-
-            if round_id not in round_ids:
-                raise ValidationError("Round does not exist")
-
-            source_round = round_id
-            source_status = "SHORTLISTED"
-
-        target_round = source_round
-
-    # ============================================
-    # FINAL SELECTION
-    # ============================================
-
-    elif new_status == "SELECTED":
-
-        if round_ids:
-
-            source_round = round_ids[-1]
-            source_status = "SHORTLISTED"
-            target_round = source_round
-
-        if round_id is not None and round_id != source_round:
-            raise ValidationError(
-                "Final selection must occur after the last round"
-            )
-
-    # ============================================
     # FETCH CANDIDATES FROM RELEVANT STAGE
     # ============================================
 
@@ -1321,6 +1380,9 @@ def _update_recruitment_stage(job_id, data, tpo_id):
     # ============================================
     # UPDATE STATUS AND HISTORY
     # ============================================
+
+    if new_status in ("SHORTLISTED", "SELECTED"):
+        _validate_progression(job, [candidate_map[reg] for reg in sorted(reg_nos)])
 
     now = timezone.now()
 
@@ -1552,6 +1614,30 @@ def _placement_amount(value, field):
         raise ValidationError(f'Invalid {field}')
 
 
+def placement_values(job, row):
+    if set(row) - {'reg_no', 'ctc', 'stipend', 'placement_details'}:
+        raise ValidationError('Unknown placement fields')
+    ctc = _placement_amount(row.get('ctc', job.ctc), 'ctc')
+    stipend = _placement_amount(row.get('stipend'), 'stipend')
+    details = row.get('placement_details', {})
+    if not isinstance(details, dict):
+        raise ValidationError('placement_details must be an object')
+    unpaid = details.get("unpaid", False)
+    if type(unpaid) is not bool:
+        raise ValidationError("placement_details.unpaid must be a boolean")
+    job_type = str((job.job_details or {}).get("job_type", "")).strip().lower()
+    if unpaid:
+        if job_type != "internship" or ctc or stipend:
+            raise ValidationError("Only internships with no compensation can be marked unpaid")
+    elif job_type == "internship" and not stipend:
+        raise ValidationError("Provide a positive internship stipend or explicitly mark it unpaid")
+    elif job_type in {"full_time", "full-time", "full time", "fte"} and not ctc:
+        raise ValidationError("Full-time placements require a positive CTC")
+    elif not ctc and not stipend:
+        raise ValidationError("Provide a positive CTC or stipend")
+    return {"reg_no": row["reg_no"], "ctc": ctc, "stipend": stipend, "placement_details": details}
+
+
 @transaction.atomic
 def confirm_placements(job_id, data, tpo_id):
     job = _locked_job(job_id)
@@ -1562,20 +1648,14 @@ def confirm_placements(job_id, data, tpo_id):
         raise ValidationError('Invalid placements list')
     reg_nos = _registration_numbers([r.get('reg_no') for r in rows])
     apps = _locked_applications(job_id, reg_nos, ['SELECTED'])
+    _validate_progression(job, apps)
     if StudentPlacements.objects.filter(job_id=job_id, reg_no__in=reg_nos).exists():
         raise ValidationError('Placement already exists')
     now = timezone.now()
-    records = []
-    for row in rows:
-        if set(row) - {'reg_no', 'ctc', 'stipend', 'placement_details'}:
-            raise ValidationError('Unknown placement fields')
-        ctc = _placement_amount(row.get('ctc', job.ctc), 'ctc')
-        stipend = _placement_amount(row.get('stipend'), 'stipend')
-        details = row.get('placement_details', {})
-        if not isinstance(details, dict):
-            raise ValidationError('placement_details must be an object')
-        records.append(StudentPlacements(job_id=job_id, reg_no=row['reg_no'], ctc=ctc,
-            stipend=stipend, placement_details=details, placed_at=now, updated_at=now))
+    records = [
+        StudentPlacements(job_id=job_id, placed_at=now, updated_at=now, **placement_values(job, row))
+        for row in rows
+    ]
     StudentPlacements.objects.bulk_create(records)
     for app in apps:
         _record_status(app, 'PLACED', tpo_id, now)
@@ -1711,13 +1791,13 @@ def _notify_job_changes(job, previous, previous_edit_open):
         _notify_students(
             job, "Application editing enabled" if not previous_edit_open else "Application editing deadline updated",
             f"You may modify your application until {job.edit_closes_at.isoformat()}.",
-            _job_recipient_numbers(job.job_id, EDITABLE_APPLICATION_STATUSES)
+            _job_recipient_numbers(job.job_id, EDITABLE_STATUSES)
         )
     elif previous_edit_open and not edit_open:
         _notify_students(
             job, "Application editing closed",
             "Application editing is no longer available.",
-            _job_recipient_numbers(job.job_id, EDITABLE_APPLICATION_STATUSES)
+            _job_recipient_numbers(job.job_id, EDITABLE_STATUSES)
         )
 
 
@@ -1729,7 +1809,7 @@ def create_announcement(data):
     announcement = send_notification(
         title=data["title"],
         message=data["message"],
-        recipients=data["recipients"],
+        recipients=validate_audience(data["recipients"]),
         type="ANNOUNCEMENT",
     )
 
@@ -1745,43 +1825,26 @@ def create_announcement(data):
 
 
 from collections import defaultdict
-from statistics import median
+from utils.placement_stats import calculate_package_statistics, get_highest_packages
 from django.db.models import F
-from database.models import Students
 
 
-def calculate_report_statistics(total_students, placements):
-
-    placed_students = len({
-        row["reg_no"] for row in placements
-    })
-
-    packages = [
-        row["ctc"]
-        for row in placements
-        if row["ctc"] is not None
-    ]
-
+def calculate_report_statistics(total_students, placements, placed_students=None):
+    matching = len({row["reg_no"] for row in placements})
+    if placed_students is None:
+        placed_students = matching
+    highest = get_highest_packages((row["reg_no"], row["ctc"]) for row in placements)
     return {
         "total_students": total_students,
         "placed_students": placed_students,
         "unplaced_students": total_students - placed_students,
+        "students_with_matching_offers": matching,
         "total_placements": len(placements),
-
         "placement_percentage": round(
-            placed_students * 100 / total_students, 2
+            placed_students / total_students * 100, 2
         ) if total_students else 0,
-
-        "highest_ctc": max(packages) if packages else None,
-        "lowest_ctc": min(packages) if packages else None,
-
-        "average_ctc": round(
-            sum(packages) / len(packages), 2
-        ) if packages else None,
-
-        "median_ctc": round(
-            median(packages), 2
-        ) if packages else None
+        **calculate_package_statistics(highest.values()),
+        "offer_packages": calculate_package_statistics(row["ctc"] for row in placements),
     }
 
 
@@ -1799,6 +1862,14 @@ def generate_report(data):
 
     if not isinstance(filters, dict):
         raise ValidationError("filters must be an object")
+
+    filters = filters.copy()
+    for single, plural in (("batch", "batches"), ("batch_year", "batches"),
+                           ("graduation_year", "graduation_years")):
+        if single in filters:
+            if plural in filters:
+                raise ValidationError(f"Conflicting filters for {plural}")
+            filters[plural] = [filters.pop(single)]
 
     allowed_filters = {
         "batches",
@@ -1885,6 +1956,10 @@ def generate_report(data):
         reg_no__in=students.values("reg_no")
     )
 
+    # A filter on an offer must not change a student's actual placement status.
+    overall_offers = list(placements.values("reg_no", "ctc"))
+    placed_ids = {offer["reg_no"] for offer in overall_offers}
+    overall_summary = calculate_report_statistics(len(student_rows), overall_offers)
     placement_filters = {
         "companies": "job__company_name__in",
         "job_ids": "job_id__in",
@@ -2002,9 +2077,18 @@ def generate_report(data):
     # OVERALL STATISTICS
     # ==========================================
 
+    placement_status = filters.get("placement_status", "ALL")
+    if placement_status not in ("ALL", "PLACED", "UNPLACED"):
+        raise ValidationError("Invalid placement_status")
+    if placement_status == "UNPLACED":
+        student_rows = [s for s in student_rows if s["reg_no"] not in placed_ids]
+        placement_rows = []
+    elif placement_status == "PLACED":
+        student_rows = [s for s in student_rows if s["reg_no"] in placements_by_student]
+
     summary = calculate_report_statistics(
-        len(student_rows),
-        placement_rows
+        len(student_rows), placement_rows,
+        len(placed_ids) if placement_status == "ALL" else None,
     )
 
     # ==========================================
@@ -2037,11 +2121,14 @@ def generate_report(data):
 
         grouped_placements = defaultdict(list)
         grouped_students = defaultdict(int)
+        grouped_placed = defaultdict(int)
 
         if group_by in student_group_fields:
 
             for student in student_rows:
                 grouped_students[student[group_by]] += 1
+                if student["reg_no"] in placed_ids:
+                    grouped_placed[student[group_by]] += 1
 
             for placement in placement_rows:
 
@@ -2066,18 +2153,14 @@ def generate_report(data):
                 group_by: group,
                 **calculate_report_statistics(
                     total,
-                    grouped_placements[group]
+                    grouped_placements[group],
+                    grouped_placed[group] if group_by in student_group_fields else None,
                 )
             })
 
     # ==========================================
     # STUDENT-WISE REPORT
     # ==========================================
-
-    placement_status = filters.get("placement_status", "ALL")
-
-    if placement_status not in ("ALL", "PLACED", "UNPLACED"):
-        raise ValidationError("Invalid placement_status")
 
     placement_fields = [
         "placement_id",
@@ -2128,9 +2211,8 @@ def generate_report(data):
             student["reg_no"], []
         )
 
-        status = "PLACED" if student_placements else "UNPLACED"
-
-        if placement_status != "ALL" and placement_status != status:
+        status = "PLACED" if student["reg_no"] in placed_ids else "UNPLACED"
+        if status == "PLACED" and not student_placements:
             continue
 
         if student_placements:
@@ -2151,6 +2233,10 @@ def generate_report(data):
                 "placement_status": status
             })
 
+    filtered_summary = calculate_report_statistics(
+        len({row["reg_no"] for row in rows}),
+        [row for row in rows if row["placement_id"] is not None],
+    )
     if columns is not None:
 
         rows = [
@@ -2166,6 +2252,8 @@ def generate_report(data):
         "filters": filters,
         "group_by": group_by,
         "summary": summary,
+        "overall_summary": overall_summary,
+        "filtered_summary": filtered_summary,
         "grouped_statistics": grouped_statistics,
         "total_rows": len(rows),
         "rows": rows

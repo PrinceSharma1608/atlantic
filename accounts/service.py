@@ -17,7 +17,8 @@ from django.contrib.auth.hashers import (
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core import signing
-from django.db import IntegrityError, connection, transaction
+from django.core.validators import validate_email as validate_email_syntax
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -28,9 +29,10 @@ from rest_framework.exceptions import (
     ValidationError,
 )
 
-from database.models import Students, Tpo, StudentAcademics, EmailOtps
+from database.models import Students, Tpo, StudentAcademics, EmailOtps, RegistrationBatch
 from .mailer import send_email
 from .Auth import (
+    STAFF_ROLES,
     generate_token,
     password_stamp,
     validate_access_account,
@@ -44,7 +46,9 @@ OTP_RESEND_COOLDOWN = timedelta(seconds=60)
 OTP_MAX_ATTEMPTS = 5
 FIRST_PASSWORD_TOKEN_TTL = 600
 FIRST_PASSWORD_TOKEN_SALT = "atlantix.first-password.v1"
-STUDENT_EMAIL_PATTERN = r"[a-zA-Z]+\.(24[0-9]{8})@muj\.manipal\.edu"
+ROLE_SELECTION_SALT = "atlantix.staff-role.v1"
+SELF_SELECTABLE_ROLES = ("TPO", "HOD")
+STUDENT_EMAIL_PATTERN = r"[a-z]+\.((?:2[3-9]|[3-9][0-9])[0-9]{8})@muj\.manipal\.edu"
 
 
 class MailUnavailable(APIException):
@@ -69,6 +73,17 @@ def normalize_email(email):
     if not email or len(email) > 254:
         raise ValidationError({"email": "Valid email is required"})
     return email
+
+
+def _email_role(email):
+    try:
+        validate_email_syntax(email)
+    except DjangoValidationError:
+        return None
+    return {
+        "muj.manipal.edu": "student",
+        "jaipur.manipal.edu": "tpo",
+    }.get(email.rsplit("@", 1)[-1])
 
 
 def validate_email(email):
@@ -108,7 +123,7 @@ Team Atlantic
 
 
 def _master_student_details(reg_no, email):
-    # Preserve the existing master-directory matching rules and NULL fallback.
+    # Directory data is optional and must never be copied to another mailbox.
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -125,9 +140,8 @@ def _master_student_details(reg_no, email):
 
         first_name, last_name, degree, course, specialization, joining_year, official_email = record
 
-        # Do not let a different address claim a known registration number.
         if not official_email or official_email.strip().lower() != email:
-            raise ValidationError({"email": "Email does not match the master directory"})
+            return None, None, None
 
         name = " ".join(
             part.strip() for part in (first_name, last_name)
@@ -155,16 +169,59 @@ def _master_student_details(reg_no, email):
             if len(programs) == 1:
                 program_id = programs[0][0]
 
-        return name, program_id, joining_year
+        return name if name and len(name) <= 150 else None, program_id, joining_year
 
 
-def signup_student(data):
+def _student_prefill(reg_no, email, batch_year):
+    try:
+        # A failed optional lookup must not abort the signup transaction.
+        with transaction.atomic():
+            name, program_id, joining_year = _master_student_details(reg_no, email)
+    except DatabaseError:
+        logger.warning("Student directory lookup unavailable, skipping prefill")
+        return None, None
+    if joining_year is not None and joining_year != batch_year:
+        return None, None
+    return name, program_id
+
+
+def _signup_tpo(email, name):
+    if name is None:
+        name = email.split("@", 1)[0].replace(".", " ").title()
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 150:
+        raise ValidationError({"name": "Enter a name of up to 150 characters"})
+
+    try:
+        with transaction.atomic():
+            if Tpo.objects.filter(email__iexact=email).exists():
+                raise AlreadyRegistered()
+            password = generate_password()
+            Tpo.objects.create(
+                email=email, name=name.strip(), role=None,
+                password_change_required=True, password=make_password(password)
+            )
+            if send_pw(password, email) != status.HTTP_200_OK:
+                raise MailUnavailable()
+    except IntegrityError:
+        if Tpo.objects.filter(email__iexact=email).exists():
+            raise AlreadyRegistered()
+        raise
+
+    return {"message": "Password sent successfully"}
+
+
+def signup(data):
     validate_payload(data)
     email = normalize_email(data.get("email"))
-    if validate_email(email):
+    role = _email_role(email)
+    if role == "tpo":
+        return _signup_tpo(email, data.get("name"))
+    match = re.fullmatch(STUDENT_EMAIL_PATTERN, email)
+    if role != "student" or not match:
         raise ValidationError({"email": "Invalid university email"})
 
-    reg_no = email.split("@")[0].rsplit(".", 1)[1]
+    reg_no = match.group(1)
+    batch_year = 2000 + int(reg_no[:2])
 
     try:
         with transaction.atomic():
@@ -174,7 +231,9 @@ def signup_student(data):
             ):
                 raise AlreadyRegistered()
 
-            name, program_id, joining_year = _master_student_details(reg_no, email)
+            if not RegistrationBatch.objects.filter(batch_year=batch_year, enabled=True).exists():
+                raise ValidationError({"email": f"Registration is closed for batch {batch_year}"})
+            name, program_id = _student_prefill(reg_no, email, batch_year)
             password = generate_password()
 
             Students.objects.create(
@@ -190,11 +249,7 @@ def signup_student(data):
             StudentAcademics.objects.create(
                 reg_no_id=reg_no,
                 program_id=program_id,
-                admission_year=joining_year,
-                active_backlogs=0,
-                total_backlogs=0,
-                lateral_entry=False,
-                education_gap_years=0,
+                admission_year=batch_year,
                 profile_verified=0
             )
 
@@ -263,25 +318,90 @@ def _validate_new_password(password, account=None):
         raise ValidationError({"new_password": "Choose a different password"})
 
 
-def _issue_first_password_token(student):
-    # A signed, time-limited challenge, not an API access JWT.
-    return signing.dumps(
-        {
-            "reg_no": student.reg_no,
-            "purpose": "first_password",
-            "password_stamp": password_stamp(student.password)
-        },
-        salt=FIRST_PASSWORD_TOKEN_SALT
+def _needs_password_change(account, role):
+    return account.last_login is None if role == "student" else account.password_change_required
+
+
+def _challenge(account, role, purpose, salt):
+    return signing.dumps({
+        "role": role,
+        "user_id": account.pk,
+        "purpose": purpose,
+        "password_stamp": password_stamp(account.password),
+    }, salt=salt)
+
+
+def _locked_challenge_account(data, field, purpose, salt):
+    challenge = data.get(field)
+    if not isinstance(challenge, str) or not challenge or len(challenge) > 4096:
+        raise ValidationError({field: "Token is required"})
+    try:
+        payload = signing.loads(challenge, salt=salt, max_age=FIRST_PASSWORD_TOKEN_TTL)
+    except (signing.BadSignature, TypeError, ValueError) as exc:
+        raise AuthenticationFailed("Invalid or expired onboarding token") from exc
+    if not isinstance(payload, dict) or payload.get("purpose") != purpose:
+        raise AuthenticationFailed("Invalid onboarding token")
+
+    # Preserve student challenges issued before staff onboarding was added.
+    role = payload.get("role", "student")
+    user_id = payload.get("user_id", payload.get("reg_no"))
+    account = account_for_role(user_id, role, lock=True)
+    stamp = payload.get("password_stamp")
+    if (
+        account is None
+        or not isinstance(stamp, str)
+        or not constant_time_compare(stamp, password_stamp(account.password))
+    ):
+        raise AuthenticationFailed("Onboarding token no longer valid")
+    return account, role
+
+
+def _role_prompt(account):
+    return {
+        "role": "tpo",
+        "first_login": True,
+        "password_change_required": False,
+        "role_selection_required": True,
+        "available_roles": list(SELF_SELECTABLE_ROLES),
+        "role_selection_token": _challenge(account, "tpo", "select_role", ROLE_SELECTION_SALT),
+        "expires_in": FIRST_PASSWORD_TOKEN_TTL,
+    }
+
+
+def _session(account, role):
+    result = {
+        "token": generate_token(account.pk, role, account=account),
+        "first_login": False,
+        "password_change_required": False,
+        "role": role,
+    }
+    if role == "tpo":
+        result["staff_role"] = "HOD" if account.role == "HoD" else account.role
+        result["role_selection_required"] = False
+    return result
+
+
+@transaction.atomic
+def select_staff_role(data):
+    validate_payload(data)
+    account, role = _locked_challenge_account(
+        data, "role_selection_token", "select_role", ROLE_SELECTION_SALT
     )
+    if role != "tpo" or account.password_change_required or account.role is not None:
+        raise AuthenticationFailed("Role selection is no longer available")
+    choice = data.get("role")
+    if choice not in SELF_SELECTABLE_ROLES:
+        raise ValidationError({"role": "Choose TPO or HOD"})
+    account.role = STAFF_ROLES[choice]
+    account.save(update_fields=["role"])
+    return _session(account, role)
 
 
 def _login_account(email, lock=True):
-    domain = email.rsplit("@", 1)[-1]
-    if domain == "muj.manipal.edu":
-        role = "student"
+    role = _email_role(email)
+    if role == "student":
         queryset = Students.objects.filter(email__iexact=email, is_active=True)
-    elif domain == "jaipur.manipal.edu":
-        role = "tpo"
+    elif role == "tpo":
         queryset = Tpo.objects.filter(email__iexact=email)
     else:
         return None, None
@@ -308,72 +428,50 @@ def login(data):
     if not _password_matches(account, password, upgrade=True):
         raise AuthenticationFailed("Invalid credentials")
 
-    if role == "student" and account.last_login is None:
+    if _needs_password_change(account, role):
         return {
             "first_login": True,
             "password_change_required": True,
-            "password_change_token": _issue_first_password_token(account),
+            "password_change_token": _challenge(
+                account, role, "first_password", FIRST_PASSWORD_TOKEN_SALT
+            ),
             "expires_in": FIRST_PASSWORD_TOKEN_TTL
         }
 
+    if role == "tpo" and account.role is None:
+        return _role_prompt(account)
     if role == "student":
         account.last_login = timezone.now()
         account.save(update_fields=["last_login"])
+    return _session(account, role)
 
-    user_id = account.reg_no if role == "student" else account.tpo_id
-    return {
-        "token": generate_token(user_id, role, account=account),
-        "first_login": False,
-        "password_change_required": False,
-        "role": role
-    }
+
+def _save_replacement_password(account, role, new_password):
+    _validate_new_password(new_password, account)
+    account.password = make_password(new_password)
+    fields = ["password"]
+    if role == "student" and account.last_login is None:
+        account.last_login = timezone.now()
+        fields.append("last_login")
+    elif role == "tpo" and account.password_change_required:
+        account.password_change_required = False
+        fields.append("password_change_required")
+    account.save(update_fields=fields)
 
 
 @transaction.atomic
 def change_initial_password(data):
     validate_payload(data)
-    challenge = data.get("password_change_token")
-    if not isinstance(challenge, str) or not challenge or len(challenge) > 4096:
-        raise ValidationError({"password_change_token": "Token is required"})
-
-    try:
-        payload = signing.loads(
-            challenge,
-            salt=FIRST_PASSWORD_TOKEN_SALT,
-            max_age=FIRST_PASSWORD_TOKEN_TTL
-        )
-    except (signing.BadSignature, TypeError, ValueError) as exc:
-        raise AuthenticationFailed("Invalid or expired password-change token") from exc
-
-    if not isinstance(payload, dict) or payload.get("purpose") != "first_password":
-        raise AuthenticationFailed("Invalid password-change token")
-
-    student = account_for_role(payload.get("reg_no"), "student", lock=True)
-    stamp = payload.get("password_stamp")
-    if (
-        student is None
-        or student.last_login is not None
-        or not isinstance(stamp, str)
-        or not constant_time_compare(stamp, password_stamp(student.password))
-    ):
+    account, role = _locked_challenge_account(
+        data, "password_change_token", "first_password", FIRST_PASSWORD_TOKEN_SALT
+    )
+    if not _needs_password_change(account, role):
         raise AuthenticationFailed("Password-change token no longer valid")
 
-    new_password = data.get("new_password")
-    _validate_new_password(new_password, student)
-    student.password = make_password(new_password)
-    student.last_login = timezone.now()
-    student.save(update_fields=["password", "last_login"])
-
-    # Any outstanding reset OTP is no longer valid.
-    EmailOtps.objects.filter(email__iexact=student.email).delete()
-
-    return {
-        "message": "Password changed successfully",
-        "token": generate_token(student.reg_no, "student", account=student),
-        "first_login": False,
-        "password_change_required": False,
-        "role": "student"
-    }
+    _save_replacement_password(account, role, data.get("new_password"))
+    EmailOtps.objects.filter(email__iexact=account.email).delete()
+    result = _role_prompt(account) if role == "tpo" else _session(account, role)
+    return {"message": "Password changed successfully", **result}
 
 
 @transaction.atomic
@@ -396,20 +494,11 @@ def change_authenticated_password(token, data):
     if role == "student":
         account.last_login = timezone.now()
         account.save(update_fields=["password", "last_login"])
-        EmailOtps.objects.filter(email__iexact=account.email).delete()
-        user_id = account.reg_no
     else:
         account.save(update_fields=["password"])
-        user_id = account.tpo_id
 
-    # Old tokens are invalidated by the changed password stamp.
-    return {
-        "message": "Password changed successfully",
-        "token": generate_token(user_id, role, account=account),
-        "first_login": False,
-        "password_change_required": False,
-        "role": role
-    }
+    EmailOtps.objects.filter(email__iexact=account.email).delete()
+    return {"message": "Password changed successfully", **_session(account, role)}
 
 
 # ==========================================
@@ -430,25 +519,17 @@ def _valid_otp(otp):
     return re.fullmatch(r"[0-9]{7}", str(otp)) is not None
 
 
-def _reset_student(email):
-    return Students.objects.select_for_update().filter(
-        email__iexact=email, is_active=True
-    ).first()
-
-
 def reset_pw(email):
     """Always return the same public status for known/unknown addresses."""
     email = normalize_email(email)
-    if validate_email(email):
-        return status.HTTP_200_OK
 
     try:
         with transaction.atomic():
-            student = _reset_student(email)
-            if student is None:
+            account, _ = _login_account(email)
+            if account is None:
                 return status.HTTP_200_OK
 
-            email = student.email.lower()
+            email = account.email.lower()
             now = timezone.now()
 
             existing = EmailOtps.objects.select_for_update().filter(email=email).first()
@@ -488,9 +569,9 @@ def reset_pw(email):
     return status.HTTP_200_OK
 
 
-def _validate_locked_otp(student, otp):
-    """The student row must already be locked in an atomic transaction."""
-    email = student.email.lower()
+def _validate_locked_otp(account, otp):
+    """The account row must already be locked in an atomic transaction."""
+    email = account.email.lower()
     record = EmailOtps.objects.select_for_update().filter(email=email).first()
 
     if record is None:
@@ -516,11 +597,11 @@ def _validate_locked_otp(student, otp):
 @transaction.atomic
 def validate_otp(email, otp):
     email = normalize_email(email)
-    student = _reset_student(email)
-    if student is None:
+    account, _ = _login_account(email)
+    if account is None:
         return False
     # A successful preview must not consume the reset OTP.
-    return _validate_locked_otp(student, otp) is not None
+    return _validate_locked_otp(account, otp) is not None
 
 
 def check(email, otp):
@@ -537,26 +618,16 @@ def reset_password(data):
     new_password = data.get("new_password")
     _validate_new_password(new_password)
 
-    student = _reset_student(email)
-    if student is None:
+    account, role = _login_account(email)
+    if account is None:
         return False
 
-    record = _validate_locked_otp(student, otp)
+    record = _validate_locked_otp(account, otp)
     if record is None:
         # Returning rather than raising preserves the failed-attempt update.
         return False
 
-    _validate_new_password(new_password, student)
-    student.password = make_password(new_password)
-    fields = ["password"]
-
-    # If the temporary password is replaced via OTP before first login,
-    # mark the first-password requirement completed.
-    if student.last_login is None:
-        student.last_login = timezone.now()
-        fields.append("last_login")
-
-    student.save(update_fields=fields)
+    _save_replacement_password(account, role, new_password)
     record.delete()
 
     return True

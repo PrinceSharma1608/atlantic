@@ -1,6 +1,4 @@
 from collections import Counter, defaultdict
-from decimal import Decimal
-from statistics import median
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
@@ -20,9 +18,12 @@ from database.models import (
     JobApplications
 )
 
+from utils.placement_stats import calculate_package_statistics, get_highest_packages
 from placements.services import (
+    ACTIVE_JOB_STATUSES,
+    get_pending_updates,
     can_edit_application,
-    check_eligibility,
+    eligible_job_ids,
     get_student_biodata,
     is_missing
 )
@@ -107,40 +108,6 @@ def filter_dashboard_dates(
     return queryset
 
 
-def calculate_package_statistics(packages):
-
-    packages = [
-        Decimal(str(package))
-        for package in packages
-        if package is not None and package > 0
-    ]
-
-    if not packages:
-
-        return {
-            "highest_ctc": None,
-            "lowest_ctc": None,
-            "average_ctc": None,
-            "median_ctc": None,
-            "total_packages": 0
-        }
-
-    return {
-        "highest_ctc": max(packages),
-        "lowest_ctc": min(packages),
-
-        "average_ctc": round(
-            sum(packages) / len(packages), 2
-        ),
-
-        "median_ctc": round(
-            median(packages), 2
-        ),
-
-        "total_packages": len(packages)
-    }
-
-
 def calculate_package_distribution(packages):
 
     ranges = [
@@ -174,23 +141,6 @@ def calculate_package_distribution(packages):
 
         for label, minimum, maximum in ranges
     ]
-
-
-def get_highest_packages(records):
-
-    highest = {}
-
-    for reg_no, ctc in records:
-
-        if ctc is None or ctc <= 0:
-            continue
-
-        highest[reg_no] = max(
-            highest.get(reg_no, ctc),
-            ctc
-        )
-
-    return highest
 
 
 def get_application_status_counts(applications):
@@ -241,9 +191,8 @@ def get_tpo_dashboard(params):
     # 1. DASHBOARD FILTERS
     # ========================================
 
-    batch = parse_dashboard_integer(
-        params.get("batch"), "batch"
-    )
+    batch = parse_dashboard_integer(params.get("batch_year", params.get("batch")), "batch_year")
+    graduation_year = parse_dashboard_integer(params.get("graduation_year"), "graduation_year")
 
     degree_id = parse_dashboard_integer(
         params.get("degree_id"), "degree_id"
@@ -275,9 +224,10 @@ def get_tpo_dashboard(params):
 
     if batch is not None:
 
-        academics = academics.filter(
-            graduation_year=batch
-        )
+        academics = academics.filter(admission_year=batch)
+
+    if graduation_year is not None:
+        academics = academics.filter(graduation_year=graduation_year)
 
     if degree_id is not None:
 
@@ -291,11 +241,11 @@ def get_tpo_dashboard(params):
             program_id=program_id
         )
 
-    students = Students.objects.all()
+    students = Students.objects.filter(is_active=True)
 
     if any(
         value is not None
-        for value in [batch, degree_id, program_id]
+        for value in [batch, graduation_year, degree_id, program_id]
     ):
 
         students = students.filter(
@@ -317,7 +267,7 @@ def get_tpo_dashboard(params):
     # ========================================
 
     verified_students = (
-        academics.filter(profile_verified=True)
+        academics.filter(profile_verified=1, cgpa__isnull=False)
         .values("reg_no")
         .distinct()
         .count()
@@ -806,6 +756,8 @@ def get_tpo_dashboard(params):
 
         "filters": {
             "batch": batch,
+            "batch_year": batch,
+            "graduation_year": graduation_year,
             "degree_id": degree_id,
             "program_id": program_id,
             "from_date": from_date,
@@ -819,6 +771,7 @@ def get_tpo_dashboard(params):
         "applications": application_statistics,
 
         "packages": package_statistics,
+        "offer_packages": calculate_package_statistics(ctc for _, ctc, _ in period_records),
 
         "verification": verification_statistics,
 
@@ -894,26 +847,9 @@ def get_pending_application_updates(applications):
 
     for application in applications:
 
-        if application.status in (
-            "REJECTED",
-            "WITHDRAWN",
-            "OFFER_DECLINED"
-        ):
-            continue
-
         job = application.job
-
-        completed = set(
-            application.completed_updates or []
-        )
-
-        for update in job.updates or []:
-
+        for update in get_pending_updates(application, job):
             update_id = update["update_id"]
-
-            if update_id in completed:
-                continue
-
             fields = update.get("fields", [])
 
             pending_updates.append({
@@ -1143,11 +1079,7 @@ def get_student_dashboard(reg_no):
         biodata
     )
 
-    profile_verified = getattr(
-        academic,
-        "profile_verified",
-        None
-    )
+    profile_verified = biodata["profile_verified"]
 
     # ========================================
     # 2. ACADEMIC PERFORMANCE
@@ -1198,9 +1130,7 @@ def get_student_dashboard(reg_no):
 
         "profile_verified": profile_verified,
 
-        "verified_at": getattr(
-            academic, "verified_at", None
-        ),
+        "verified_at": academic.verified_at if profile_verified else None,
 
         "total_qualifications": total_qualifications,
 
@@ -1239,10 +1169,9 @@ def get_student_dashboard(reg_no):
         len(applications)
     )
 
-    application_statistics["active_applications"] = (
-        application_statistics["applied"]
-        + application_statistics["shortlisted"]
-        + application_statistics["selected"]
+    application_statistics["active_applications"] = sum(
+        app.job.status in ACTIVE_JOB_STATUSES and app.status in ("APPLIED", "SHORTLISTED", "SELECTED")
+        for app in applications
     )
 
     # ========================================
@@ -1271,6 +1200,7 @@ def get_student_dashboard(reg_no):
 
     ineligible_count = 0
 
+    eligible_ids = eligible_job_ids(reg_no, [job for job in open_jobs if job.job_id not in applied_job_ids])
     for job in open_jobs:
 
         if job.job_id in applied_job_ids:
@@ -1279,12 +1209,7 @@ def get_student_dashboard(reg_no):
 
             continue
 
-        eligibility = check_eligibility(
-            reg_no,
-            job
-        )
-
-        if eligibility["is_eligible"]:
+        if job.job_id in eligible_ids:
 
             eligible_jobs.append(
                 dashboard_job_summary(job)
@@ -1418,6 +1343,8 @@ def get_student_dashboard(reg_no):
         placement_offers.append({
 
             **placement,
+            "confirmed_ctc": placement["ctc"],
+            "advertised_ctc": job.ctc if job else None,
 
             "company_name": (
                 job.company_name if job else None

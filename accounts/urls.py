@@ -8,5 +8,6 @@ urlpatterns = [
     path("validateotp/", views.validateOTP.as_view()),
     path("newpw/", views.changePassword.as_view()),
     path("change-password/", views.ChangePassword.as_view()),
+    path("select-role/", views.SelectRole.as_view(), name="select-role"),
     path("logout/", views.Logout.as_view()),
 ]

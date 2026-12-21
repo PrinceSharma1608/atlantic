@@ -2,6 +2,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from utils.notifications import student_notifications
 
 from rest_framework.exceptions import (
     PermissionDenied,
@@ -11,6 +12,7 @@ from rest_framework.exceptions import (
 from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
 
 from .services import (
+    validate_integer,
     student_exists,
 
     get_personal_details,
@@ -28,7 +30,9 @@ from .services import (
 
     get_resumes,
     save_resume,
-    delete_resume
+    delete_resume,
+    upload_resumes,
+    remove_resume_with_file,
 )
 
 
@@ -83,6 +87,13 @@ class StudentAPIView(APIView):
 # ==================================================
 # 2. PERSONAL DETAILS
 # ==================================================
+
+class StudentNotifications(StudentAPIView):
+    def get(self, request):
+        limit = validate_integer(request.query_params.get("limit", 50), "limit", 1, 100)
+        offset = validate_integer(request.query_params.get("offset", 0), "offset")
+        return Response(student_notifications(self.reg_no, limit, offset))
+
 
 class PersonalDetails(StudentAPIView):
 
@@ -222,6 +233,17 @@ class Programs(StudentAPIView):
 # ==================================================
 # 7. RESUMES
 # ==================================================
+
+class ResumeUpload(StudentAPIView):
+    def post(self, request):
+        files = request.FILES.getlist("files") or request.FILES.getlist("file")
+        return Response(upload_resumes(request, self.reg_no, files), status=201)
+
+
+class ResumeFile(StudentAPIView):
+    def delete(self, request, file_id):
+        return Response(remove_resume_with_file(request, self.reg_no, file_id))
+
 
 class Resumes(StudentAPIView):
 

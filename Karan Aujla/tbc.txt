@@ -1,0 +1,150 @@
+ATLANTIX | Features to discuss
+
+These are proposals for future development. The role permissions and rollout
+order below are open for discussion. Existing permissions remain unchanged.
+
+Start with the offer lifecycle, audit logs, company directory and placement
+opt-out records. Together they help the university explain who was placed,
+which employer made the offer, who confirmed it and who participated.
+
+1. Priorities before production
+
+[ ] Offer acceptance — Let students explicitly accept or decline an offer
+    before TPO confirms placement.
+[ ] Offer revocation — Require a reason and retain the original offer and
+    the history of the decision.
+[ ] Placement corrections — Let authorized staff correct confirmed CTC,
+    stipend, location and joining date while preserving previous values.
+[ ] Document verification — Give authorized TPO staff secure access to
+    marksheets, resumes and supporting documents for review.
+[ ] Bulk academic import — Import CGPA, semester SGPAs, backlogs and
+    qualification marks from Excel.
+[ ] Audit logs — Record who changed each record, when, and the previous
+    and new values. Keep secrets and sensitive identity data out of logs.
+[ ] Staff access management — Manage TPO, HOD and Admin permissions and
+    deactivate staff accounts.
+[ ] Registration verification — Verify ownership of the university email
+    before permanently creating the account.
+[ ] API rate limiting — Limit abusive login, registration and OTP requests.
+[ ] Email delivery monitoring — Track failures and retry temporary errors.
+
+2. Placement management
+
+[ ] Company directory — Keep one company record with its name, logo,
+    website, industry, description and HR contacts. Link multiple drives
+    and job roles to it. Show past drives, packages, hiring statistics and
+    placement records without making TPO re-enter company details.
+
+[ ] Offer lifecycle — Distinguish selection, acceptance, confirmed placement
+    and actual joining. The proposed flow is shown below.
+
+    APPLIED
+       |
+    SHORTLISTED (repeat for each round, skip if there are no rounds)
+       |
+    SELECTED
+       |
+    OFFER_RELEASED
+       |---- OFFER_DECLINED
+       |---- OFFER_EXPIRED
+       |
+    OFFER_ACCEPTED
+       |
+    PLACED
+       |
+    JOINED
+
+    Also track OFFER_REVOKED, NO_SHOW and JOINING_DEFERRED. Keep existing
+    withdrawal and rejection history.
+
+Configurable placement policies
+
+[ ] Define dream and super-dream company categories.
+[ ] Limit the number of offers per student.
+[ ] Extend package improvement rules across drives.
+[ ] Track internship conversion to a pre-placement offer (PPO).
+[ ] Decide whether internships affect full-time eligibility.
+[ ] Restrict further applications based on previously accepted offers.
+[ ] Configure different policies for different batches.
+
+3. Student features
+
+[ ] Submit a completed profile explicitly for verification.
+[ ] Choose a specific resume for each job application.
+[ ] Show each eligibility criterion with a pass or fail result and reason.
+[ ] Bookmark jobs for later.
+[ ] Show tests, interviews and deadlines on a placement calendar.
+[ ] Upload and download official offer letters.
+[ ] Record placement opt-outs and reasons such as higher studies,
+    entrepreneurship, government exams or other plans.
+[ ] Download personal application and recruitment history.
+[ ] Show unread notifications and let students mark them as read.
+
+4. TPO features
+
+[ ] Search and filter a student master list.
+[ ] Verify multiple student records together.
+[ ] Activate and deactivate student accounts in bulk.
+[ ] Export applicant lists and placement reports to Excel.
+[ ] Schedule interviews with venues, reporting times and meeting links.
+[ ] Track attendance for each recruitment round.
+[ ] Manage placement suspensions and disciplinary restrictions.
+[ ] Schedule job publication and automatic closure.
+[ ] Reuse company-specific application form templates.
+[ ] Preserve the student profile submitted with each application so later
+    changes to contact details or grades do not alter the historical record.
+
+5. Proposed HOD and Admin dashboards and staff permissions
+
+Capability                         TPO       HOD       Admin
+-------------------------------------------------------------
+Manage recruitment drives          Yes       No        Yes
+View all students                  Yes       No        Yes
+View department students           Yes       Yes       Yes
+Verify academic records            Yes       Yes       Yes
+Confirm placements                 Yes       No        Yes
+View department reports            Yes       Yes       Yes
+View university-wide reports       Yes       No        Yes
+Manage staff permissions           No        No        Yes
+View audit logs                    Limited   No        Yes
+
+Scope HOD access to the assigned department. Decide which audit events
+TPO staff can view before implementing the limited access above.
+
+6. Analytics and reporting
+
+[ ] Selection ratio by company.
+[ ] Placement percentage by branch.
+[ ] Placement distribution by gender.
+[ ] Year-on-year placement comparison.
+[ ] Average and median package trends.
+[ ] Rejections by recruitment round.
+[ ] Eligible students who did not apply.
+[ ] Students who applied repeatedly without being selected.
+[ ] Internship-to-PPO conversion rate.
+[ ] Offer acceptance and joining rates.
+[ ] Placement percentage excluding opted-out students, alongside the
+    overall percentage with both denominators clearly identified.
+
+7. Technical improvements
+
+[ ] Generate Swagger/OpenAPI documentation automatically.
+[ ] Add refresh tokens and session management.
+[ ] Process email in the background with retries.
+[ ] Track database schema versions and automate migrations.
+[ ] Centralize error monitoring.
+[ ] Automate database backups.
+[ ] Paginate large student and applicant lists.
+[ ] Protect sensitive identity information with strong encryption.
+[ ] Run automated API regression tests before deployment.
+
+8. Suggested implementation order
+
+Phase 1 — Email reliability, audit logs, access management and document
+          verification.
+Phase 2 — Offer acceptance, revocation, placement corrections and joining
+          tracking.
+Phase 3 — Company directory, bulk academic imports and student master list.
+Phase 4 — Placement policies, opt-outs, resume selection and scheduling.
+Phase 5 — HOD and Admin dashboards and advanced analytics.
+Phase 6 — Infrastructure optimization and automation.

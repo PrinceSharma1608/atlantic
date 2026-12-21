@@ -1,0 +1,871 @@
+ATLANTIX  |  FRONTEND API REFERENCE
+MUJ placement portal   •   Backend contract for Disha and the frontend team
+========================================================================
+
+Reading order
+  A   Accounts and recovery             B   Registration and semester controls
+  C   Student onboarding and evidence   D   Corrections and verification
+  E   Job design and publication        F   Student applications
+  G   Recruitment and placements        H   Communication, dashboards and reports
+  I   Feedback, issues and the app Admin dashboard
+
+Use the deployed API origin plus the entire path printed below. Keep trailing
+slashes. Replace {job_id} and {file_id} with positive integers and {reg_no}
+with a ten-digit string. Use job_id even on student application detail routes.
+The Django /admin/ website is separate. This guide covers application methods,
+excluding framework-generated OPTIONS and HEAD.
+
+How to read an entry
+  The method and path come first. "In" specifies the body unless marked query,
+  path or multipart. No body means no payload. ? after a name means optional.
+  Output braces list exact keys, brackets indicate arrays. Quoted examples
+  are JSON. Use application/json and real booleans. For multipart let the
+  browser generate the boundary. Dates use YYYY-MM-DD. Send timestamps with
+  a timezone, e.g. 2030-08-01T12:00:00+05:30. Treat decimals as numeric
+  values even if a serializer returns a string. Preserve null vs 0 vs false.
+
+Access
+  Public = omit Authorization, including stale tokens during onboarding.
+  Session = Authorization: Bearer <token>. Access lasts one hour. No refresh
+  route exists. On expiry sign in again. Never log credentials, tokens,
+  identity numbers, signed URLs or entire profile payloads.
+  Student = active student session. The server derives reg_no from the token.
+  TPO = role "tpo" AND current staff assignment "TPO". HOD and Admin may
+  log in but have no access to /api/tpo/* or /api/dash/tpo/. There is no
+  separate "TPO Admin" role. Shared files are scoped to the uploader.
+
+Errors shared across sections
+  400 invalid fields, state or business rule. Parse {field:[...]}, {field:text},
+  {message}, {detail}, a list of messages or nested errors. Keep user input
+  and highlight affected fields. 401 invalid/missing session or bad login.
+  403 forbidden or invalid public onboarding challenge. 404 missing, invisible
+  or unowned record. 405 unsupported method. 409 conflict. 415 wrong media
+  type. 503 email/storage unavailable where indicated. On network failure
+  or 5xx re-read state before retrying a write. Never infer success from a
+  toast alone. Some saves return 200 with an empty changed-field list.
+
+A   ACCOUNTS AND RECOVERY
+------------------------------------------------------------------------
+Reusable responses
+  SESSION = {token,first_login:false,password_change_required:false,role}.
+  role is "student" or "tpo". Staff additionally get staff_role ("TPO",
+  "HOD" or "Admin") and role_selection_required:false.
+  PASSWORD = {first_login:true,password_change_required:true,
+              password_change_token,expires_in:600}.
+  CHOICE = {role:"tpo",first_login:true,password_change_required:false,
+            role_selection_required:true,available_roles:["TPO","HOD"],
+            role_selection_token,expires_in:600}.
+  Neither challenge grants API access. Branch on password_change_required,
+  then role_selection_required, then token. Expired challenge? Log in again
+  with the currently valid password. New passwords must differ from the old
+  password, contain 8–128 characters and pass Django checks for similarity to account data,
+  common passwords and entirely numeric passwords.
+
+A1  POST /api/accounts/signup/                                      Public
+  Create an account and email a generated 16-character temporary password.
+  In student {"email":"riya.2412345678@muj.manipal.edu"}
+  In staff   {"email":"disha@jaipur.manipal.edu","name":"Disha"}
+  Trimmed lowercase email, max 254. Staff name optional, 1–150 characters,
+  defaults from the mailbox. Students need letters, a dot, ten digits
+  starting 23–99 and @muj.manipal.edu. First two digits determine 2023–2099.
+  That batch must be enabled. The master directory only supplies optional
+  prefill. A matching registration number, email and year may provide a
+  name and unique active regular program. A missing or conflicting entry
+  leaves those fields blank. Admission year always comes from the number.
+  200 {"message":"Password sent successfully"}. No session. 400 bad address
+  or closed batch. 409 already registered. 503 mail failed, signup rolls back.
+  Signup does not save student-supplied profile fields or staff role. Student
+  defaults are null for lateral_entry, education_gap_years, active_backlogs
+  and total_backlogs. profile_verified starts at 0. See C5 and C6.
+
+A2  POST /api/accounts/login/                                       Public
+  In {"email":"riya.2412345678@muj.manipal.edu","password":"<password>"}
+  Password length 1–256. Student and staff accounts use their respective
+  domains. 200 PASSWORD, CHOICE or SESSION. 401 {"message":"Invalid credentials"}.
+  Use this route also to resume an interrupted first login.
+
+A3  POST /api/accounts/change-password/                         Two modes
+  First login, public. In {"password_change_token":"...","new_password":"..."}
+  Signed in, session. In {"current_password":"...","new_password":"..."}
+  Never combine modes. 200 {message,...SESSION} or, for first staff password
+  change, {message,...CHOICE}. Replace the previous token. Password changes
+  invalidate prior sessions and clear reset codes. 400 invalid password or
+  mixed modes. 401 missing credentials, wrong current password or bad challenge.
+
+A4  POST /api/accounts/select-role/                                 Public
+  Finish staff onboarding. In {"role_selection_token":"...","role":"TPO"}
+  Exactly TPO or HOD. 200 SESSION. Immediate, one-time assignment
+  without approval. 400 for Admin or any other invalid option.
+  Existing Admin accounts retain access. Expired, used or wrong challenge
+  fails. If interrupted, sign in with the new password to resume.
+
+A5  POST /api/accounts/resetpw/                                     Public
+  Start recovery. In {"email":"riya.2412345678@muj.manipal.edu"}
+  200 {"message":"If the account exists, an OTP will be sent."}
+  Only recognized accounts on the two university domains receive a code.
+  Unknown addresses, cooldown and delivery failure can give this same reply.
+  Missing/empty or overlong email fails validation. Resend cooldown 60 seconds.
+  A newly issued code replaces the old one. Expiry 5 minutes, 5 failed attempts.
+
+A6  POST /api/accounts/validateotp/                                 Public
+  Optional check. In {"email":"...","otp":"1234567"} (seven digits, string
+  or integer). 200 {"message":"OTP validated successfully"}. Success does
+  not consume the code or issue a token. 400 {"message":"Invalid or expired OTP"}.
+  Failed checks here and in A7 share the attempt counter.
+
+A7  POST /api/accounts/newpw/                                       Public
+  Complete recovery. In {"email":"...","otp":"1234567","new_password":"..."}
+  200 {"message":"Password changed successfully"}. Consumes code and ends
+  previous sessions. 400 password errors or invalid/expired code. Return to
+  A2. This can satisfy the first password change. Staff may still need A4.
+
+A8  POST /api/accounts/logout/                                     Session
+  In none. 200 {"message":"Logged out successfully"}. Revokes this token.
+  Clear cached student or staff data and return to sign-in.
+
+B   REGISTRATION AND SEMESTER CONTROLS                              TPO
+------------------------------------------------------------------------
+B1  GET /api/tpo/registration-batches/
+  In none. 200 [{batch_year,enabled}] in ascending order. A missing batch
+  is closed for new student registration.
+
+B2  POST /api/tpo/registration-batches/
+  In {"batch_year":2024,"enabled":true}. Both required, 2023–2099.
+  200 {batch_year,enabled}. Creates or updates the signup gate. Closing it
+  leaves existing accounts intact. This does not open semester entry.
+
+B3  GET /api/tpo/semesters/
+  Query batch_year? (1900–2100), program_id? (positive). Combine to inspect
+  one cohort. 200 [{batch_year,program_id,semester,credits,enabled}].
+  This list contains configured rows only. The catalog routes C1–C2 are
+  student-only. Do not call them with staff credentials.
+
+B4  PATCH /api/tpo/semesters/
+  In {"program_id":7,"max_semesters":8}. Active program, integer 1–20.
+  200 {program_id,max_semesters}. Applies across batches. 400 if a setting
+  or grade exists above the proposed limit. Set the limit before adding terms.
+
+B5  POST /api/tpo/semesters/
+  In {"batch_year":2024,"program_id":7,"semester":3,"credits":22,"enabled":true}
+  Require year 1900–2100, active program and semester 1 through its limit.
+  New row requires credits 0.01–9999.99, up to two decimals, enabled defaults
+  true. Existing row accepts credits, enabled or both. Omitted value persists.
+  200 {batch_year,program_id,semester,credits,enabled,academics_updated}.
+  Changing credits recalculates affected students with that grade and resets
+  verification. An incomplete weight set can leave calculated_cgpa null.
+  Closing entry preserves saved grades and their weight. See C5.
+
+C   STUDENT ONBOARDING AND EVIDENCE                    Student unless marked
+------------------------------------------------------------------------
+C1  GET /api/biodata/degrees/
+  In none. 200 [{degree_id,degree_code,degree_name,level}]. Populate the
+  degree selector, then use its ID to filter programs.
+
+C2  GET /api/biodata/programs/
+  Query degree_id? positive. 200 [{program_id,degree_id,course_name,
+  max_semesters,specialization,mode,degree_code,degree_name}]. Active programs
+  only. Save program_id rather than the displayed course name.
+
+C3  GET /api/biodata/personal/
+  In none. 200 {reg_no,name,email,personal_email,phone_no,whatsapp_no,
+  date_of_birth,gender,aadhaar_no,pan_no}. Missing fields may be null.
+  Identity numbers show at most the last four digits or "****". Do not
+  resubmit masked strings or persist raw values in client storage.
+
+C4  POST /api/biodata/personal/
+  In any subset of name (1–150), personal_email (valid, up to 254), phone_no
+  and whatsapp_no (strings of 10 digits starting 6–9), date_of_birth (real
+  date through today), gender (text 1–20), aadhaar_no (12 digits starting
+  2–9), pan_no (five uppercase letters, four digits, one uppercase letter).
+  200 {message,updated_fields:[field names]}. Students may replace phone_no,
+  whatsapp_no and personal_email at any time. Send changed fields only, e.g.
+  {"phone_no":"9876543210","personal_email":"student@example.com"}.
+  Null inputs are ignored. Name, date of birth, gender, PAN and Aadhaar can
+  only be filled when empty. University email and reg_no are fixed. See D1
+  for corrections. There is no correction field for PAN or Aadhaar.
+
+C5  GET /api/biodata/academic/
+  In none. 200 {reg_no,program_id,degree_id,degree_code,degree_name,
+  specialization,mode,admission_year,graduation_year,cgpa,calculated_cgpa,
+  official_cgpa,active_backlogs,total_backlogs,lateral_entry,education_gap_years,
+  profile_verified,verified_at,semester_results:[{semester,sgpa}],
+  available_semesters:[{semester,credits}]}.
+  Show saved grades separately from open unfilled terms. Ask whether the
+  student entered laterally, how many years of education gap they had and
+  their active and total backlog counts. Leave null counts blank until answered.
+  When lateral_entry is null show Yes and No with neither selected. Save
+  all four answers through C6. Existing false means No and 0 is a saved
+  count, including on older profiles. Route later corrections through D1.
+  Calculated CGPA = sum(SGPA × credits) / sum(credits) over recorded grades,
+  rounded half up to two decimals. Official CGPA takes priority for cgpa.
+  profile_verified is 1 only with verified, present CGPA, otherwise 0.
+
+C6  POST /api/biodata/academic/
+  In any subset of program_id (active), admission_year, graduation_year
+  (1900–2100, graduation >= admission), lateral_entry (boolean),
+  education_gap_years (integer 0–32767), active_backlogs and total_backlogs
+  (integers 0–2147483647), semester_results (array).
+  Example {"program_id":7,"graduation_year":2028,"lateral_entry":true,
+           "education_gap_years":0,"active_backlogs":1,"total_backlogs":3,
+           "semester_results":[{"semester":1,"sgpa":8.45}]}
+  Fill empty fields only. Save the program and refresh C5 before choosing
+  semesters. SGPA 0–10 with up to two decimals. Null grades skipped, duplicate
+  non-null terms invalid, existing grades skipped. Closed new terms fail.
+  Each unanswered count can be saved once. Prefer submitting both backlog
+  counts together. Active cannot exceed total, including a previously stored
+  count. Invalid input rolls back the whole save. Previously filled fields
+  are skipped. Students cannot set CGPA or verification directly.
+  200 {message,updated_fields,inserted_semesters:[semester numbers]}.
+  New grades recalculate and clear verification. Refresh C5 after success.
+
+  FILE = {file_id,file_name,file_type,file_size,uploaded_at}. Size in bytes.
+  Accepted documents are nonempty PDF, JPEG or PNG up to 5 MiB each.
+  A stored file and a link to a profile record have separate lifetimes.
+
+C7  GET /api/files/                                                Session
+  In none. 200 [FILE] newest first, scoped to this account.
+
+C8  POST /api/files/                                               Session
+  Multipart file (one document). 201 FILE. Keep file_id for later linking.
+  400 missing, empty, oversized or unsupported file. 503 storage failure.
+
+C9  GET /api/files/{file_id}/                                      Session
+  Path only. 200 {…FILE,url,expires_in:300}. Fetch the signed URL for a
+  preview. Request another after expiry. 404 unowned or missing file,
+  503 storage failure. A TPO cannot preview another user's upload here.
+
+C10 DELETE /api/files/{file_id}/                                   Session
+  Path only. 200 {message,file_id}. Deletes the record and schedules storage
+  cleanup. 404 absent or unowned. 409 if linked to a resume or qualification.
+
+  QUAL fields, each optional when filling blanks
+  qualification_title text up to 150, institution_name and board_or_university
+  up to 200 each, admission_year and passing_year 1900–2100 in order,
+  percentage 0–100, cgpa 0–999.99, cgpa_scale 0.01–999.99. Scores and scales
+  allow two decimals. CGPA must fit the given scale. Percentage is independent.
+
+C11 GET /api/biodata/qualifications/
+  In none. 200 [{qualification_id,qualification_type,…QUAL,verified,updated_at,
+  documents:[FILE]}]. Ordered by passing year then ID. Use the returned ID
+  for subsequent edits. Verification is per qualification.
+
+C12 POST /api/biodata/qualifications/
+  New record requires qualification_type and file_ids (nonempty array of
+  owned positive file IDs). Types CLASS_10, CLASS_12, DIPLOMA, UG, PG, PHD,
+  OTHER. Only one CLASS_10 and one CLASS_12 per student. Include QUAL fields.
+  Example {"qualification_type":"CLASS_10","passing_year":2022,
+           "board_or_university":"CBSE","percentage":91.5,"file_ids":[31]}
+  Existing record requires qualification_id instead of type. Supply blank
+  fields to fill or additional file_ids. File IDs are deduplicated.
+  200 {message,qualification_id,updated_fields,attached_files:[new IDs]}.
+  Verified record returns 200 with both arrays empty. 400 duplicate school
+  level or bad attachment. 404 missing or unowned qualification.
+
+C13 DELETE /api/biodata/qualifications/
+  Required query qualification_id. 200 {message,qualification_id}. Removes
+  the record and links. Files remain. 403 verified, 404 missing or unowned.
+
+C14 GET /api/biodata/resumes/
+  In none. 200 [FILE] newest first. Only linked resumes appear here.
+
+C15 POST /api/biodata/resumes/
+  In {"file_ids":[31,32]} with at least one owned file. 200 {message,
+  attached_files:[new IDs]}. Repeated links are skipped. Use after C8.
+
+C16 POST /api/biodata/resumes/upload/
+  Multipart one or more files under repeated key files (fallback file).
+  201 {message,attached_files,files:[FILE]}. Uploads and links in one action.
+  Same file rules as C8. No separate C15 call needed.
+
+C17 DELETE /api/biodata/resumes/
+  Required query file_id. 200 {message,file_id}. Unlinks only. 404 missing.
+
+C18 DELETE /api/biodata/resumes/{file_id}/
+  Path only. 200 {message,file_id,file_record_deleted}. Unlinks and attempts
+  deletion. false means another record still uses it. 404 missing resume.
+
+D   CORRECTIONS AND VERIFICATION
+------------------------------------------------------------------------
+  CHANGES is an object. Include only sections that need changing.
+  D1 and D5 also accept active_backlogs, total_backlogs, name, phone_no and
+  personal_email directly inside changes. Example
+  {"changes":{"active_backlogs":1,"total_backlogs":3}}
+  Supply each field once. Responses and saved proposals use nested sections.
+    personal = any C4 fields except Aadhaar and PAN. Null clears a value.
+    academic = program_id, admission_year, graduation_year, cgpa (0–10),
+      active_backlogs, total_backlogs (nonnegative integers, active <= total),
+      lateral_entry, education_gap_years. Only program, years of admission
+      and graduation, and cgpa may be null. cgpa sets the official override.
+      Clearing it restores the calculated value.
+    semester_results = up to 20 unique {semester,sgpa} entries. This is a
+      sibling of academic. Use positive terms within program limits, SGPA
+      0–10 or null to clear. Recalculation needs configured credit weights.
+    qualifications = up to 30 unique {qualification_id,…changed QUAL fields}
+      for existing records. QUAL values can be cleared with null. Only TPO
+      can also send verified (boolean). Verification requires an owned linked
+      document. Changing values without reverifying clears verification.
+  REQUEST = {request_id,reg_no,reason,requested_changes,status,created_at,
+  resolved_at,resolved_by,remark,resolution}. Resolution can contain changes
+  and academic_result. Pending rows may have null review fields.
+  FILTERS = status? PENDING|RESOLVED|REJECTED, request_id? positive,
+  limit? 1–200 default 50, offset? >=0 default 0.
+  PAGE = {count,limit,offset,requests:[REQUEST]} newest first.
+
+D1  POST /api/biodata/correction-requests/                         Student
+  In reason (1–2000 characters) and changes containing at least one proposed
+  field or grade. Missing changes, {} and empty sections alone return 400.
+  {"reason":"I entered directly into second year after my diploma.",
+   "changes":{"academic":{"lateral_entry":true,"education_gap_years":1}}}
+  201 {request_id,status:"PENDING",created_at}. Proposal only. The student
+  profile stays unchanged until TPO explicitly applies corrections.
+
+D2  GET /api/biodata/correction-requests/                          Student
+  Query FILTERS. 200 PAGE for this student. Show remark and actual resolution.
+
+D3  GET /api/tpo/correction-requests/                              TPO
+  Query FILTERS plus reg_no? ten digits. 200 PAGE. Open D4 to compare.
+
+D4  GET /api/tpo/students/{reg_no}/profile/                       TPO
+  Path only. 200 PROFILE = {reg_no,email,personal,academic,qualifications}.
+  personal contains the D personal fields, academic follows C5 and each
+  qualification has qualification_id, qualification_type, verified and QUAL.
+  No document links, resumes or identity numbers. 404 inactive/missing student.
+
+D5  PATCH /api/tpo/students/{reg_no}/profile/                     TPO
+  In changes? CHANGES, cgpa_verified? boolean, request_id? positive,
+  status? RESOLVED|REJECTED, remark? nonempty text up to 2000.
+  Direct edit requires changes or cgpa_verified. For a pending request,
+  supply request_id and status together. Explicitly send approved fields.
+  {"request_id":15,"status":"RESOLVED","changes":{"academic":{"lateral_entry":true}}}
+  RESOLVED alone closes the case without copying the proposal.
+  {"request_id":15,"status":"REJECTED","remark":"Please provide the correct year."}
+  Rejection requires a remark and forbids changes and verification.
+  {"cgpa_verified":true,"changes":{"qualifications":[{"qualification_id":9,"verified":true}]}}
+  CGPA must exist to verify. Grade, cohort or official CGPA changes reset
+  verification unless explicitly reverified. Profile and resolution save
+  together. Already handled requests fail. 404 mismatched request/student.
+  200 {message,reg_no,request_id,status,academic_result,profile:PROFILE}.
+  academic_result is null or {cgpa,profile_verified,verified_at}. Direct
+  edits can have null request_id and status.
+
+E   JOB DESIGN AND PUBLICATION                                      TPO
+------------------------------------------------------------------------
+E1  POST /api/tpo/jobs/create/
+  Create a draft or publish directly. Minimal draft
+  {"company_name":"Example Labs","job_title":"Analyst"}
+  Published example (replace dates, program IDs and cutoffs for your drive)
+  {
+    "company_name":"Example Labs","job_title":"Analyst","status":"PUBLISHED",
+    "job_description":"Analyse product usage.","ctc":800000,
+    "job_details":{"job_type":"full_time","location":"Jaipur"},
+    "opens_at":"2030-08-01T09:00:00+05:30","closes_at":"2030-08-09T17:00:00+05:30",
+    "edit_allowed":true,"edit_closes_at":"2030-08-10T17:00:00+05:30",
+    "eligibility_criteria":{"graduation_batches":[2031],"min_cgpa":7,
+      "allow_lateral_entry":true,"require_resume":true},
+    "application_fields":[
+      {"id":"name","source":"biodata","field":"name","label":"Full name","required":true},
+      {"id":"city","type":"select","label":"Preferred city","options":["Jaipur","Pune"],"required":true}
+    ],
+    "recruitment_timeline":[{"round_id":1,"name":"Interview","date":"2030-08-12",
+      "description":"Bring your student ID and a printed resume."}]
+  }
+  Required company_name and job_title nonblank up to 255 each. Optional
+  job_description text or null, ctc amount or null, job_details free JSON
+  object default {}, eligibility_criteria object default {}, application_fields
+  and recruitment_timeline arrays default [], status DRAFT default or PUBLISHED.
+  opens_at and closes_at optional in draft, both required for publication.
+  Closing must follow opening and still be in the future at publication.
+  edit_allowed defaults false. edit_closes_at defaults to closes_at. When
+  enabling edits for a live job give a future deadline. It can differ from
+  closes_at so submitted answers may be edited after applications close.
+  Amounts use up to two decimals, 0 through 9999999999.99. CTC is annual
+  rupees, e.g. 800000 = 8 LPA. No automatic stipend unit conversion.
+  201 {message,job_id,status,edit_allowed,edit_closes_at,edit_window_open}.
+  Publication adds a notification for all students. 400 for invalid config.
+
+  E1a  eligibility_criteria keys (all optional, combined)
+    graduation_batches = distinct graduation years 2000–2100.
+    eligible_degrees, eligible_programs = distinct existing positive IDs.
+    All three are nonempty integer arrays when supplied.
+    min_cgpa = 0–10. require_verified_cgpa defaults true with min_cgpa.
+    require_verified_profile requires profile_verified=1 and a present CGPA.
+    allow_unverified_students controls the TPO application checkbox. Send a
+    JSON boolean. True defers verification for recommendations and applying.
+    Scores, supporting files when required, resumes and all other criteria
+    still apply. Shortlisting, selection and confirmation recheck configured
+    verification rules. False requires a verified profile. Omitting this
+    field preserves the job's other verification rules without a new gate.
+    require_resume checks for a linked resume. These switches are booleans.
+    max_active_backlogs, max_total_backlogs, max_education_gap_years are
+    nonnegative integers. Missing data can block eligibility.
+    allow_lateral_entry=false excludes lateral entrants and missing values.
+    min_10th_percentage, min_12th_percentage, min_diploma_percentage are
+    0–100. Create and edit also accept min10th_percentage and min12th_percentage.
+    Responses use min_10th_percentage and min_12th_percentage. Conflicting
+    spellings with different values return 400.
+    Highest matching percentage counts. Diploma threshold is skipped
+    for a regular entrant with no diploma. A Class 12 cutoff still requires
+    Class 12 evidence even for a lateral entrant.
+    require_verified_documents=true needs at least one qualification and
+    all qualifications verified with documents. Omitted still requires
+    verified matching qualifications for percentage cutoffs. Explicit false
+    allows unverified percentage records. A grade alone supplies no percentage.
+    Choose at most one of allow_placed_students (boolean, false blocks)
+    and placement_rule. With neither, prior placement alone does not block.
+    placement_rule is {"type":"UNPLACED_ONLY"} or {"type":"ALLOW_ALL"}
+    or {"type":"PACKAGE_MULTIPLIER","value":1.5} (value >=1),
+    {"type":"PACKAGE_INCREMENT","value":200000} (>=0),
+    {"type":"MINIMUM_PACKAGE","value":900000} (>=0).
+    For placed students the advertised package must meet the highest earlier
+    CTC × multiplier, highest earlier CTC + increment, or fixed minimum,
+    respectively. Relative rules need prior CTC. Package rules require a
+    positive advertised CTC for publication. Use numbers, not strings.
+
+  E1b  application_fields and updates
+    Every item requires a unique id matching [a-zA-Z_][a-zA-Z0-9_]* and a
+    nonblank label. required? boolean defaults false. source? defaults custom.
+    source=biodata requires field from this list, with inferred input types
+      email, personal_email                                           email
+      phone_no, whatsapp_no                                            tel
+      date_of_birth                                                   date
+      program_id, degree_id, admission_year, graduation_year, cgpa,
+      active_backlogs, total_backlogs, education_gap_years             number
+      lateral_entry                                                 boolean
+      profile_verified (read-only, 0 or 1)                           number
+      reg_no, name, gender, degree_name, degree_code, specialization,
+      mode                                                            text
+    Custom IDs cannot use reserved biodata names. Custom type required.
+      text, textarea, tel    strings, trimmed
+      email                  valid email
+      url                    HTTP or HTTPS
+      date                   YYYY-MM-DD
+      number                 finite JSON number
+      select, radio          one exact string from options
+      multiselect            array of distinct exact option strings
+      checkbox, boolean      true or false (false counts as answered)
+    Choice types require a nonempty options array of nonblank strings unique
+    after trimming and case folding. Required rejects null, blank text or [].
+    FORM_FIELD = original definition with resolved type, value and readonly.
+    Use id as the answer key. Existing biodata wins over submitted answers.
+    Missing biodata may be answered for this application if editable. This
+    does not update the profile. profile_verified stays read-only.
+
+  E1c  recruitment_timeline
+    Ordered array of {round_id,name,date?,description?}. IDs must increase
+    strictly from left to right (1–2147483647). Gaps like 10,20 are valid.
+    Each round needs a nonempty name. description is optional plain text.
+    Dates are optional ISO dates or datetimes. Use chronological order even
+    across undated rounds. Date-only entries may share a day. Explicit times
+    must strictly increase, with timezone offsets compared in India time.
+    Invalid order returns 400. [] allows direct final selection from APPLIED.
+    Keep round IDs stable. New rounds cannot be inserted before a reached
+    stage. After round 10 and before round 20 is reached, insert round 15 by
+    sending [10,15,20] as full round objects. Candidates at 10 must advance
+    to 15 first. Once final selection occurs, the sequence is locked. Names,
+    dates and descriptions can still be edited until completion.
+    Read descriptions from recruitment_timeline in E3, F1 and F5, current_round
+    in F4/F5, or upcoming_rounds[].details.description in H3.
+
+E2  GET /api/tpo/jobs/
+  In none. 200 {total_jobs,jobs:[{job_id,job_title,company_name,created_by,
+  status,created_at,total_applications,edit_allowed,edit_closes_at,
+  edit_window_open}]}. Includes drafts, newest first. created_by is a name.
+
+E3  GET /api/tpo/jobs/{job_id}/manage/
+  Path only. 200 all E1 top-level job fields plus job_id, created_by_id,
+  created_at, updated_at, updates:[G3 result], edit_window_open. Load before
+  editing or translating a displayed round name to its ID.
+
+E4  PATCH /api/tpo/jobs/{job_id}/manage/
+  In nonempty subset of E1 fields. Nested arrays and objects replace the
+  supplied section. No direct updates array. Examples {"status":"CLOSED"},
+  {"edit_allowed":true,"edit_closes_at":"2030-08-10T17:00:00+05:30"}.
+  DRAFT → PUBLISHED → CLOSED → COMPLETED. Same-state changes allowed before
+  completion. CLOSED → PUBLISHED requires an explicitly extended future
+  closes_at. A matching edit deadline follows a changed application deadline.
+  Passing null for edit_closes_at falls back to closes_at.
+  After publication application_fields is fixed. Use G3 for extra questions.
+  Cannot remove a round referenced in current or historical applications.
+  After a placement, company_name, job_title, ctc and job_details are locked.
+  Completion requires no APPLIED, SHORTLISTED or SELECTED records and no
+  outstanding required updates for placed students. It disables
+  edits permanently. Changes can generate deadline, schedule and status notices.
+  200 {message,job_id,status,updated_at,edit_allowed,edit_closes_at,
+  edit_window_open}. 400 forbidden transition, invalid or locked change.
+
+E5  DELETE /api/tpo/jobs/{job_id}/manage/
+  Path only. 200 {"message":"Draft job deleted successfully"}. 400 unless
+  draft with no applications. Published drives must follow the lifecycle.
+
+F   STUDENT APPLICATIONS                                           Student
+------------------------------------------------------------------------
+F1  GET /api/placement/jobs/
+  In none. 200 {total_jobs,jobs:[{job_id,company_name,job_title,job_description,
+  ctc,job_details,eligibility_criteria,recruitment_timeline,updates,opens_at,
+  closes_at,status,created_at,updated_at,is_application_open,edit_allowed,
+  edit_closes_at,edit_window_open}]}. Includes PUBLISHED, CLOSED, COMPLETED.
+  Visible does not imply eligible. A published job accepts new applications
+  from opens_at inclusive to closes_at exclusive. Use F2 before applying.
+
+F2  GET /api/placement/jobs/{job_id}/apply/
+  Path only. Evaluate eligibility and load the combined form.
+  200 {job_id,company_name,job_title,is_eligible:true,is_application_open,
+  already_applied,application_status,can_apply,application_fields:[FORM_FIELD],
+  edit_allowed,edit_closes_at,can_edit}. Respect can_apply and readonly.
+  Existing applications display saved answers. Use F5 to edit.
+  403 {message,reasons:[text]} on failed eligibility. Show all reasons.
+  404 hidden or unknown job. Existing applicants can still use F5.
+
+F3  POST /api/placement/jobs/{job_id}/apply/
+  In {"answers":{"city":"Jaipur"}}. answers defaults to {}. Include all
+  required editable IDs, including prior G3 additions. Unknown answer IDs
+  are ignored on initial submission. Existing updates count as completed.
+  201 {message,application_id,job_id,status:"APPLIED",applied_at}.
+  400 invalid answers, closed window or duplicate (including withdrawn).
+  403 eligibility failed. Re-read F4 before retrying an uncertain submission.
+
+  APP = {application_id,job_id,company_name,job_title,ctc,advertised_ctc,
+  confirmed_ctc,job_status,status,current_round,current_round_id,applied_at,
+  updated_at,withdrawn_at,edit_allowed,edit_closes_at,can_edit,can_withdraw,
+  can_decline_offer,pending_updates_count}. current_round is an object or
+  null. ctc uses the confirmed amount for PLACED and advertised otherwise.
+  Application statuses are APPLIED, SHORTLISTED, SELECTED, REJECTED,
+  WITHDRAWN, OFFER_DECLINED and PLACED. Keep job_status separate.
+
+F4  GET /api/placement/applications/
+  In none. 200 {total_applications,applications:[APP]}, newest first.
+  Use job_id for F5–F8. No application_id path is registered.
+
+F5  GET /api/placement/applications/{job_id}/
+  Path only. 200 {…APP,job_description,job_details,recruitment_timeline,
+  answers,status_history:[{status,round_id,timestamp,performed_by,
+  performed_by_role}],completed_updates:[IDs],application_fields:[FORM_FIELD]}.
+  answers and form values use the submitted snapshot for saved fields.
+  Completed follow-up fields appear here. Pending ones are in F7.
+
+F6  PATCH /api/placement/applications/{job_id}/
+  In exactly one of the following. Confirm withdrawals and declines in the UI.
+  {"action":"EDIT","answers":{"city":"Pune"}}
+    Partial edit of original or completed fields. Unknown IDs fail. Requires
+    APPLIED or SHORTLISTED, PUBLISHED or CLOSED, editing enabled and before
+    edit_closes_at. 200 {message,application_id,answers,updated_at}.
+  {"action":"WITHDRAW"}
+    APPLIED or SHORTLISTED on a published or closed job. Independent of edit
+    window. 200 {message,application_id,status:"WITHDRAWN"}. No reapplication.
+  {"action":"DECLINE_OFFER"}
+    SELECTED on a published or closed job. Returns 200 {message,application_id,
+    status:"OFFER_DECLINED"}. No student acceptance or placement endpoint.
+  400 invalid action/body. 403 disallowed action. 404 missing application.
+
+F7  GET /api/placement/applications/{job_id}/updates/
+  Path only. 200 {job_id,application_id,total_pending_updates,
+  updates:[{update_id,created_at,fields:[FORM_FIELD]}]}. Only unanswered
+  sets for APPLIED, SHORTLISTED, SELECTED or PLACED on PUBLISHED/CLOSED
+  jobs. Otherwise empty. The normal edit window does not control these.
+
+F8  POST /api/placement/applications/{job_id}/updates/
+  In {"update_id":1,"answers":{"portfolio":"https://example.org/work"}}
+  Exactly these keys. Positive integer update_id and answers only for that
+  update. 200 {message,application_id,update_id,completed_updates,
+  pending_updates_count}. 400 duplicate submission, invalid or missing answers,
+  403 state disallowed, 404 missing update or application. Refresh F5 and F7.
+
+F9  GET /api/placement/my-placements/
+  In none. 200 {is_placed,total_placements,highest_ctc,placements:[OFFER]}.
+  OFFER = {placement_id,job_id,company_name,job_title,ctc,advertised_ctc,
+  confirmed_ctc,stipend,placement_details,placed_at}. Newest first. Reads
+  student_placements created by G5 or G9. SELECTED alone adds no record.
+  highest_ctc can be null even with a confirmed internship.
+
+G   RECRUITMENT AND PLACEMENTS                                      TPO
+------------------------------------------------------------------------
+G1  GET /api/tpo/jobs/{job_id}/applicants/
+  Query reg_no?, round_id? existing integer, status? any APP status
+  (case-insensitive). Filters combine. 200 {job_id,company_name,job_title,
+  total_applications,columns:[{key,label}],rows:[{application_id,reg_no,
+  name,status,current_round,applied_at,edit_allowed,answer_<field_id>…}]}.
+  Render columns dynamically, including follow-ups. current_round here is
+  a display name. edit_allowed here is effective for that application.
+
+G2  PATCH /api/tpo/jobs/{job_id}/applicants/
+  On PUBLISHED or CLOSED jobs use reg_nos (nonempty ten-digit string array),
+  status and where relevant round_id and reject_remaining (default false).
+  {"reg_nos":["2412345678"],"status":"SHORTLISTED","round_id":1}
+    Target first round from APPLIED or next from previous SHORTLISTED.
+  {"reg_nos":["2412345678"],"status":"SELECTED"}
+    Requires final round, or APPLIED when there are no rounds. Optional
+    round_id must match the last round. Placement remains pending.
+  {"reg_nos":["2412345678"],"status":"REJECTED","round_id":1}
+    Use the current round for shortlisted students. Omit or use null for
+    APPLIED. Do not combine rejection with reject_remaining=true.
+  For shortlist or selection only, reject_remaining=true rejects every
+  omitted applicant in the same source stage, even outside a UI filter.
+  200 {message,job_id,status,round_id,round_name,updated_count,
+  rejected_remaining_count,updated_students,rejected_students}.
+  {"reg_nos":["2412345678"],"status":"OFFER_DECLINED"}
+    Only these two keys, distinct SELECTED applicants. 200 {job_id,
+    updated_count,updated_students}. Records a decline reported to TPO.
+  Stage changes write history and notifications. 400 invalid_reg_nos for
+  wrong stages or {ineligible:{reg_no:[reasons]}} for progression failures.
+  Shortlist, selection and placement recheck active account, eligibility
+  and pending updates with required fields. Reject or resolve blockers
+  before completing a job. Configure editing in E4.
+
+G3  POST /api/tpo/jobs/{job_id}/updates/
+  Ask for additional information after publication or closure. In only
+  {"fields":[{"id":"portfolio","label":"Portfolio link","type":"url","required":true}]}
+  Nonempty E1b fields with IDs unique across the original and all updates.
+  201 {update_id,created_at,fields}. Notifies APPLIED, SHORTLISTED, SELECTED
+  and PLACED applicants. Existing applicants answer in F8. New ones use F3.
+
+G4  GET /api/tpo/jobs/{job_id}/placements/
+  Path only. 200 {job_id,total_placements,rows:[{placement_id,reg_no,job_id,
+  ctc,stipend,placement_details,placed_at,updated_at,name}]} ordered by reg_no.
+  This is the confirmed register. For pending selections filter G1 by SELECTED.
+
+G5  POST /api/tpo/jobs/{job_id}/placements/
+  In {"placements":[{"reg_no":"2412345678","ctc":850000,
+       "placement_details":{"location":"Jaipur"}}]}
+  Only placements, a nonempty list of unique SELECTED applicants. Per row
+  require reg_no. Optional ctc (defaults to advertised if omitted, explicit
+  null means no CTC), stipend and placement_details (object default {}).
+  Use E1 amounts. job_details.job_type full_time, full-time, full time or
+  fte needs positive CTC. Internship requires positive stipend or explicitly
+  unpaid, e.g. {"reg_no":"2412345678","ctc":null,"placement_details":{"unpaid":true}}.
+  unpaid must be boolean. Only internships with no positive compensation
+  can be unpaid. Other roles need positive CTC or stipend.
+  201 {job_id,confirmed_count,confirmed_students}. Creates records, marks
+  PLACED, writes history and notifies together. 400 wrong stage, duplicate
+  placement, invalid amounts or progression blockers. No undo route.
+
+G6  GET /api/tpo/jobs/{job_id}/applicants/import/
+  Path only. 200 binary applicants-import.xlsx. Headers reg_no,status,round_id.
+  Download as a blob. Use G7 to upload, not the general document API.
+
+G7  POST /api/tpo/jobs/{job_id}/applicants/import/
+  Multipart IMPORT below. Optional reject_remaining=true|false defaults
+  false. Worksheet needs reg_no only for SELECTED. If any status is filled,
+  fill them all. SELECTED, SHORTLISTED or REJECTED follow G2. Use target
+  round_id for shortlisting. For rejection blank infers current round.
+  reject_remaining=true requires one common shortlist or selection stage.
+  200 IMPORT_RESULT. Review rejected_remaining before confirming.
+
+G8  GET /api/tpo/jobs/{job_id}/placements/import/
+  Path only. 200 binary placements-import.xlsx. Headers reg_no,ctc,stipend,
+  location,placement_details. This is a template, not an export of G4.
+
+G9  POST /api/tpo/jobs/{job_id}/placements/import/
+  Multipart IMPORT below. No reject_remaining field. Each row needs reg_no.
+  Optional ctc, stipend, location (text), placement_details (JSON object
+  written as text). Supply location once. G5 rules apply. Blank CTC uses
+  advertised CTC except for explicit unpaid internships. 200 IMPORT_RESULT.
+
+  IMPORT shared procedure
+    1. PUBLISHED or CLOSED job. One .xlsx file up to 5 MiB, one visible
+       sheet, headers in row 1, at most 2,000 data rows. No duplicate reg_no,
+       hidden rows, formulas, Excel errors, macros or unknown columns.
+       Archive limit 200 entries and 20 MiB expanded. Use ten-digit text IDs.
+    2. POST multipart file and mode=preview (default). No database changes.
+       200 IMPORT_RESULT = {job_id,mode,counts,rows,rejected_remaining}
+       plus preview_token and expires_in:600. counts maps status to totals.
+       Rows include row,reg_no,status and round_id or ctc,stipend,
+       placement_details. rejected_remaining lists additional registration IDs.
+    3. After explicit review, POST identical file bytes, mode=confirm,
+       preview_token and identical options to the same route as the same TPO.
+       200 IMPORT_RESULT without a new token. Commits all or none.
+       400 file/form error, {errors:[{row,reg_no?,message}]} or invalid,
+       expired or stale preview. Correct the source and preview again.
+       A row number can serialize as text. Never silently confirm a new preview.
+
+H   COMMUNICATION, DASHBOARDS AND REPORTS
+------------------------------------------------------------------------
+H1  POST /api/tpo/announcements/                                    TPO
+  In {"title":"Interview schedule","message":"Check your assigned round.",
+      "recipients":{"batch":2024}}
+  Exactly title (1–255), message (nonblank) and recipients. Select one
+  audience object {"all":true}, {"reg_nos":["2412345678"]}, {"batch":2024},
+  {"batch_year":2024}, {"degree_id":2} or {"program_id":7}. Admission batch
+  1900–2100, positive integer IDs, nonempty reg_nos. batch_year becomes batch.
+  201 {notification_id,type:"ANNOUNCEMENT",title,message,recipients,created_at}.
+  Creates an in-app entry. No email, push, edit or mark-read contract.
+
+H2  GET /api/notifications/                                        Student
+  Query limit? 1–100 default 50, offset? >=0 default 0. 200 {notifications:
+  [{notification_id,type,title,message,created_at}],has_more}. Newest first,
+  types ANNOUNCEMENT and NOTIFICATION. Includes universal, direct and current
+  admission batch, degree and program matches. Increase offset by returned
+  length while has_more. Deduplicate by notification_id on refresh. No read
+  state or structured job ID is guaranteed. Re-fetch the relevant list.
+
+  Dashboard notation
+  COUNTS = {applied,shortlisted,rejected,withdrawn,selected,placed,offer_declined}.
+  PACKAGES = {highest_ctc,lowest_ctc,average_ctc,median_ctc,total_packages}.
+  Only positive CTC contributes. Empty samples have null amounts and zero
+  packages. A student may have several confirmed offers, including a stipend
+  with no CTC. Headcount and offer counts answer different questions.
+  CARD = {job_id,company_name,job_title,ctc,job_details,opens_at,closes_at,status}.
+  REF = {job_id,application_id,company_name,job_title}.
+
+H3  GET /api/dash/student/                                        Student
+  In none. 200 object with these keys
+    generated_at
+    student_overview {reg_no,name,email,degree_name,program_id,specialization,
+      graduation_year,cgpa,profile_completion,profile_verified,placement_status,
+      highest_ctc,eligible_jobs,total_applications,active_applications,
+      confirmed_offers,pending_updates_count,pending_actions_count}
+    profile_completion {percentage,total_fields,completed_fields,missing_fields}
+      Counts name, personal_email, phone_no, date_of_birth, gender, program_id,
+      admission_year, graduation_year, cgpa, active_backlogs, total_backlogs,
+      lateral_entry, education_gap_years. Zero and false count as filled.
+      It does not certify documents, resume, eligibility or student confirmation.
+    verification {profile_verified,verified_at,total_qualifications,
+      verified_qualifications,unverified_qualifications,pending_documents,
+      rejected_documents}. Last two are null placeholders.
+    academic_performance {cgpa,active_backlogs,total_backlogs,semesters_completed,
+      semester_results:[{semester,sgpa}]}
+    job_statistics {total_visible_jobs,total_open_jobs,eligible_jobs,
+      ineligible_jobs,already_applied_open_jobs}
+    application_statistics {…COUNTS,total_applications,active_applications}
+      Active includes APPLIED, SHORTLISTED and SELECTED in published/closed jobs.
+    placement_statistics {is_placed,placement_status,confirmed_offers,…PACKAGES,
+      awaiting_placement_confirmation}. Last count equals selected.
+    recommended_jobs [CARD] up to 10 eligible open jobs without an application
+    upcoming_deadlines [{…CARD,seconds_remaining}] up to 10 nearest
+    upcoming_rounds [{…REF,round_id,round_name,date,details}] current upcoming
+      round for shortlisted students with a date
+    pending_updates_count, pending_updates [{…REF,update_id,created_at,
+      pending_fields_count,fields:[{id,label,required}]}]. Use F7 for controls.
+    editable_applications [{…REF,status}]
+    pending_actions_count, pending_actions [{type,title,…}] where
+      INCOMPLETE_PROFILE adds missing_fields, APPLICATION_EDIT_ALLOWED adds
+      job_id,application_id,company_name and APPLICATION_UPDATE adds those
+      three plus update_id,pending_fields_count.
+    recent_activity [{…REF,status,round_id,round_name,timestamp}] up to 10
+    placement_offers [OFFER as in F9]
+    announcements [] placeholder. Always use H2 for the actual feed.
+
+H4  GET /api/dash/tpo/                                             TPO
+  Optional query batch_year (alias batch, batch_year wins), graduation_year,
+  degree_id, program_id as positive integers. from_date and to_date inclusive
+  IST dates, start <= end. Example ?batch_year=2024&program_id=7
+  200 object with these keys
+    generated_at, filters {batch,batch_year,graduation_year,degree_id,
+      program_id,from_date,to_date}
+    students {total_registered,total_active_accounts,total_verified,
+      total_unverified,total_placed,total_unplaced,placement_percentage,
+      students_with_applications,students_placed_in_period}
+    recruitment {total_jobs,draft_jobs,published_jobs,active_jobs,scheduled_jobs,
+      expired_jobs,closed_jobs,completed_jobs,jobs_created_in_period,
+      total_applications,applications_in_period}
+    applications COUNTS
+    packages PACKAGES using each student's highest positive CTC in period
+    offer_packages PACKAGES using every positive CTC in period
+    verification {approved,unverified,pending,rejected,verification_percentage}
+      pending and rejected are null placeholders
+    department_wise [{program_id,degree_id,degree_name,specialization,
+      total_students,placed_students,unplaced_students,placement_percentage,
+      …PACKAGES}]
+    monthly_placements [{month,placed_students,confirmed_offers}] month YYYY-MM
+    package_distribution [{label,minimum_ctc,maximum_ctc,student_count}]
+      lower bound inclusive, upper exclusive or null for the final bracket
+    multiple_offer_statistics {total_confirmed_offers,students_with_single_offer,
+      students_with_multiple_offers,maximum_offers_per_student,
+      offer_distribution:[{number_of_offers,student_count}]}
+    recent_recruitment_activity [{…REF,reg_no,status,current_round,round_name,
+      updated_at}] up to 20 most recently updated applications
+  Active accounts form the cohort. Job inventory is global. Dates scope
+  period counters, package charts, monthly records and recent activity.
+  Overall placed headcount, department and multiple-offer figures use the
+  cohort's full history. Do not sum monthly unique students as an annual total.
+
+H5  POST /api/tpo/reports/                                         TPO
+  Generate a JSON report. In {} for defaults or any subset of filters,
+  columns and group_by. Example
+  {"filters":{"batches":[2024],"job_types":["full_time"],"placement_status":"PLACED"},
+   "columns":["reg_no","name","company_name","ctc"],"group_by":"program"}
+  filters object accepts
+    batches, graduation_years, degree_ids, program_ids, job_ids as arrays
+    of positive integers. Single batch or batch_year maps to batches.
+    Single graduation_year maps to graduation_years. Do not combine aliases.
+    companies, job_types as arrays of nonblank strings. Empty arrays do not
+    filter. job_types matches job_details.job_type.
+    min_ctc, max_ctc inclusive E1 amounts. date_from, date_to inclusive
+    placement dates. Start must not exceed end. Note H4 uses from_date/to_date.
+    placement_status ALL (default), PLACED (has matching offers), UNPLACED
+    (no confirmed record at all, even outside the selected offer filters).
+  columns optional array chosen from reg_no, name, email, batch,
+    graduation_year, degree_id, degree, program_id, program, specialization,
+    cgpa, active_backlogs, total_backlogs, placement_status, placement_id,
+    job_id, company_name, job_title, job_type, ctc, stipend, placement_details,
+    placed_at. Omit for all. Use reg_no and placement_id for row identity.
+  group_by optional single batch, graduation_year, degree, degree_id, program,
+    program_id, specialization, company_name or job_type.
+  200 {generated_at,filters,group_by,summary,overall_summary,filtered_summary,
+       grouped_statistics,total_rows,rows}. filters contains normalized names.
+    rows contains one row per matching placement or one row with null offer
+    fields for an included unplaced student. A placed student whose offers
+    were all filtered out does not become unplaced. They have no display row.
+    Each summary = {total_students,placed_students,unplaced_students,
+      students_with_matching_offers,total_placements,placement_percentage,
+      …PACKAGES,offer_packages:PACKAGES}. Main package numbers use the best
+      positive CTC per student. offer_packages counts every positive CTC.
+    overall_summary covers the active student cohort before offer filters.
+    summary reflects status and matching offers. In ALL mode placed_students
+    retains all placed students in the cohort. filtered_summary uses only
+    represented rows before column projection. grouped_statistics is an
+    array of summaries with the chosen group key, empty without grouping.
+    Company and job-type groups use the selected student pool as denominator.
+    400 unknown parameters, bad columns, invalid group, conflicting or
+    malformed filters. This endpoint returns JSON even for large reports.
+
+I   FEEDBACK, ISSUES AND THE APP ADMIN DASHBOARD
+
+I1  POST /api/admin/feedback/                                     Signed in
+  Use one form for suggestions and problems. Students, TPO, HOD and Admin
+  can submit. Reports are identifiable. Never include secrets or identity
+  documents. Send a page path without tokens or query strings.
+  In {"type":"ISSUE","title":"Resume upload","message":"Save failed",
+      "page":"/profile/resume"}
+  type FEEDBACK or ISSUE, title 1–150 characters, message 1–5000 characters,
+  page? up to 200 characters (default ""). Text is trimmed. The server records
+  the signed-in user's ID and current role. Do not send either field.
+  201 {"feedback_id":42,"type":"ISSUE","created_at":"2026-12-19T09:00:00Z"}
+  Show the receipt number. 400 for invalid, unknown or missing required fields.
+
+I2  GET /api/admin/feedback/                                      Admin
+  Use for the inbox and its summary cards. No body. All query fields optional.
+  type FEEDBACK or ISSUE, reporter_role student/TPO/HOD/Admin, search 1–150
+  characters (case-insensitive substring of title, message or page, or exact
+  reporter ID), from_date and to_date inclusive YYYY-MM-DD in India time,
+  limit 1–100 (default 25), offset 0–2147483647 (default 0).
+  Example GET /api/admin/feedback/?type=ISSUE&reporter_role=student&limit=10
+  200 {counts:{total,feedback,issues},limit,offset,has_more,
+       results:[{feedback_id,type,title,message,page,reporter_role,
+                 reporter_id,created_at}]}
+  Counts cover all matching rows before pagination. Newest first, highest
+  ID first for ties. reporter_id is a string containing a registration number
+  or staff ID. Render user text as plain text. When has_more is true add limit
+  to offset. Reset offset on filter changes. Empty results return [].
+  400 for invalid, repeated or unknown filters or reversed dates.
+
+I3  GET /api/admin/dashboard/                                     Admin
+  Overall portal activity. No body or filters. Refresh after new submissions.
+  200 {generated_at,total_registered,
+       students:{registered,active,inactive,registered_last_7_days,verified_active},
+       staff:{registered,pending_role,tpo,hod,admin},
+       jobs:{total,open_now,draft,published,closed,completed},
+       applications:{total,awaiting_confirmation},
+       placements:{confirmed_offers,placed_students,placement_percentage},
+       pending_corrections,feedback:{total,feedback,issues}}
+  total_registered includes inactive student accounts and staff awaiting a
+  role. Student registrations use a rolling seven-day window for the recent
+  count. verified_active requires verification flag 1 and a recorded CGPA.
+  open_now counts published jobs within the application window. Applications
+  include all statuses. SELECTED is awaiting confirmation. Confirmed offers
+  come from student_placements for active students. Count each placed student
+  once, divide by active students and multiply by 100 (0 if none, rounded to
+  two decimals). Corrections count PENDING requests. Feedback is unfiltered.
+  I1–I3 require a valid bearer session (401 otherwise). Both GETs check the
+  current Admin assignment (403 for students, HOD and TPO).
+
+End of reference. See Disha Story.txt for the same APIs in journey order.

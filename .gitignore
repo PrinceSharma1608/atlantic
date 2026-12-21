@@ -5,6 +5,12 @@
 
 # SQL files and database backups
 *.sql
+!database/staff_onboarding.sql
+!database/semester_settings.sql
+!database/batch_registration.sql
+!database/student_onboarding.sql
+!database/backend_consistency.sql
+!database/admin_feedback.sql
 *.dump
 *.backup
 *.bak

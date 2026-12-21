@@ -190,7 +190,6 @@ class JobPostings(models.Model):
     created_by = models.ForeignKey('Tpo', models.DO_NOTHING, db_column='created_by')
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
-    edit_opens_at = models.DateTimeField(blank=True, null=True)
     edit_closes_at = models.DateTimeField(blank=True, null=True)
     edit_allowed = models.BooleanField()
 
@@ -214,8 +213,18 @@ class MasterDirectory(models.Model):
         db_table = 'master_directory'
 
 
+class RegistrationBatch(models.Model):
+    batch_year = models.SmallIntegerField(primary_key=True)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "registration_batches"
+
+
 class Programs(models.Model):
     program_id = models.AutoField(primary_key=True)
+    max_semesters = models.SmallIntegerField(default=8)
     degree = models.ForeignKey(Degrees, models.DO_NOTHING)
     specialization = models.CharField(max_length=200, blank=True, null=True)
     mode = models.CharField(max_length=20)
@@ -244,12 +253,18 @@ class StudentAcademics(models.Model):
     admission_year = models.SmallIntegerField(blank=True, null=True)
     graduation_year = models.SmallIntegerField(blank=True, null=True)
     cgpa = models.DecimalField(max_digits=4, decimal_places=2, blank=True, null=True)
-    active_backlogs = models.IntegerField()
-    total_backlogs = models.IntegerField()
-    lateral_entry = models.BooleanField()
-    education_gap_years = models.SmallIntegerField()
+    calculated_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
+    official_cgpa = models.DecimalField(max_digits=4, decimal_places=2, null=True)
+    active_backlogs = models.IntegerField(blank=True, null=True)
+    total_backlogs = models.IntegerField(blank=True, null=True)
+    lateral_entry = models.BooleanField(blank=True, null=True)
+    education_gap_years = models.SmallIntegerField(blank=True, null=True)
     profile_verified = models.SmallIntegerField()
     verified_at = models.DateTimeField(blank=True, null=True)
+
+    @property
+    def effective_verification(self):
+        return int(self.profile_verified == 1 and self.cgpa is not None)
 
     class Meta:
         managed = False
@@ -323,7 +338,13 @@ class StudentQualifications(models.Model):
     class Meta:
         managed = False
         db_table = 'student_qualifications'
-        unique_together = (('reg_no', 'qualification_type'),)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("reg_no", "qualification_type"),
+                condition=models.Q(qualification_type__in=["CLASS_10", "CLASS_12"]),
+                name="idx_qualifications_unique_school",
+            ),
+        ]
 
 
 class StudentResumes(models.Model):
@@ -334,6 +355,19 @@ class StudentResumes(models.Model):
     class Meta:
         managed = False
         db_table = 'student_resumes'
+
+
+class SemesterSetting(models.Model):
+    pk = models.CompositePrimaryKey("batch_year", "program", "semester")
+    batch_year = models.SmallIntegerField()
+    program = models.ForeignKey(Programs, models.PROTECT)
+    semester = models.SmallIntegerField()
+    credits = models.DecimalField(max_digits=6, decimal_places=2)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "semester_settings"
 
 
 class StudentSemesterResults(models.Model):
@@ -366,7 +400,8 @@ class Tpo(models.Model):
     name = models.CharField(max_length=150)
     email = models.CharField(unique=True, max_length=254)
     password = models.CharField(max_length=255)
-    role = models.CharField(max_length=10)
+    role = models.CharField(max_length=10, null=True)
+    password_change_required = models.BooleanField(default=False)
 
     class Meta:
         managed = False

@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'tpo',
     'placements',
     'dash',
+    'admin.apps.AdminConfig',
     
 ]
 

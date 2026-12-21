@@ -1,5 +1,10 @@
 # Atlantix Backend API Testing & Validation Documentation
 
+> Historical QA reference. For the current 64 operations and field rules use
+> [finalDocx.txt](../finalDocx.txt) and the [updated workflows](Atlantix_End_to_End_Test_Scenarios.md).
+> The older inventory and verdicts below predate file APIs, adjustable credits,
+> the notification feed, staff onboarding and editable contact details.
+
 **System:** Manipal University Jaipur — Placement & Recruitment Portal (`atlan`)  
 **Stack:** Django 6.1.4, Django REST Framework 3.18.3, SimpleJWT 5.5.1 + custom `AtlantixJWTAuthentication`, PostgreSQL (unmanaged models), Backblaze B2 (`boto3`).  
 **Document Scope:** Complete QA specification covering API inventory, input/output contracts, dynamic JSONB schemas, exhaustive negative/boundary/security test matrices, business rule verification, and frontend integration audit.
