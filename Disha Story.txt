@@ -79,9 +79,9 @@ Finally, show how many selections are awaiting confirmation, how many offers are
 
 8. How does the TPO get in and create a drive?
 
-Now let’s look at the other side. A staff member registers using their @jaipur.manipal.edu email and can provide their name (POST /api/accounts/signup/). They get a temporary password, log in (POST /api/accounts/login/) and change it (POST /api/accounts/change-password/). When role_selection_required comes back, show the three choices from available_roles — TPO, HOD and Admin. Send the chosen role with the role_selection_token (POST /api/accounts/select-role/). It applies immediately, so show what they’ve chosen before they confirm. If they leave halfway through, logging in with their new password brings the choice back.
+Now let’s look at the other side. A staff member registers using their @jaipur.manipal.edu email and can provide their name (POST /api/accounts/signup/). They get a temporary password, log in (POST /api/accounts/login/) and change it (POST /api/accounts/change-password/). When role_selection_required comes back, show only the two choices from available_roles, TPO and HOD. The server rejects Admin even if someone sends it directly. Send the chosen role with the role_selection_token (POST /api/accounts/select-role/). It applies immediately, so show what they’ve chosen before they confirm. If they leave halfway through, logging in with their new password brings the choice back.
 
-All three staff roles can have role="tpo" in the session. Check staff_role as well. Only TPO currently has the placement management and TPO dashboard permissions. There’s no separate “TPO Admin” option. If a staff member chose HOD or Admin, explain that these screens aren’t available to that role.
+All three staff roles can have role="tpo" in the session. Check staff_role as well. Only TPO currently has the placement management and TPO dashboard permissions. There’s no separate “TPO Admin” option. HOD and Admin cannot open those screens. Existing Admin accounts can still sign in and use the app dashboard and feedback inbox in section 15.
 
 When the TPO opens Jobs (GET /api/tpo/jobs/), show the total number of drives and, for each one, the company, job title, creator, date created, status, application count, whether edits are enabled, the edit deadline and whether that window is currently open. Drafts are visible here. When they open one drive (GET /api/tpo/jobs/{job_id}/manage/), we also get the full description, advertised CTC, job details, eligibility criteria, form questions, ordered rounds, additional information requests, application dates, creator ID and last update time.
 
@@ -173,5 +173,15 @@ For either a student or a staff member, ask for the registered college email (PO
 
 If they’re already signed in and just want to change their password, ask for their current password and a new one, use their access token (POST /api/accounts/change-password/), and replace it with the new token we get back. Sessions last an hour and there’s no refresh endpoint. When someone logs out (POST /api/accounts/logout/), clear the token and cached profile, files, applications and staff data so the next person using the browser starts with their own account.
 
+
+15. How does someone report a problem, and what does the app Admin see?
+
+Say a student tries to save a resume and nothing happens. Let them choose ISSUE for a problem or FEEDBACK for a suggestion, give it a short title (up to 150 characters) and explain what happened (up to 5,000 characters). We can also send the page path (up to 200 characters), leaving out any query string. Tell them the Admin can see who sent it and remind them to leave out passwords, OTPs and private documents. Anyone signed in can use this form (POST /api/admin/feedback/). We get back the report number, type and submission time. Show that number so they can refer to it later.
+
+When someone signs in with staff_role="Admin", open the app dashboard (GET /api/admin/dashboard/). Start with the combined registration count, then show students and staff separately. For students show active, inactive, verified active with CGPA and new registrations in the last seven days. For staff show TPO, HOD, Admin and those still choosing a role. Show the refresh time, total jobs, jobs by status, jobs open right now, total applications, selections awaiting confirmation and pending profile corrections.
+
+If one active student gets two confirmed offers, show two offers and one placed student. The percentage uses distinct placed students divided by all active students. A selection alone never raises that number. The dashboard also gives us total submissions, feedback and issues.
+
+When the Admin opens the issues count, load the inbox (GET /api/admin/feedback/) with type=ISSUE. Clear the filter to see everything. Each row shows the report number, type, title, message, page, sender’s role and ID, and time. We can filter by role and dates or search the text or exact sender ID. The three counts now reflect the whole filtered list. Show the newest 25 first and load another page only when has_more is true. Reset offset to zero whenever a filter changes. Only Admin can read these two screens.
 
 if you have read till here :) ; i have kept two pics in Karan Aujla , agr pasand aaye toh use it for the icon of our site :)

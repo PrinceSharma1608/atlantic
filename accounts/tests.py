@@ -111,7 +111,7 @@ class AccountTests(UnmanagedTestCase):
     @patch("accounts.service.generate_password", return_value="Temporary!7284")
     @patch("accounts.service.send_email", return_value=1)
     def test_staff_role_selection(self, mail, temporary):
-        for role, stored in [("TPO", "TPO"), ("HOD", "HoD"), ("Admin", "Admin")]:
+        for role, stored in [("TPO", "TPO"), ("HOD", "HoD")]:
             with self.subTest(role=role):
                 email = f"{role.lower()}@jaipur.manipal.edu"
                 self.assertEqual(self.post("signup", email=email, role="Admin").status_code, 200)
@@ -125,12 +125,15 @@ class AccountTests(UnmanagedTestCase):
                 prompt = self.post("change-password", password_change_token=challenge,
                                    new_password=password).data
                 self.assertNotIn("token", prompt)
-                self.assertEqual(prompt["available_roles"], ["TPO", "HOD", "Admin"])
+                self.assertEqual(prompt["available_roles"], ["TPO", "HOD"])
                 key = prompt["role_selection_token"]
-                bad = self.post("select-role", role="TPO Admin", role_selection_token=key)
-                self.assertEqual(bad.status_code, 400)
+                for forbidden in ("Admin", "TPO Admin"):
+                    bad = self.post("select-role", role=forbidden, role_selection_token=key)
+                    self.assertEqual(bad.status_code, 400)
+                self.assertIsNone(Tpo.objects.get(email=email).role)
                 resumed = self.post("login", email=email, password=password).data
                 self.assertTrue(resumed["role_selection_required"])
+                self.assertEqual(resumed["available_roles"], ["TPO", "HOD"])
                 selected = self.post("select-role", role=role, role_selection_token=key)
                 self.assertEqual(selected.status_code, 200)
                 self.assertEqual(AccessToken(selected.data["token"])["staff_role"], role)

@@ -11,4 +11,5 @@ urlpatterns = [
     path("api/tpo/", include("tpo.urls")),
     path("api/placement/", include("placements.urls")),
     path("api/dash/", include("dash.urls")),
+    path("api/admin/", include("admin.urls")),
 ]

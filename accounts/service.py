@@ -47,6 +47,7 @@ OTP_MAX_ATTEMPTS = 5
 FIRST_PASSWORD_TOKEN_TTL = 600
 FIRST_PASSWORD_TOKEN_SALT = "atlantix.first-password.v1"
 ROLE_SELECTION_SALT = "atlantix.staff-role.v1"
+SELF_SELECTABLE_ROLES = ("TPO", "HOD")
 STUDENT_EMAIL_PATTERN = r"[a-z]+\.((?:2[3-9]|[3-9][0-9])[0-9]{8})@muj\.manipal\.edu"
 
 
@@ -361,7 +362,7 @@ def _role_prompt(account):
         "first_login": True,
         "password_change_required": False,
         "role_selection_required": True,
-        "available_roles": list(STAFF_ROLES),
+        "available_roles": list(SELF_SELECTABLE_ROLES),
         "role_selection_token": _challenge(account, "tpo", "select_role", ROLE_SELECTION_SALT),
         "expires_in": FIRST_PASSWORD_TOKEN_TTL,
     }
@@ -389,8 +390,8 @@ def select_staff_role(data):
     if role != "tpo" or account.password_change_required or account.role is not None:
         raise AuthenticationFailed("Role selection is no longer available")
     choice = data.get("role")
-    if not isinstance(choice, str) or choice not in STAFF_ROLES:
-        raise ValidationError({"role": "Choose TPO, HOD or Admin"})
+    if choice not in SELF_SELECTABLE_ROLES:
+        raise ValidationError({"role": "Choose TPO or HOD"})
     account.role = STAFF_ROLES[choice]
     account.save(update_fields=["role"])
     return _session(account, role)

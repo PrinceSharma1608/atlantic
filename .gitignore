@@ -10,6 +10,7 @@
 !database/batch_registration.sql
 !database/student_onboarding.sql
 !database/backend_consistency.sql
+!database/admin_feedback.sql
 *.dump
 *.backup
 *.bak

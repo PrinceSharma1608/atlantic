@@ -7,6 +7,7 @@ Reading order
   C   Student onboarding and evidence   D   Corrections and verification
   E   Job design and publication        F   Student applications
   G   Recruitment and placements        H   Communication, dashboards and reports
+  I   Feedback, issues and the app Admin dashboard
 
 Use the deployed API origin plus the entire path printed below. Keep trailing
 slashes. Replace {job_id} and {file_id} with positive integers and {reg_no}
@@ -52,7 +53,7 @@ Reusable responses
   PASSWORD = {first_login:true,password_change_required:true,
               password_change_token,expires_in:600}.
   CHOICE = {role:"tpo",first_login:true,password_change_required:false,
-            role_selection_required:true,available_roles:["TPO","HOD","Admin"],
+            role_selection_required:true,available_roles:["TPO","HOD"],
             role_selection_token,expires_in:600}.
   Neither challenge grants API access. Branch on password_change_required,
   then role_selection_required, then token. Expired challenge? Log in again
@@ -93,8 +94,9 @@ A3  POST /api/accounts/change-password/                         Two modes
 
 A4  POST /api/accounts/select-role/                                 Public
   Finish staff onboarding. In {"role_selection_token":"...","role":"TPO"}
-  Exactly TPO, HOD or Admin. 200 SESSION. Immediate, one-time assignment
-  without approval. 400 invalid option. Expired, used or wrong challenge
+  Exactly TPO or HOD. 200 SESSION. Immediate, one-time assignment
+  without approval. 400 for Admin or any other invalid option.
+  Existing Admin accounts retain access. Expired, used or wrong challenge
   fails. If interrupted, sign in with the new password to resume.
 
 A5  POST /api/accounts/resetpw/                                     Public
@@ -815,5 +817,55 @@ H5  POST /api/tpo/reports/                                         TPO
     Company and job-type groups use the selected student pool as denominator.
     400 unknown parameters, bad columns, invalid group, conflicting or
     malformed filters. This endpoint returns JSON even for large reports.
+
+I   FEEDBACK, ISSUES AND THE APP ADMIN DASHBOARD
+
+I1  POST /api/admin/feedback/                                     Signed in
+  Use one form for suggestions and problems. Students, TPO, HOD and Admin
+  can submit. Reports are identifiable. Never include secrets or identity
+  documents. Send a page path without tokens or query strings.
+  In {"type":"ISSUE","title":"Resume upload","message":"Save failed",
+      "page":"/profile/resume"}
+  type FEEDBACK or ISSUE, title 1–150 characters, message 1–5000 characters,
+  page? up to 200 characters (default ""). Text is trimmed. The server records
+  the signed-in user's ID and current role. Do not send either field.
+  201 {"feedback_id":42,"type":"ISSUE","created_at":"2026-12-19T09:00:00Z"}
+  Show the receipt number. 400 for invalid, unknown or missing required fields.
+
+I2  GET /api/admin/feedback/                                      Admin
+  Use for the inbox and its summary cards. No body. All query fields optional.
+  type FEEDBACK or ISSUE, reporter_role student/TPO/HOD/Admin, search 1–150
+  characters (case-insensitive substring of title, message or page, or exact
+  reporter ID), from_date and to_date inclusive YYYY-MM-DD in India time,
+  limit 1–100 (default 25), offset 0–2147483647 (default 0).
+  Example GET /api/admin/feedback/?type=ISSUE&reporter_role=student&limit=10
+  200 {counts:{total,feedback,issues},limit,offset,has_more,
+       results:[{feedback_id,type,title,message,page,reporter_role,
+                 reporter_id,created_at}]}
+  Counts cover all matching rows before pagination. Newest first, highest
+  ID first for ties. reporter_id is a string containing a registration number
+  or staff ID. Render user text as plain text. When has_more is true add limit
+  to offset. Reset offset on filter changes. Empty results return [].
+  400 for invalid, repeated or unknown filters or reversed dates.
+
+I3  GET /api/admin/dashboard/                                     Admin
+  Overall portal activity. No body or filters. Refresh after new submissions.
+  200 {generated_at,total_registered,
+       students:{registered,active,inactive,registered_last_7_days,verified_active},
+       staff:{registered,pending_role,tpo,hod,admin},
+       jobs:{total,open_now,draft,published,closed,completed},
+       applications:{total,awaiting_confirmation},
+       placements:{confirmed_offers,placed_students,placement_percentage},
+       pending_corrections,feedback:{total,feedback,issues}}
+  total_registered includes inactive student accounts and staff awaiting a
+  role. Student registrations use a rolling seven-day window for the recent
+  count. verified_active requires verification flag 1 and a recorded CGPA.
+  open_now counts published jobs within the application window. Applications
+  include all statuses. SELECTED is awaiting confirmation. Confirmed offers
+  come from student_placements for active students. Count each placed student
+  once, divide by active students and multiply by 100 (0 if none, rounded to
+  two decimals). Corrections count PENDING requests. Feedback is unfiltered.
+  I1–I3 require a valid bearer session (401 otherwise). Both GETs check the
+  current Admin assignment (403 for students, HOD and TPO).
 
 End of reference. See Disha Story.txt for the same APIs in journey order.
