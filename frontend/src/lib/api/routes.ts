@@ -1,6 +1,6 @@
 /**
  * Single source of truth for all backend API paths.
- * Aligned with docs/FRONTEND_INTEGRATION_GUIDE.md (origin/main 9dbc21a).
+ * Aligned with Disha Story.txt + origin/main (atlan/urls.py).
  */
 export const API_ROUTES = {
   accounts: {
@@ -11,6 +11,7 @@ export const API_ROUTES = {
     validate: "/api/accounts/validateotp/",
     newpw: "/api/accounts/newpw/",
     changePassword: "/api/accounts/change-password/",
+    selectRole: "/api/accounts/select-role/",
     logout: "/api/accounts/logout/",
   },
   biodata: {
@@ -20,7 +21,17 @@ export const API_ROUTES = {
     degrees: "/api/biodata/degrees/",
     programs: "/api/biodata/programs/",
     resumes: "/api/biodata/resumes/",
+    resumesUpload: "/api/biodata/resumes/upload/",
+    resumeFile: (fileId: number) => `/api/biodata/resumes/${fileId}/`,
     correctionRequests: "/api/biodata/correction-requests/",
+  },
+  files: {
+    list: "/api/files/",
+    upload: "/api/files/",
+    detail: (fileId: number) => `/api/files/${fileId}/`,
+  },
+  notifications: {
+    list: "/api/notifications/",
   },
   placements: {
     jobs: "/api/placement/jobs/",
@@ -39,26 +50,31 @@ export const API_ROUTES = {
     myPlacements: "/api/placement/my-placements/",
   },
   tpo: {
+    registrationBatches: "/api/tpo/registration-batches/",
+    semesters: "/api/tpo/semesters/",
     createJob: "/api/tpo/jobs/create/",
     jobs: "/api/tpo/jobs/",
     manageJob: (jobId: number) => `/api/tpo/jobs/${jobId}/manage/`,
     applicants: (jobId: number) => `/api/tpo/jobs/${jobId}/applicants/`,
+    applicantsImport: (jobId: number) => `/api/tpo/jobs/${jobId}/applicants/import/`,
     jobApplicants: (id: string | number) => `/api/tpo/jobs/${id}/applicants/`,
     jobUpdates: (id: string | number) => `/api/tpo/jobs/${id}/updates/`,
     jobPlacements: (id: string | number) => `/api/tpo/jobs/${id}/placements/`,
+    placementsImport: (jobId: number) => `/api/tpo/jobs/${jobId}/placements/import/`,
     correctionRequests: "/api/tpo/correction-requests/",
     studentProfile: (regNo: string) => `/api/tpo/students/${regNo}/profile/`,
     reports: "/api/tpo/reports/",
     announcements: "/api/tpo/announcements/",
   },
+  admin: {
+    feedback: "/api/admin/feedback/",
+    dashboard: "/api/admin/dashboard/",
+  },
   dash: {
     student: "/api/dash/student/",
     tpo: "/api/dash/tpo/",
   },
-  files: {
-    upload: "/files/",
-  },
-  // Mocked-only endpoints (pending backend implementation)
+  // Mocked-only endpoints (legacy features kept only for mockModules=true)
   mocked: {
     dashboard: "/students/me/dashboard/",
     applications: "/applications/",

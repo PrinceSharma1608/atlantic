@@ -14,6 +14,7 @@ import type {
   BiodataQualificationSaveResponse,
   BiodataResumeSaveResponse,
   DegreeOption,
+  FileRecordItem,
   PersonalDetails,
   PlacementCycle,
   ProgramOption,
@@ -41,6 +42,10 @@ export type AcademicDetailsSavePayload = Partial<{
   programId: number;
   admissionYear: number;
   graduationYear: number;
+  lateralEntry: boolean;
+  educationGapYears: number;
+  activeBacklogs: number;
+  totalBacklogs: number;
   semesterResults: Array<Pick<AcademicSemesterResult, "semester"> & { sgpa: number }>;
 }>;
 
@@ -194,15 +199,91 @@ export function useDeleteQualificationMutation() {
   });
 }
 
+export function useFilesListQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.files,
+    queryFn: () => apiFetch<FileRecordItem[]>(API_ROUTES.files.list),
+    staleTime: 60_000,
+    enabled: enabled && capabilities.fileManager,
+  });
+}
+
 export function useUploadFileMutation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
-      return apiFetch<UploadedFileRef>("/files/", {
+      return apiFetch<UploadedFileRef>(API_ROUTES.files.upload, {
         method: "POST",
         body: formData,
       });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.files });
+    },
+  });
+}
+
+export function useViewFileMutation() {
+  return useMutation({
+    mutationFn: (fileId: number) => apiFetch<FileRecordItem>(API_ROUTES.files.detail(fileId)),
+  });
+}
+
+export function useDeleteFileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: number) =>
+      apiFetch<{ message: string; fileId: number }>(API_ROUTES.files.detail(fileId), {
+        method: "DELETE",
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.files });
+    },
+  });
+}
+
+export function useUploadResumesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (files: File[]) => {
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append("files", file);
+      }
+      return apiFetch<{ message: string; attachedFiles: number[] }>(
+        API_ROUTES.biodata.resumesUpload,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
+        queryClient.invalidateQueries({ queryKey: qk.files }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteResumeWithFileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: number) =>
+      apiFetch<{ message: string; fileId: number; fileRecordDeleted: boolean }>(
+        API_ROUTES.biodata.resumeFile(fileId),
+        { method: "DELETE" },
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
+        queryClient.invalidateQueries({ queryKey: qk.files }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
+      ]);
     },
   });
 }

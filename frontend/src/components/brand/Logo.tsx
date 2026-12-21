@@ -15,7 +15,7 @@ const SIZE_CLASSES: Record<NonNullable<LogoProps["size"]>, string> = {
   lg: "h-10 w-10",
 };
 
-/** Single-source-of-truth MUJ ATLANTIC placeholder SVG mark and wordmark. */
+/** Single-source-of-truth MUJ ATLANTIC brand mark and wordmark. */
 export function Logo({
   showWordmark = true,
   subtitle,
@@ -26,27 +26,13 @@ export function Logo({
 }: LogoProps) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <svg
-        viewBox="0 0 40 40"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/atlantic-icon.png"
+        alt=""
         aria-hidden="true"
-        className={cn("shrink-0 rounded-sm shadow-sm", SIZE_CLASSES[size])}
-      >
-        <rect width="40" height="40" rx="10" className="fill-primary" />
-        <path
-          d="M11 28L18.5 11H21.5L29 28H25.2L20 15.6L14.8 28H11Z"
-          className="fill-primary-foreground"
-        />
-        <path
-          d="M14.5 23.5H25.5"
-          stroke="currentColor"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          className="text-primary-foreground"
-        />
-        <circle cx="20" cy="8.5" r="1.75" className="fill-primary-foreground/90" />
-      </svg>
+        className={cn("shrink-0 rounded-sm object-cover shadow-sm", SIZE_CLASSES[size])}
+      />
 
       {showWordmark ? (
         <span className="min-w-0 leading-tight">

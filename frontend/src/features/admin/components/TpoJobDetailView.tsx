@@ -23,11 +23,13 @@ import {
 import {
   canCompleteJob,
   useTpoConfirmPlacementsMutation,
+  useTpoJobExcelImportMutation,
   useTpoJobPlacementsQuery,
   useTpoManageJobDetailQuery,
   useTpoOfferDeclinedMutation,
   useTpoRequestJobUpdateMutation,
 } from "@/features/tpo/hooks/use-tpo-admin";
+import { API_ROUTES } from "@/lib/api/routes";
 import { isApiError } from "@/lib/api/errors";
 import {
   buildApplicantsCsv,
@@ -71,6 +73,13 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
   const requestUpdateMutation = useTpoRequestJobUpdateMutation(jobId);
   const confirmPlacementsMutation = useTpoConfirmPlacementsMutation(jobId);
   const offerDeclinedMutation = useTpoOfferDeclinedMutation(jobId);
+  const applicantsImportMutation = useTpoJobExcelImportMutation(jobId, "applicants");
+  const placementsImportMutation = useTpoJobExcelImportMutation(jobId, "placements");
+
+  const [importKind, setImportKind] = useState<"applicants" | "placements">("applicants");
+  const [excelImportFile, setExcelImportFile] = useState<File | null>(null);
+  const [excelPreviewToken, setExcelPreviewToken] = useState<string | null>(null);
+  const [excelPreviewSummary, setExcelPreviewSummary] = useState<string | null>(null);
 
   const [editAllowedOverride, setEditAllowedOverride] = useState<boolean | null>(null);
   const [editClosesAtOverride, setEditClosesAtOverride] = useState<string | null>(null);
@@ -772,6 +781,131 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 </div>
               ))}
             </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {/* Excel Import (Applicants & Placements Preview/Confirm) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <FileSpreadsheet className="size-4 text-primary" aria-hidden="true" />
+            Server Excel Import (Applicants &amp; Placements)
+          </CardTitle>
+          <CardDescription>
+            Download a blank .xlsx template, preview changes, then confirm within 10 minutes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Excel import type"
+              value={importKind}
+              onChange={(e) => {
+                setImportKind(e.target.value as "applicants" | "placements");
+                setExcelPreviewToken(null);
+                setExcelPreviewSummary(null);
+              }}
+              className="h-10 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+            >
+              <option value="applicants">Applicants shortlist / select / reject</option>
+              <option value="placements">Confirmed placements (SELECTED → PLACED)</option>
+            </select>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <a
+                href={`/api/proxy${
+                  importKind === "applicants"
+                    ? API_ROUTES.tpo.applicantsImport(jobId)
+                    : API_ROUTES.tpo.placementsImport(jobId)
+                }`}
+                download
+              >
+                <Download className="size-3.5" aria-hidden="true" />
+                Download template
+              </a>
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="file"
+              accept=".xlsx"
+              onChange={(e) => {
+                setExcelImportFile(e.target.files?.[0] ?? null);
+                setExcelPreviewToken(null);
+                setExcelPreviewSummary(null);
+              }}
+              className="text-sm"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!excelImportFile}
+              loading={
+                applicantsImportMutation.isPending || placementsImportMutation.isPending
+              }
+              onClick={async () => {
+                if (!excelImportFile) return;
+                try {
+                  const mut =
+                    importKind === "applicants"
+                      ? applicantsImportMutation
+                      : placementsImportMutation;
+                  const res = await mut.mutateAsync({
+                    file: excelImportFile,
+                    mode: "preview",
+                  });
+                  setExcelPreviewToken(res.previewToken ?? null);
+                  setExcelPreviewSummary(
+                    `Preview ready: ${res.rows?.length ?? 0} row(s), ${
+                      res.rejectedRemaining?.length ?? 0
+                    } rejected remaining.`,
+                  );
+                } catch (err) {
+                  toast.error(isApiError(err) ? err.message : "Excel preview failed");
+                }
+              }}
+            >
+              Preview workbook
+            </Button>
+            {excelPreviewToken ? (
+              <Button
+                type="button"
+                loading={
+                  applicantsImportMutation.isPending || placementsImportMutation.isPending
+                }
+                onClick={async () => {
+                  if (!excelImportFile || !excelPreviewToken) return;
+                  try {
+                    const mut =
+                      importKind === "applicants"
+                        ? applicantsImportMutation
+                        : placementsImportMutation;
+                    const res = await mut.mutateAsync({
+                      file: excelImportFile,
+                      mode: "confirm",
+                      previewToken: excelPreviewToken,
+                    });
+                    toast.success(
+                      `Confirmed (${res.updatedCount ?? res.confirmedCount ?? 0} updated)`,
+                    );
+                    setExcelPreviewToken(null);
+                    setExcelPreviewSummary(null);
+                    setExcelImportFile(null);
+                  } catch (err) {
+                    toast.error(isApiError(err) ? err.message : "Excel confirm failed");
+                  }
+                }}
+              >
+                Confirm import
+              </Button>
+            ) : null}
+          </div>
+
+          {excelPreviewSummary ? (
+            <p className="rounded-md bg-surface-muted p-3 text-xs text-foreground">
+              {excelPreviewSummary}
+            </p>
           ) : null}
         </CardContent>
       </Card>

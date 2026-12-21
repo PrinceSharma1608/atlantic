@@ -7,6 +7,9 @@ import { API_ROUTES } from "@/lib/api/routes";
 import type {
   ApplicationFieldConfig,
   CorrectionRequestsListResponse,
+  ExcelImportPreviewResponse,
+  RegistrationBatchItem,
+  SemesterSettingsResponse,
   TpoAnnouncementResponse,
   TpoApplicantRow,
   TpoDashboardV2,
@@ -290,5 +293,126 @@ export function useTpoCreateAnnouncementMutation() {
         method: "POST",
         body: buildTpoAnnouncementPayload(input),
       }),
+  });
+}
+
+export function useTpoRegistrationBatchesQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.registrationBatches,
+    queryFn: () =>
+      apiFetch<{ batches: RegistrationBatchItem[] } | RegistrationBatchItem[]>(
+        API_ROUTES.tpo.registrationBatches,
+      ),
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export function useTpoToggleRegistrationBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { batchYear: number; enabled: boolean }) =>
+      apiFetch<{ message: string; batchYear: number; enabled: boolean }>(
+        API_ROUTES.tpo.registrationBatches,
+        {
+          method: "POST",
+          body: { batch_year: input.batchYear, enabled: input.enabled },
+        },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.registrationBatches });
+    },
+  });
+}
+
+export function useTpoSemestersQuery(
+  filters: { batch_year?: number; program_id?: number } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.tpo.semesters(filters),
+    queryFn: () =>
+      apiFetch<SemesterSettingsResponse>(API_ROUTES.tpo.semesters, {
+        params: filters,
+      }),
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export function useTpoSaveSemesterSettingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      batchYear: number;
+      programId: number;
+      semester: number;
+      credits?: number;
+      enabled: boolean;
+    }) =>
+      apiFetch<{ message: string; academicsUpdated?: number }>(API_ROUTES.tpo.semesters, {
+        method: "POST",
+        body: {
+          batch_year: input.batchYear,
+          program_id: input.programId,
+          semester: input.semester,
+          ...(input.credits !== undefined ? { credits: input.credits } : {}),
+          enabled: input.enabled,
+        },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
+    },
+  });
+}
+
+export function useTpoUpdateMaxSemestersMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { programId: number; maxSemesters: number }) =>
+      apiFetch<{ message: string }>(API_ROUTES.tpo.semesters, {
+        method: "PATCH",
+        body: { program_id: input.programId, max_semesters: input.maxSemesters },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
+    },
+  });
+}
+
+export function useTpoJobExcelImportMutation(jobId: number, kind: "applicants" | "placements") {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      file: File;
+      mode: "preview" | "confirm";
+      previewToken?: string;
+      rejectRemaining?: boolean;
+    }) => {
+      const formData = new FormData();
+      formData.append("file", input.file);
+      formData.append("mode", input.mode);
+      if (input.previewToken) formData.append("preview_token", input.previewToken);
+      if (input.rejectRemaining) formData.append("reject_remaining", "true");
+
+      const route =
+        kind === "applicants"
+          ? API_ROUTES.tpo.applicantsImport(jobId)
+          : API_ROUTES.tpo.placementsImport(jobId);
+
+      return apiFetch<ExcelImportPreviewResponse>(route, {
+        method: "POST",
+        body: formData,
+      });
+    },
+    onSuccess: async (res) => {
+      if (res.mode === "confirm") {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: qk.tpo.all }),
+          queryClient.invalidateQueries({ queryKey: qk.tpo.jobPlacements(jobId) }),
+          queryClient.invalidateQueries({ queryKey: qk.dash.tpo({}) }),
+        ]);
+      }
+    },
   });
 }

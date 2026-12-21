@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
+  buildApplicationDeclineOfferPayload,
   buildApplicationEditPayload,
   buildApplicationWithdrawPayload,
   useApplicationUpdatesQuery,
@@ -37,6 +38,7 @@ export function ApplicationDetailView({ jobId }: ApplicationDetailViewProps) {
 
   const [isEditing, setIsEditing] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [declineOpen, setDeclineOpen] = useState(false);
 
   if (detailQuery.isPending) {
     return (
@@ -108,6 +110,19 @@ export function ApplicationDetailView({ jobId }: ApplicationDetailViewProps) {
     }
   };
 
+  const handleConfirmDeclineOffer = async () => {
+    try {
+      await patchMutation.mutateAsync(buildApplicationDeclineOfferPayload());
+      toast.success("Offer declined", `${detail.companyName} · ${detail.jobTitle}`);
+      setDeclineOpen(false);
+    } catch (error) {
+      toast.error("Could not decline offer", {
+        description: isApiError(error) ? error.message : undefined,
+        requestId: isApiError(error) ? error.requestId : undefined,
+      });
+    }
+  };
+
   const handleAnswerUpdate = async (updateId: string, answers: Record<string, unknown>) => {
     try {
       await submitUpdateMutation.mutateAsync({ updateId, answers });
@@ -143,6 +158,11 @@ export function ApplicationDetailView({ jobId }: ApplicationDetailViewProps) {
               <Button variant="danger" onClick={() => setWithdrawOpen(true)}>
                 <Trash2 className="size-4" aria-hidden="true" />
                 Withdraw
+              </Button>
+            ) : null}
+            {detail.canDeclineOffer ? (
+              <Button variant="danger" onClick={() => setDeclineOpen(true)}>
+                Decline offer
               </Button>
             ) : null}
           </div>
@@ -271,6 +291,17 @@ export function ApplicationDetailView({ jobId }: ApplicationDetailViewProps) {
         variant="danger"
         loading={patchMutation.isPending}
         onConfirm={handleConfirmWithdraw}
+      />
+
+      <ConfirmDialog
+        open={declineOpen}
+        onOpenChange={setDeclineOpen}
+        title="Decline selected offer?"
+        description={`Decline your selected offer from ${detail.companyName} — ${detail.jobTitle}. This records OFFER_DECLINED permanently.`}
+        confirmLabel="Confirm decline"
+        variant="danger"
+        loading={patchMutation.isPending}
+        onConfirm={handleConfirmDeclineOffer}
       />
     </div>
   );

@@ -43,6 +43,7 @@ export function TpoStudentProfileView({
   const [totalBacklogsOverride, setTotalBacklogsOverride] = useState<string | null>(null);
   const [semNumber, setSemNumber] = useState("");
   const [semSgpa, setSemSgpa] = useState("");
+  const [verifiedQualIds, setVerifiedQualIds] = useState<number[]>([]);
   const [remark, setRemark] = useState("");
 
   const cgpaVerified =
@@ -95,6 +96,12 @@ export function TpoStudentProfileView({
     }
     if (semNumber.trim() && semSgpa.trim()) {
       changes.semester_results = [{ semester: Number(semNumber), sgpa: Number(semSgpa) }];
+    }
+    if (verifiedQualIds.length > 0) {
+      changes.qualifications = verifiedQualIds.map((id) => ({
+        qualification_id: id,
+        verified: true,
+      }));
     }
     return changes;
   };
@@ -280,6 +287,43 @@ export function TpoStudentProfileView({
             />
             <span>Mark official CGPA &amp; academic profile as verified</span>
           </label>
+
+          {profile.qualifications.length > 0 ? (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Verify student qualifications (requires linked document)
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {profile.qualifications.map((q) => {
+                  const alreadyVerified = q.verified === 1;
+                  const checked = alreadyVerified || verifiedQualIds.includes(q.qualificationId);
+                  return (
+                    <label
+                      key={q.qualificationId}
+                      className="flex items-center gap-2 rounded-md border border-border p-2.5 text-xs"
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={alreadyVerified}
+                        checked={checked}
+                        onChange={(e) => {
+                          setVerifiedQualIds((prev) =>
+                            e.target.checked
+                              ? [...prev, q.qualificationId]
+                              : prev.filter((id) => id !== q.qualificationId),
+                          );
+                        }}
+                      />
+                      <span>
+                        {q.qualificationType} ({q.boardOrUniversity ?? "—"}) ·{" "}
+                        {alreadyVerified ? "Verified" : "Unverified"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           <div className="space-y-1.5">
             <Label htmlFor="tpo-prof-remark">Remark (required for rejection)</Label>

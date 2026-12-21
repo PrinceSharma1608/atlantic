@@ -85,11 +85,11 @@ export function ProfileView() {
   const programsQuery = useProgramsQuery(activeDegreeId);
   const programs = programsQuery.data ?? [];
 
-  // NULL-only draft states for personal fields
+  // Personal drafts (contact fields editable anytime; identity fields NULL-only)
   const [nameDraft, setNameDraft] = useState("");
-  const [personalEmailDraft, setPersonalEmailDraft] = useState("");
-  const [phoneDraft, setPhoneDraft] = useState("");
-  const [whatsappDraft, setWhatsappDraft] = useState("");
+  const [personalEmailDraft, setPersonalEmailDraft] = useState<string | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const [whatsappDraft, setWhatsappDraft] = useState<string | null>(null);
   const [sameAsPhone, setSameAsPhone] = useState(false);
   const [dobDraft, setDobDraft] = useState("");
   const [genderDraft, setGenderDraft] = useState("");
@@ -100,6 +100,10 @@ export function ProfileView() {
   // NULL-only draft states for academic fields
   const [admYearDraft, setAdmYearDraft] = useState("");
   const [gradYearDraft, setGradYearDraft] = useState("");
+  const [lateralEntryDraft, setLateralEntryDraft] = useState<"" | "yes" | "no">("");
+  const [gapYearsDraft, setGapYearsDraft] = useState("");
+  const [activeBacklogsDraft, setActiveBacklogsDraft] = useState("");
+  const [totalBacklogsDraft, setTotalBacklogsDraft] = useState("");
   const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
   const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
@@ -130,10 +134,6 @@ export function ProfileView() {
     const nextErrors: Record<string, string> = {};
 
     const nameLocked = isFieldPopulated(personal?.name) && personal?.name !== "";
-    const emailLocked = isFieldPopulated(personal?.personalEmail) && personal?.personalEmail !== "";
-    const phoneLocked = isFieldPopulated(personal?.phoneNo) && personal?.phoneNo !== "";
-    const whatsappLocked =
-      isFieldPopulated(personal?.whatsappNo) && personal?.whatsappNo !== "";
     const dobLocked = isFieldPopulated(personal?.dateOfBirth) && personal?.dateOfBirth !== "";
     const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
     const aadhaarLocked =
@@ -141,22 +141,25 @@ export function ProfileView() {
     const panLocked =
       isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
+    const emailVal = (personalEmailDraft ?? personal?.personalEmail ?? "").trim();
+    const phoneVal = (phoneDraft ?? personal?.phoneNo ?? "").trim();
+    const effectiveWhatsapp = sameAsPhone
+      ? phoneVal
+      : (whatsappDraft ?? personal?.whatsappNo ?? "").trim();
+
     if (!nameLocked && nameDraft.trim()) {
       const check = nameValidator.safeParse(nameDraft);
       if (!check.success) nextErrors.name = check.error.issues[0]?.message ?? "Invalid";
     }
-    if (!emailLocked && personalEmailDraft.trim()) {
-      const check = personalEmailValidator.safeParse(personalEmailDraft);
+    if (emailVal && emailVal !== (personal?.personalEmail ?? "")) {
+      const check = personalEmailValidator.safeParse(emailVal);
       if (!check.success) nextErrors.personalEmail = check.error.issues[0]?.message ?? "Invalid";
     }
-    if (!phoneLocked && phoneDraft.trim()) {
-      const check = indianPhoneValidator.safeParse(phoneDraft);
+    if (phoneVal && phoneVal !== (personal?.phoneNo ?? "")) {
+      const check = indianPhoneValidator.safeParse(phoneVal);
       if (!check.success) nextErrors.phoneNo = check.error.issues[0]?.message ?? "Invalid";
     }
-    const effectiveWhatsapp = sameAsPhone
-      ? (phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft.trim())
-      : whatsappDraft.trim();
-    if (!whatsappLocked && effectiveWhatsapp) {
+    if (effectiveWhatsapp && effectiveWhatsapp !== (personal?.whatsappNo ?? "")) {
       const check = indianPhoneValidator.safeParse(effectiveWhatsapp);
       if (!check.success) nextErrors.whatsappNo = check.error.issues[0]?.message ?? "Invalid";
     }
@@ -183,14 +186,10 @@ export function ProfileView() {
     }
     setPersonalErrors({});
 
-    const payload = pickNullOnlyPayload(
+    const nullOnlyPart = pickNullOnlyPayload(
       personal,
       {
         name: nameLocked || !nameDraft.trim() ? undefined : nameDraft.trim(),
-        personalEmail:
-          emailLocked || !personalEmailDraft.trim() ? undefined : personalEmailDraft.trim(),
-        phoneNo: phoneLocked || !phoneDraft.trim() ? undefined : phoneDraft.trim(),
-        whatsappNo: whatsappLocked || !effectiveWhatsapp ? undefined : effectiveWhatsapp,
         dateOfBirth: dobLocked || !dobDraft.trim() ? undefined : dobDraft.trim(),
         gender: genderLocked || !genderDraft ? undefined : genderDraft,
         aadhaarNo:
@@ -202,17 +201,19 @@ export function ProfileView() {
             ? undefined
             : panDraft.trim().toUpperCase(),
       },
-      [
-        "name",
-        "personalEmail",
-        "phoneNo",
-        "whatsappNo",
-        "dateOfBirth",
-        "gender",
-        "aadhaarNo",
-        "panNo",
-      ] as const,
+      ["name", "dateOfBirth", "gender", "aadhaarNo", "panNo"] as const,
     );
+
+    const payload = {
+      ...nullOnlyPart,
+      ...(emailVal && emailVal !== (personal?.personalEmail ?? "")
+        ? { personalEmail: emailVal }
+        : {}),
+      ...(phoneVal && phoneVal !== (personal?.phoneNo ?? "") ? { phoneNo: phoneVal } : {}),
+      ...(effectiveWhatsapp && effectiveWhatsapp !== (personal?.whatsappNo ?? "")
+        ? { whatsappNo: effectiveWhatsapp }
+        : {}),
+    };
 
     if (Object.keys(payload).length === 0) {
       toast.info("Nothing new to save");
@@ -227,9 +228,9 @@ export function ProfileView() {
         toast.success("Personal details saved");
       }
       setNameDraft("");
-      setPersonalEmailDraft("");
-      setPhoneDraft("");
-      setWhatsappDraft("");
+      setPersonalEmailDraft(null);
+      setPhoneDraft(null);
+      setWhatsappDraft(null);
       setSameAsPhone(false);
       setDobDraft("");
       setGenderDraft("");
@@ -261,6 +262,10 @@ export function ProfileView() {
     const programLocked = isFieldPopulated(academic?.programId);
     const admLocked = isFieldPopulated(academic?.admissionYear);
     const gradLocked = isFieldPopulated(academic?.graduationYear);
+    const lateralLocked = isFieldPopulated(academic?.lateralEntry);
+    const gapLocked = isFieldPopulated(academic?.educationGapYears);
+    const activeBlLocked = isFieldPopulated(academic?.activeBacklogs);
+    const totalBlLocked = isFieldPopulated(academic?.totalBacklogs);
 
     const effectiveAdm = admLocked
       ? academic?.admissionYear
@@ -305,6 +310,43 @@ export function ProfileView() {
       }
     }
 
+    const effActiveBl = activeBlLocked
+      ? academic?.activeBacklogs
+      : activeBacklogsDraft.trim()
+        ? Number(activeBacklogsDraft.trim())
+        : null;
+    const effTotalBl = totalBlLocked
+      ? academic?.totalBacklogs
+      : totalBacklogsDraft.trim()
+        ? Number(totalBacklogsDraft.trim())
+        : null;
+
+    if (!gapLocked && gapYearsDraft.trim()) {
+      const n = Number(gapYearsDraft.trim());
+      if (!Number.isInteger(n) || n < 0) {
+        nextErrors.educationGapYears = "Enter a whole number (0 or greater)";
+      }
+    }
+    if (!activeBlLocked && activeBacklogsDraft.trim()) {
+      const n = Number(activeBacklogsDraft.trim());
+      if (!Number.isInteger(n) || n < 0) {
+        nextErrors.activeBacklogs = "Enter a whole number (0 or greater)";
+      }
+    }
+    if (!totalBlLocked && totalBacklogsDraft.trim()) {
+      const n = Number(totalBacklogsDraft.trim());
+      if (!Number.isInteger(n) || n < 0) {
+        nextErrors.totalBacklogs = "Enter a whole number (0 or greater)";
+      }
+    }
+    if (
+      typeof effActiveBl === "number" &&
+      typeof effTotalBl === "number" &&
+      effActiveBl > effTotalBl
+    ) {
+      nextErrors.activeBacklogs = "Active backlogs cannot exceed total backlogs";
+    }
+
     if (Object.keys(nextErrors).length > 0) {
       setAcademicErrors(nextErrors);
       return;
@@ -317,6 +359,18 @@ export function ProfileView() {
       ...(gradLocked || !gradYearDraft.trim()
         ? {}
         : { graduationYear: Number(gradYearDraft.trim()) }),
+      ...(lateralLocked || !lateralEntryDraft
+        ? {}
+        : { lateralEntry: lateralEntryDraft === "yes" }),
+      ...(gapLocked || !gapYearsDraft.trim()
+        ? {}
+        : { educationGapYears: Number(gapYearsDraft.trim()) }),
+      ...(activeBlLocked || !activeBacklogsDraft.trim()
+        ? {}
+        : { activeBacklogs: Number(activeBacklogsDraft.trim()) }),
+      ...(totalBlLocked || !totalBacklogsDraft.trim()
+        ? {}
+        : { totalBacklogs: Number(totalBacklogsDraft.trim()) }),
       ...(newSemesters.length > 0 ? { semesterResults: newSemesters } : {}),
     };
 
@@ -392,9 +446,6 @@ export function ProfileView() {
   ];
 
   const nameLocked = isFieldPopulated(personal?.name) && personal?.name !== "";
-  const emailLocked = isFieldPopulated(personal?.personalEmail) && personal?.personalEmail !== "";
-  const phoneLocked = isFieldPopulated(personal?.phoneNo) && personal?.phoneNo !== "";
-  const whatsappLocked = isFieldPopulated(personal?.whatsappNo) && personal?.whatsappNo !== "";
   const dobLocked = isFieldPopulated(personal?.dateOfBirth) && personal?.dateOfBirth !== "";
   const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
   const aadhaarLocked =
@@ -404,6 +455,10 @@ export function ProfileView() {
   const programLocked = isFieldPopulated(academic?.programId);
   const admLocked = isFieldPopulated(academic?.admissionYear);
   const gradLocked = isFieldPopulated(academic?.graduationYear);
+  const lateralLocked = isFieldPopulated(academic?.lateralEntry);
+  const gapLocked = isFieldPopulated(academic?.educationGapYears);
+  const activeBlLocked = isFieldPopulated(academic?.activeBacklogs);
+  const totalBlLocked = isFieldPopulated(academic?.totalBacklogs);
 
   return (
     <div className="space-y-6">
@@ -516,14 +571,11 @@ export function ProfileView() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="pf-personal-email">Personal email</Label>
-                  {emailLocked ? <LockedChip /> : null}
                 </div>
                 <Input
                   id="pf-personal-email"
                   type="email"
-                  value={emailLocked ? (personal?.personalEmail ?? "") : personalEmailDraft}
-                  disabled={emailLocked}
-                  title={emailLocked ? LOCK_TOOLTIP : undefined}
+                  value={personalEmailDraft ?? personal?.personalEmail ?? ""}
                   placeholder="name@gmail.com"
                   onChange={(e) => setPersonalEmailDraft(e.target.value)}
                 />
@@ -535,16 +587,13 @@ export function ProfileView() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="pf-phone">Mobile number</Label>
-                  {phoneLocked ? <LockedChip /> : null}
                 </div>
                 <Input
                   id="pf-phone"
                   type="tel"
                   inputMode="numeric"
                   maxLength={10}
-                  value={phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft}
-                  disabled={phoneLocked}
-                  title={phoneLocked ? LOCK_TOOLTIP : undefined}
+                  value={phoneDraft ?? personal?.phoneNo ?? ""}
                   placeholder="9876543210"
                   onChange={(e) => setPhoneDraft(e.target.value)}
                 />
@@ -556,24 +605,20 @@ export function ProfileView() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="pf-whatsapp">WhatsApp number</Label>
-                  {whatsappLocked ? (
-                    <LockedChip />
-                  ) : (
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--fg-muted)]">
-                      <input
-                        type="checkbox"
-                        checked={sameAsPhone}
-                        onChange={(e) => {
-                          setSameAsPhone(e.target.checked);
-                          if (e.target.checked) {
-                            setWhatsappDraft(phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft);
-                          }
-                        }}
-                        className="size-3.5 accent-[var(--accent)]"
-                      />
-                      Same as phone
-                    </label>
-                  )}
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--fg-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={sameAsPhone}
+                      onChange={(e) => {
+                        setSameAsPhone(e.target.checked);
+                        if (e.target.checked) {
+                          setWhatsappDraft(phoneDraft ?? personal?.phoneNo ?? "");
+                        }
+                      }}
+                      className="size-3.5 accent-[var(--accent)]"
+                    />
+                    Same as phone
+                  </label>
                 </div>
                 <Input
                   id="pf-whatsapp"
@@ -581,16 +626,11 @@ export function ProfileView() {
                   inputMode="numeric"
                   maxLength={10}
                   value={
-                    whatsappLocked
-                      ? (personal?.whatsappNo ?? "")
-                      : sameAsPhone
-                        ? phoneLocked
-                          ? (personal?.phoneNo ?? "")
-                          : phoneDraft
-                        : whatsappDraft
+                    sameAsPhone
+                      ? (phoneDraft ?? personal?.phoneNo ?? "")
+                      : (whatsappDraft ?? personal?.whatsappNo ?? "")
                   }
-                  disabled={whatsappLocked || sameAsPhone}
-                  title={whatsappLocked ? LOCK_TOOLTIP : undefined}
+                  disabled={sameAsPhone}
                   placeholder="9876543210"
                   onChange={(e) => setWhatsappDraft(e.target.value)}
                 />
@@ -872,6 +912,88 @@ export function ProfileView() {
                   <p className="text-xs text-[var(--danger)]">{academicErrors.graduationYear}</p>
                 ) : null}
               </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-lateral">Joined via lateral entry?</Label>
+                  {lateralLocked ? <LockedChip /> : null}
+                </div>
+                <select
+                  id="pf-lateral"
+                  value={
+                    lateralLocked
+                      ? academic?.lateralEntry
+                        ? "yes"
+                        : "no"
+                      : lateralEntryDraft
+                  }
+                  disabled={lateralLocked}
+                  title={lateralLocked ? LOCK_TOOLTIP : undefined}
+                  onChange={(e) => setLateralEntryDraft(e.target.value as "" | "yes" | "no")}
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] disabled:opacity-60"
+                >
+                  <option value="">Select Yes or No</option>
+                  <option value="no">No (Regular admission)</option>
+                  <option value="yes">Yes (Lateral entry)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-gap-years">Education gap (years)</Label>
+                  {gapLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-gap-years"
+                  inputMode="numeric"
+                  value={gapLocked ? String(academic?.educationGapYears ?? 0) : gapYearsDraft}
+                  disabled={gapLocked}
+                  title={gapLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="0"
+                  onChange={(e) => setGapYearsDraft(e.target.value)}
+                />
+                {academicErrors.educationGapYears ? (
+                  <p className="text-xs text-[var(--danger)]">{academicErrors.educationGapYears}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-active-bl">Active backlogs</Label>
+                  {activeBlLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-active-bl"
+                  inputMode="numeric"
+                  value={activeBlLocked ? String(academic?.activeBacklogs ?? 0) : activeBacklogsDraft}
+                  disabled={activeBlLocked}
+                  title={activeBlLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="0"
+                  onChange={(e) => setActiveBacklogsDraft(e.target.value)}
+                />
+                {academicErrors.activeBacklogs ? (
+                  <p className="text-xs text-[var(--danger)]">{academicErrors.activeBacklogs}</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="pf-total-bl">Total backlogs (incl. active)</Label>
+                  {totalBlLocked ? <LockedChip /> : null}
+                </div>
+                <Input
+                  id="pf-total-bl"
+                  inputMode="numeric"
+                  value={totalBlLocked ? String(academic?.totalBacklogs ?? 0) : totalBacklogsDraft}
+                  disabled={totalBlLocked}
+                  title={totalBlLocked ? LOCK_TOOLTIP : undefined}
+                  placeholder="0"
+                  onChange={(e) => setTotalBacklogsDraft(e.target.value)}
+                />
+                {academicErrors.totalBacklogs ? (
+                  <p className="text-xs text-[var(--danger)]">{academicErrors.totalBacklogs}</p>
+                ) : null}
+              </div>
             </div>
 
             <div id="semesters" className="space-y-2 pt-2">
@@ -882,14 +1004,25 @@ export function ProfileView() {
                 </span>
               </div>
               <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-                {Array.from({ length: semesterCount }, (_, i) => i + 1).map((sem) => {
+                {(academic?.availableSemesters
+                  ? Array.from(
+                      new Set([
+                        ...Array.from(savedSemesterMap.keys()),
+                        ...academic.availableSemesters.map((s) => s.semester),
+                      ]),
+                    )
+                      .sort((a, b) => a - b)
+                  : Array.from({ length: semesterCount }, (_, i) => i + 1)
+                ).map((sem) => {
                   const saved = savedSemesterMap.get(sem);
                   const locked = toFiniteNumber(saved) !== null;
+                  const availMeta = academic?.availableSemesters?.find((s) => s.semester === sem);
                   return (
                     <div key={sem} className="space-y-1">
                       <div className="flex items-center justify-between">
                         <Label htmlFor={`pf-sem-${sem}`} className="text-xs">
                           Sem {sem}
+                          {availMeta ? ` (${availMeta.credits} cr)` : ""}
                         </Label>
                         {locked ? (
                           <span title={LOCK_TOOLTIP}>
@@ -904,12 +1037,12 @@ export function ProfileView() {
                         disabled={locked || sem > capabilities.maxSgpaSemester}
                         title={
                           sem > capabilities.maxSgpaSemester
-                            ? "Semester 6+ SGPA weights coming soon"
+                            ? "Semester SGPA weights not configured"
                             : locked
                               ? LOCK_TOOLTIP
                               : undefined
                         }
-                        placeholder={sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"}
+                        placeholder="8.50"
                         onChange={(e) =>
                           setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
                         }

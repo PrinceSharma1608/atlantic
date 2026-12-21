@@ -51,6 +51,8 @@
 html {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
+  scroll-padding-top: 4.5rem;
+  scroll-padding-bottom: 5.5rem;
   transition: background-color 150ms ease, color 150ms ease;
 }
 

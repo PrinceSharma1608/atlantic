@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Award, Bell, Briefcase, Check, CheckCheck, FileCheck2, Megaphone, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
-import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -13,11 +12,13 @@ import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { fadeUp, interactiveHover, interactiveTap, staggerContainer } from "@/components/motion/variants";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   useMarkAllReadMutation,
   useMarkNotificationReadMutation,
   useNotificationsQuery,
+  useStudentNotificationsFeedQuery,
   useUnreadCountQuery,
   type NotificationStatusTab,
 } from "@/features/notifications/hooks/use-notifications";
@@ -36,6 +37,84 @@ const KIND_ICONS: Record<NotificationItem["kind"], typeof Bell> = {
   system: Bell,
 };
 
+function RealNotificationsFeed() {
+  const [offset, setOffset] = useState(0);
+  const feedQuery = useStudentNotificationsFeedQuery(50, offset, true);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Notifications"
+        description="Announcements and placement updates from the Placement Cell"
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void feedQuery.refetch()}
+            loading={feedQuery.isFetching}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
+
+      {feedQuery.isPending ? (
+        <CardListSkeleton rows={3} />
+      ) : feedQuery.isError ? (
+        <ErrorState
+          message="Could not load notifications."
+          requestId={isApiError(feedQuery.error) ? feedQuery.error.requestId : undefined}
+          onRetry={() => void feedQuery.refetch()}
+        />
+      ) : (feedQuery.data?.notifications.length ?? 0) === 0 ? (
+        <EmptyState
+          icon={Bell}
+          title="No notifications yet"
+          description="TPO announcements and placement updates will appear here."
+        />
+      ) : (
+        <div className="space-y-3">
+          {feedQuery.data!.notifications.map((item) => (
+            <div
+              key={item.notificationId}
+              className="rounded-md border border-border bg-surface p-4 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Badge variant="neutral">{item.type}</Badge>
+                  <span className="font-semibold text-foreground">{item.title}</span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {formatRelativeDate(item.createdAt)}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">{item.message}</p>
+            </div>
+          ))}
+
+          <div className="flex justify-between pt-2">
+            <Button
+              variant="secondary"
+              disabled={offset === 0}
+              onClick={() => setOffset((prev) => Math.max(0, prev - 50))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!feedQuery.data?.hasMore}
+              onClick={() => setOffset((prev) => prev + 50)}
+            >
+              Next page
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Notifications center with New/History tabs, mark-read, swipe enhancement, and synced counts. */
 export function NotificationsView() {
   const router = useRouter();
@@ -53,15 +132,7 @@ export function NotificationsView() {
   const markAllRead = useMarkAllReadMutation();
 
   if (!capabilities.mockModules) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Notifications" description="Drive updates and reminders" />
-        <ComingSoonState
-          title="Notifications are coming soon"
-          description="Live notification alerts will open here in an upcoming sprint."
-        />
-      </div>
-    );
+    return <RealNotificationsFeed />;
   }
 
   const setTab = (tab: NotificationStatusTab) => {

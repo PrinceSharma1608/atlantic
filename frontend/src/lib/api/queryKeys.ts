@@ -15,6 +15,7 @@ export const qk = {
     programs: (degreeId?: number | null) => ["biodata", "programs", degreeId ?? "all"] as const,
     correctionRequests: (params: object = {}) => ["biodata", "correctionRequests", params] as const,
   },
+  files: ["files"] as const,
   cycles: ["cycles"] as const,
   placements: {
     all: ["placements"] as const,
@@ -27,6 +28,8 @@ export const qk = {
   },
   tpo: {
     all: ["tpo"] as const,
+    registrationBatches: ["tpo", "registrationBatches"] as const,
+    semesters: (filters: object = {}) => ["tpo", "semesters", filters] as const,
     jobs: ["tpo", "jobs"] as const,
     manageJob: (jobId: number) => ["tpo", "manageJob", jobId] as const,
     applicants: (jobId: number, filters: object) => ["tpo", "applicants", jobId, filters] as const,
@@ -34,6 +37,10 @@ export const qk = {
     correctionRequests: (filters: object = {}) => ["tpo", "correctionRequests", filters] as const,
     studentProfile: (regNo: string) => ["tpo", "studentProfile", regNo] as const,
     reports: ["tpo", "reports"] as const,
+  },
+  appAdmin: {
+    dashboard: ["appAdmin", "dashboard"] as const,
+    feedback: (filters: object = {}) => ["appAdmin", "feedback", filters] as const,
   },
   applications: {
     all: ["applications"] as const,

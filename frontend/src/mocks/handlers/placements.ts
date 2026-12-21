@@ -1083,11 +1083,35 @@ export function createPlacementHandlers(baseUrl: string) {
         answers?: Record<string, unknown>;
       } | null;
 
-      if (!raw || (raw.action !== "EDIT" && raw.action !== "WITHDRAW")) {
-        return HttpResponse.json({ action: "Action must be EDIT or WITHDRAW" }, { status: 400 });
+      if (!raw || (raw.action !== "EDIT" && raw.action !== "WITHDRAW" && raw.action !== "DECLINE_OFFER")) {
+        return HttpResponse.json(
+          { action: "Action must be EDIT, WITHDRAW, or DECLINE_OFFER" },
+          { status: 400 },
+        );
       }
 
       const nowIso = new Date().toISOString();
+      if (raw.action === "DECLINE_OFFER") {
+        if (app.status !== "SELECTED") {
+          return HttpResponse.json(
+            { message: "Only SELECTED offers can be declined" },
+            { status: 400 },
+          );
+        }
+        app.status = "OFFER_DECLINED";
+        app.updated_at = nowIso;
+        app.status_history.push({
+          status: "OFFER_DECLINED",
+          round_id: app.current_round,
+          timestamp: nowIso,
+          performed_by: auth.account.id,
+        });
+        return HttpResponse.json({
+          message: "Offer declined",
+          application_id: app.application_id,
+          status: "OFFER_DECLINED",
+        });
+      }
       if (raw.action === "WITHDRAW") {
         if (
           (app.status !== "APPLIED" && app.status !== "SHORTLISTED") ||

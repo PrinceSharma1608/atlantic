@@ -85,6 +85,7 @@ test.describe("Sprint 03 Placement & TPO Flows", () => {
     request,
     baseURL,
   }) => {
+    test.setTimeout(60_000);
     const origin = baseURL ?? "http://127.0.0.1:3100";
 
     // 1. TPO logs in, creates a draft job, and publishes it

@@ -27,6 +27,12 @@ export function buildApplicationWithdrawPayload() {
   };
 }
 
+export function buildApplicationDeclineOfferPayload() {
+  return {
+    action: "DECLINE_OFFER" as const,
+  };
+}
+
 export function buildApplicationUpdatePayload(
   updateId: string,
   answers: Record<string, unknown>,
@@ -64,7 +70,8 @@ export function usePatchMyApplicationMutation(jobId: number) {
     mutationFn: (
       payload:
         | { action: "EDIT"; answers: Record<string, unknown> }
-        | { action: "WITHDRAW" },
+        | { action: "WITHDRAW" }
+        | { action: "DECLINE_OFFER" },
     ) =>
       apiFetch<{ message: string; applicationId: number; status?: string }>(
         API_ROUTES.placement.applicationDetail(jobId),

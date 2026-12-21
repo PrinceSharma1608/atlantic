@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { buildSubmitFeedbackPayload } from "@/features/app-admin/hooks/use-app-admin";
 import { resolvePostLoginRoute } from "@/lib/auth/guards";
 import { deriveOnboardingStep } from "@/lib/biodata/completeness";
+import { signupEmailSchema } from "@/lib/validation/email";
 import {
+  buildApplicationDeclineOfferPayload,
   buildApplicationEditPayload,
   buildApplicationUpdatePayload,
   buildApplicationWithdrawPayload,
@@ -197,5 +200,34 @@ describe("Guide v2 payload builders and guards", () => {
         onboardingComplete: true,
       }),
     ).toBe("/home");
+  });
+
+  it("supports staff signup emails, Admin routing, DECLINE_OFFER, and feedback payload builder", () => {
+    expect(signupEmailSchema.safeParse("priya@jaipur.manipal.edu").success).toBe(true);
+    expect(signupEmailSchema.safeParse("riya.2312345678@muj.manipal.edu").success).toBe(true);
+    expect(buildApplicationDeclineOfferPayload()).toEqual({ action: "DECLINE_OFFER" });
+
+    expect(
+      resolvePostLoginRoute({
+        role: "tpo",
+        staffRole: "Admin",
+        mustChangePassword: false,
+        onboardingComplete: true,
+      }),
+    ).toBe("/app-admin");
+
+    expect(
+      buildSubmitFeedbackPayload({
+        type: "ISSUE",
+        title: "  Resume failed  ",
+        message: "  Error 500  ",
+        pagePath: "/profile?tab=resumes",
+      }),
+    ).toEqual({
+      type: "ISSUE",
+      title: "Resume failed",
+      message: "Error 500",
+      page_path: "/profile",
+    });
   });
 });

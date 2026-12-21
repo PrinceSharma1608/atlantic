@@ -21,8 +21,8 @@ export function AuthenticatedStudentShell({ user, children }: AuthenticatedStude
   return (
     <AppShell
       userName={user.fullName || "Student"}
-      unreadCount={capabilities.notificationsFeed ? (unreadData?.count ?? 0) : 0}
-      hideNotifications={!capabilities.notificationsFeed}
+      unreadCount={capabilities.mockModules ? (unreadData?.count ?? 0) : 0}
+      hideNotifications={false}
       onLogout={() => logout.mutate()}
     >
       {children}

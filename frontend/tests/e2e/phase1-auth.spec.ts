@@ -35,17 +35,17 @@ test.describe("Phase 1: Auth & Onboarding flows", () => {
     );
 
     // 409 already registered
-    await page.getByLabel("MUJ Student Email").fill("demo.2400000001@muj.manipal.edu");
+    await page.getByLabel("MUJ Email (Student or Staff)").fill("demo.2400000001@muj.manipal.edu");
     await page.getByRole("button", { name: /Send password to my email/i }).click();
     await expect(page.getByText(/This email is already registered/i)).toBeVisible();
 
     // 503 email send failure
-    await page.getByLabel("MUJ Student Email").fill("fail.2400000503@muj.manipal.edu");
+    await page.getByLabel("MUJ Email (Student or Staff)").fill("fail.2400000503@muj.manipal.edu");
     await page.getByRole("button", { name: /Send password to my email/i }).click();
     await expect(page.getByText(/We couldn't send the email/i)).toBeVisible();
 
     // 200 success
-    await page.getByLabel("MUJ Student Email").fill(freshEmail);
+    await page.getByLabel("MUJ Email (Student or Staff)").fill(freshEmail);
     await page.getByRole("button", { name: /Send password to my email/i }).click();
     await expect(page.getByRole("heading", { name: /Check your inbox/i })).toBeVisible();
     await expect(page.getByText(freshEmail)).toBeVisible();

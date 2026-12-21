@@ -3,9 +3,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
 import { capabilities } from "@/lib/config/capabilities";
 import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/config/constants";
-import type { NotificationItem, Paginated } from "@/types/domain";
+import type {
+  NotificationItem,
+  Paginated,
+  StudentNotificationsResponse,
+} from "@/types/domain";
+
+export function useStudentNotificationsFeedQuery(limit = 50, offset = 0, enabled = true) {
+  return useQuery({
+    queryKey: ["notifications", "feed", limit, offset] as const,
+    queryFn: () =>
+      apiFetch<StudentNotificationsResponse>(API_ROUTES.notifications.list, {
+        params: { limit, offset },
+      }),
+    staleTime: 30_000,
+    enabled: enabled && capabilities.notificationsFeed,
+  });
+}
 
 export type NotificationStatusTab = "new" | "history";
 
