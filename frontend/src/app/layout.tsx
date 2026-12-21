@@ -17,7 +17,9 @@ export const metadata: Metadata = {
   },
   description: "Manipal University Jaipur Training & Placement Portal",
   icons: {
-    icon: "/icon.svg",
+    icon: "/atlantic-icon.png",
+    shortcut: "/atlantic-icon.png",
+    apple: "/atlantic-icon.png",
   },
 };
 
