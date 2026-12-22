@@ -2,6 +2,13 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("options/", views.PlacementOptions.as_view(), name="placement-options"),
+    path("programs/options/", views.ProgramOptions.as_view(), name="program-options"),
+    path("semesters/options/", views.SemesterOptions.as_view(), name="semester-options"),
+    path("forms/options/", views.FormOptions.as_view(), name="form-options"),
+    path("reports/options/", views.ReportOptions.as_view(), name="report-options"),
+    path("jobs/<int:job_id>/options/", views.JobOptions.as_view(), name="job-options"),
+    path("students/options/", views.StudentOptions.as_view(), name="student-options"),
     path("registration-batches/", views.RegistrationBatches.as_view(), name="registration-batches"),
     path("semesters/", views.SemesterSettings.as_view(), name="semester-settings"),
     path("jobs/create/", views.CreateJobPosting.as_view()),

@@ -9,6 +9,8 @@ from biodata.services import validate_payload, validate_boolean, validate_intege
 from .semesters import configure_semester, list_settings, set_semester_limit
 from .imports import import_workbook
 from .workbooks import template
+from .options import (placement_options, job_options, student_options, staff_program_options,
+                      semester_options, form_options, report_options)
 from .services import (
     create_job_posting, get_job_applicants, manage_job, delete_job,
     update_job_applicants, get_job_details, create_job_update,
@@ -38,6 +40,41 @@ class TPOAdminView(APIView):
         if isinstance(exc, ValueError):
             exc = ValidationError({'message': str(exc)})
         return super().handle_exception(exc)
+
+
+class ProgramOptions(TPOAdminView):
+    def get(self, request):
+        return Response(staff_program_options(request.query_params))
+
+
+class SemesterOptions(TPOAdminView):
+    def get(self, request):
+        return Response(semester_options(request.query_params))
+
+
+class FormOptions(TPOAdminView):
+    def get(self, request):
+        return Response(form_options(request.query_params))
+
+
+class ReportOptions(TPOAdminView):
+    def get(self, request):
+        return Response(report_options())
+
+
+class PlacementOptions(TPOAdminView):
+    def get(self, request):
+        return Response(placement_options())
+
+
+class JobOptions(TPOAdminView):
+    def get(self, request, job_id):
+        return Response(job_options(job_id), headers={"Cache-Control": "private, no-store"})
+
+
+class StudentOptions(TPOAdminView):
+    def get(self, request):
+        return Response(student_options(request.query_params), headers={"Cache-Control": "private, no-store"})
 
 
 class RegistrationBatches(TPOAdminView):

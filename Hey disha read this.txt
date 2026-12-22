@@ -1,0 +1,308 @@
+PLACEMENT DROPDOWNS AND COMPANY REPORTS
+Backend handoff for Disha
+
+For Publish results, let the TPO choose a company, a job, an action and
+students, in that order. Show names on screen and keep IDs in form state.
+If someone changes the company, clear the selected job, action and students.
+Changing the job also clears its action and students. Never reuse a response
+from a previously selected job.
+
+All /api/tpo/ routes below require a TPO bearer token. Student routes
+under /api/biodata/ and /api/placement/ require a student bearer token.
+Use Authorization: Bearer <token> and trailing slashes. Send POST and PATCH
+bodies as application/json. A missing or expired session returns 401. A
+signed-in user with the wrong role receives 403. Empty lists are valid results.
+
+1. GET /api/tpo/options/
+
+No body or query needed. Load when opening placement management or reports.
+Refresh after a job is created, edited, deleted or changes status.
+
+200 example with one job
+{
+  "companies": ["Example"],
+  "jobs": [{
+    "job_id": 42, "company_name": "Example", "company": "Example",
+    "job_title": "Engineer", "job_type": "full_time", "status": "PUBLISHED",
+    "opens_at": "2026-08-01T09:00:00+05:30", "closes_at": "2026-08-10T17:00:00+05:30",
+    "posted": true, "can_update_results": true,
+    "label": "Example — Engineer (PUBLISHED, #42)"
+  }],
+  "job_types": ["full_time"],
+  "degrees": [{"degree_id": 2, "degree_code": "BTech", "degree_name": "Technology", "level": "UG"}],
+  "programs": [{"program_id": 7, "degree_id": 2, "is_active": true,
+                "max_semesters": 8, "label": "BTech — Computer Science — Regular"}],
+  "batches": [2024], "graduation_years": [2028]
+}
+
+Which options to show
+
+  • Manage jobs. Use all jobs, including drafts. Display label and store
+    job_id. The number in the label distinguishes repeated drives. Dates
+    and job_type can be null. Use the same job selection for applicant
+    lists, updates, Excel imports and the confirmed placement register.
+  • Reports. companies lists employers with PUBLISHED, CLOSED or COMPLETED
+    jobs, including employers with no offers. Draft-only companies are
+    absent. Use jobs with posted=true. Match job.company to the chosen
+    company string. company_name preserves the original posting. Spelling
+    variants differing only by case or outer spaces share one company.
+  • Publish results, confirm placements and request updates. Start with
+    jobs where can_update_results=true (PUBLISHED or CLOSED). Derive the
+    visible companies from those jobs. Completed jobs are history only.
+  • Eligibility and semester setup. Display degree_name and program label.
+    Filter programs by degree_id. For new academic entries use active
+    programs and semesters 1 through max_semesters. Keep historical programs
+    available for reports. Send numeric IDs in eligible_degrees and
+    eligible_programs. Use graduation_years for graduation_batches.
+  • TPO dashboard, reports and announcements. batches means admission years
+    in academic records. Use batch_year, graduation_year, degree_id and
+    program_id for GET /api/dash/tpo/. For registration switches use
+    GET /api/tpo/registration-batches/ instead. A new year can have no students.
+
+2. GET /api/tpo/jobs/{job_id}/options/
+
+Use the job_id from section 1. No body or query. Unknown job returns 404.
+The 200 response has job_id, company_name, job_title, status, rounds,
+actions and candidates. Draft and completed jobs have empty actions and
+candidates. Each round has round_id, name and optional date and description.
+Keep the returned order. IDs can be 10, 15, 30. Never calculate the next ID.
+
+Example entries from a response
+  rounds[0]     {"round_id":10,"name":"Technical interview"}
+  actions[i]    {"label":"Shortlist for round 1 — Technical interview",
+                 "status":"SHORTLISTED","round_id":10,
+                 "source_status":"APPLIED","source_round_id":null,
+                 "reg_nos":["2412345678"]}
+  candidates[0] {"reg_no":"2412345678","name":"Riya","status":"APPLIED",
+                 "current_round":null,"blocked_reasons":[]}
+
+Display action.label. Disable actions with no reg_nos. Join the chosen
+action's reg_nos to candidates by registration number. Show name and number,
+falling back to the number when the name is missing. Preserve numbers as
+strings. Start with no students selected. The returned reg_nos are choices,
+never a command to submit everyone. Show blocked_reasons when progression
+is unavailable. A blocked applicant may still be rejected or decline an offer.
+
+How the chosen action maps to existing writes
+
+  SHORTLISTED, SELECTED or REJECTED
+  PATCH /api/tpo/jobs/42/applicants/
+  {"reg_nos":["2412345678"],"status":"SHORTLISTED","round_id":10}
+  Use the action's round_id, including null. A shortlist targets the next
+  round. Rejection targets the current stage. Final selection follows the
+  last round, or goes directly from APPLIED for a job without rounds.
+  200 includes updated_count. Leave reject_remaining off. Setting it true
+  for shortlisting or selection rejects omitted applicants at that stage,
+  including those hidden by search.
+
+  OFFER_DECLINED
+  PATCH /api/tpo/jobs/42/applicants/
+  {"reg_nos":["2412345678"],"status":"OFFER_DECLINED"}
+  Send only these two fields. 200 includes updated_count.
+
+  PLACED
+  POST /api/tpo/jobs/42/placements/
+  {"placements":[{"reg_no":"2412345678","ctc":850000}]}
+  Only SELECTED applicants can be confirmed. Omit ctc to use the posted CTC.
+  Use the existing stipend and placement_details rules for internships.
+  201 returns job_id, confirmed_count and confirmed_students. Selection
+  alone adds no offer to reports. Confirmation updates placement counts.
+
+After any write refetch this job's options and the relevant dashboards.
+If the server returns 400, show its reasons and refresh before retrying.
+The server checks eligibility, required answers and current stage again.
+
+3. GET /api/tpo/students/options/?search=ri&offset=0
+
+Use for student profile lookup and individual announcement recipients.
+For results use section 2 so unrelated students never appear. Send search
+(required, 2–150 characters, case-insensitive name substring or registration
+number prefix) and optional offset (0–2147483647, default 0). Send each once.
+400 for invalid, unknown or repeated parameters.
+
+200 {"results":[{"reg_no":"2412345678","name":"Riya"}],"has_more":false,"offset":0}
+Only active students appear. Add 25 to offset if has_more is true. Reset
+offset on search changes. Use reg_no for the profile path or recipients.reg_nos.
+
+4. POST /api/tpo/reports/   New company mode
+
+Use report_type "company" for the company view. Omitting report_type or
+using "student" keeps the existing report. The smallest company request is
+{"report_type":"company"}. This includes all posted companies.
+
+Example for one company with optional filters and output columns
+{
+  "report_type": "company",
+  "filters": {"companies":["Example"],"batches":[2024],"job_ids":[42]},
+  "columns": ["reg_no","name","company_name","job_title","ctc","placed_at"]
+}
+
+All filters are optional. Empty arrays mean all. Different filters intersect.
+  companies        One or more names from section 1. Use a string array.
+  job_ids          Positive numeric IDs of posted jobs.
+  job_types        Strings from job_types. Match the posting's exact value.
+  batches, graduation_years, degree_ids, program_ids   Positive integer arrays.
+  batch or batch_year, graduation_year   Single-year alternatives to arrays.
+  min_ctc, max_ctc   Inclusive amounts in rupees, up to two decimal places.
+  date_from, date_to   Inclusive confirmation dates in YYYY-MM-DD, India time.
+  placement_status   ALL or PLACED. Both return only matching confirmed offers.
+group_by defaults to company_name in this mode. Leave it out.
+columns optionally selects any of reg_no, name, email, batch, graduation_year,
+degree_id, degree, program_id, program, specialization, cgpa, active_backlogs,
+total_backlogs, placement_status, placement_id, job_id, company_name, job_title,
+job_type, ctc, stipend, placement_details, placed_at. Omit for all columns.
+
+200 response
+  generated_at and filters give the time and normalized filters.
+  group_by is company_name. Render grouped_statistics as the company table.
+  Each entry contains company_name and the summary fields below. A company
+  with matching posted jobs and no confirmed offers has a zero-count entry.
+  rows contains one record per matching confirmed offer. total_rows counts
+  offers. If none match, rows is [] even when companies appear in the table.
+  summary covers all matching companies together. overall_summary covers the
+  active student cohort before offer filters. filtered_summary uses only
+  students represented in rows. Use summary for the headline percentage.
+
+  Summary fields are total_students, placed_students, unplaced_students,
+  students_with_matching_offers, total_placements, placement_percentage,
+  highest_ctc, lowest_ctc, average_ctc, median_ctc, total_packages and
+  offer_packages. The last object repeats the five package fields across
+  individual offers. Main CTC figures use each student's highest positive CTC.
+  No positive CTC gives null amounts and a zero package count.
+
+  For example, two offers at Example for one student in a 50-student cohort
+  give 2 placements, 1 placed student and 2%. The remaining 49 have no
+  matching placement at Example. They may have offers elsewhere. A student
+  hired by two companies appears in each company's count and once overall.
+
+400 for unknown report type, unposted company, UNPLACED in company mode,
+another grouping, invalid columns, conflicting aliases or invalid ranges.
+
+Student screens already have their own signed-in lookups. Use the company
+and job title from GET /api/placement/jobs/ or GET /api/placement/applications/
+and keep job_id for the selected route. For extra questions use update_id
+and the returned field IDs from GET /api/placement/applications/{job_id}/updates/.
+Display the field labels and supplied options. No TPO lookup is needed there.
+
+5. GET /api/tpo/programs/options/   Degree, branch and specialization
+
+Use this lighter lookup on academic setup, corrections, job eligibility,
+announcements and dashboard filters. You can also use the expanded program
+objects in section 1 if you already loaded the placement options.
+
+Optional query parameters, each at most once
+  degree_id          Positive integer from degrees. Omit to show all degrees.
+  search             1–150 characters. Matches part of a course, specialization,
+                     degree code or degree name, ignoring case.
+  mode               1–20 characters. Exact match ignoring case.
+  include_inactive   true or false. Defaults to false. Use true for historical
+                     report filters, not for assigning a program.
+
+GET /api/tpo/programs/options/?degree_id=2&search=computer&mode=Regular
+200 example
+{
+  "degrees": [{"degree_id":2,"degree_code":"BT","degree_name":"Technology","level":"UG"}],
+  "modes": ["Regular"],
+  "programs": [{"program_id":7,"degree_id":2,"degree_code":"BT",
+    "degree_name":"Technology","course_name":"Computer Science",
+    "specialization":"Data Science","mode":"Regular","max_semesters":8,
+    "is_active":true,"label":"BT — Computer Science — Data Science — Regular"}]
+}
+
+Keep the full degree selector. Programs and modes reflect the filters.
+Show program.label and store program_id. A specialization can be null.
+Different specializations or study modes can share the same course name.
+After changing the degree, clear any program outside the new results.
+An unmatched search returns 200 with an empty programs array.
+Invalid, unknown or repeated parameters return 400 for sections 5–8.
+
+6. GET /api/tpo/semesters/options/   Semester setup
+
+Choose an active program from section 5. Send program_id (required,
+positive integer) to get batches from registration settings, existing
+semester rules and that program's student records. A closed registration
+batch can still have semester settings. Without a year, batch_year is null
+and semesters is empty. Allow a new batch year between 1900 and 2100.
+
+GET /api/tpo/semesters/options/?program_id=7&batch_year=2024
+200 example for a two-semester program
+{
+  "program_id":7,"max_semesters":2,"batches":[2025,2024],"batch_year":2024,
+  "semesters":[
+    {"semester":1,"label":"Semester 1","configured":true,"enabled":true,"credits":20},
+    {"semester":2,"label":"Semester 2","configured":false,"enabled":false,"credits":null}
+  ]
+}
+
+Show all terms up to the program limit. An existing disabled term retains
+its saved credits. A new term needs credits. For example, save with
+POST /api/tpo/semesters/
+{"program_id":7,"batch_year":2024,"semester":2,"credits":21,"enabled":true}
+Refetch after saving or changing max_semesters. Unknown or inactive program
+returns 404. Use the student route below for SGPA entry.
+
+7. GET /api/biodata/options/   Student profile and application forms
+
+Student session only. Accepts degree_id, search and mode from section 5.
+No student ID, batch override or include_inactive is accepted.
+200 returns degrees, modes and active programs in the same shape as section 5,
+plus the following fields
+  qualification_types   ["CLASS_10","CLASS_12","DIPLOMA","OTHER","PG","PHD","UG"]
+  current_program_id    Saved program ID or null.
+  available_semesters   Example [{"semester":3,"credits":21}].
+
+The available semesters always use the signed-in student's saved program
+and admission year. Changing a search filter never changes that list.
+Save missing program information first using POST /api/biodata/academic/,
+then reload. Show only enabled semesters without a recorded grade. An empty
+list means no terms are available for entry. Respect locked profile fields.
+In application forms, show labels for degree_id and program_id fields and
+send numeric values under their field IDs. Preserve existing readonly answers.
+
+8. GET /api/tpo/forms/options/   Job creation, updates and applicant filters
+
+No body. Optionally send job_id from the selected job. For a new job omit it.
+200 returns the following lists
+  biodata_fields        Ready-to-use fields. Example
+                        {"id":"program_id","label":"Program","source":"biodata",
+                         "field":"program_id","type":"number"}
+  custom_types          Accepted custom input types. For select, multiselect
+                        and radio provide distinct nonempty option strings.
+  placement_rules       Values for eligibility_criteria.placement_rule.type.
+                        ALLOW_ALL and UNPLACED_ONLY take no value. For
+                        PACKAGE_MULTIPLIER use value >= 1. PACKAGE_INCREMENT
+                        and MINIMUM_PACKAGE require a nonnegative amount.
+  application_statuses  Accepted status filters for the job applicants GET.
+                        Use section 2 for actions that change a status.
+  used_field_ids        IDs already used by the job and its updates. Empty
+                        if job_id is omitted. Unknown job returns 404.
+
+Show the biodata labels and copy the chosen objects into application_fields
+or an update's fields. Add required=true when needed. Generate a unique key
+for each new custom question, e.g. portfolio_link. Keep that key stable when
+the label changes. Avoid reserved biodata IDs and used_field_ids.
+
+9. GET /api/tpo/reports/options/   Report builder
+
+No body or query needed. Combine with section 1 for company and job filters.
+200 returns columns (all accepted column keys), student and company.
+Each report type contains group_by and placement_status arrays.
+For example, company returns {"group_by":["company_name"],
+"placement_status":["ALL","PLACED"]}. Use the selected report type to
+refresh both selectors. Clear incompatible filters when switching types.
+Send one group_by value, one filters.placement_status and a columns array
+to POST /api/tpo/reports/. Omit columns to return every field.
+
+10. Other selectors already supplied by existing routes
+
+  • Uploaded documents. GET /api/files/ returns file_name and file_id for
+    the current account. Submit selected IDs in file_ids.
+  • Qualifications. GET /api/biodata/qualifications/ returns qualification_id
+    with each record. Use the selected row for edits and deletion.
+  • Corrections. GET /api/tpo/correction-requests/?status=PENDING returns
+    request_id and reg_no. Select the request, then fetch
+    GET /api/tpo/students/{reg_no}/profile/ for that student's records.
+    Keep the selected request_id and qualification_id with their rows.
+  • Applicant searches. GET /api/tpo/jobs/{job_id}/applicants/ accepts
+    status from section 8 and round_id from section 2. Use reg_no from
+    the returned rows. A round and a program are separate selections.

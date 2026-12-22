@@ -3,6 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from utils.notifications import student_notifications
+from .options import student_options
 
 from rest_framework.exceptions import (
     PermissionDenied,
@@ -203,6 +204,12 @@ class OtherQualifications(StudentAPIView):
 # ==================================================
 # 5. DEGREES
 # ==================================================
+
+class ProfileOptions(StudentAPIView):
+    def get(self, request):
+        return Response(student_options(self.reg_no, request.query_params),
+                        headers={"Cache-Control": "private, no-store"})
+
 
 class Degrees(StudentAPIView):
 

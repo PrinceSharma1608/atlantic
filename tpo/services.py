@@ -8,6 +8,7 @@ from django.db.models import Count
 from django.db import transaction
 from utils.notifications import send_notification, validate_audience
 from placements.services import EDITABLE_STATUSES, batch_eligibility, get_pending_updates
+from .catalog import company_scope
 
 
 def is_edit_allowed(job, application=None):
@@ -174,6 +175,61 @@ def create_job_posting(data, tpo):
 
     return job
 
+
+APPLICATION_STATUSES = {
+    "APPLIED",
+    "SHORTLISTED",
+    "REJECTED",
+    "WITHDRAWN",
+    "SELECTED",
+    "PLACED",
+    "OFFER_DECLINED"
+}
+
+STUDENT_GROUP_FIELDS = {
+    "batch",
+    "graduation_year",
+    "degree",
+    "degree_id",
+    "program",
+    "program_id",
+    "specialization"
+}
+
+PLACEMENT_GROUP_FIELDS = {
+    "company_name",
+    "job_type"
+}
+
+PLACEMENT_FIELDS = [
+    "placement_id",
+    "job_id",
+    "company_name",
+    "job_title",
+    "job_type",
+    "ctc",
+    "stipend",
+    "placement_details",
+    "placed_at"
+]
+
+REPORT_COLUMNS = {
+    "reg_no",
+    "name",
+    "email",
+    "batch",
+    "graduation_year",
+    "degree_id",
+    "degree",
+    "program_id",
+    "program",
+    "specialization",
+    "cgpa",
+    "active_backlogs",
+    "total_backlogs",
+    "placement_status",
+    *PLACEMENT_FIELDS
+}
 
 BIODATA_FIELDS = {
     "reg_no",
@@ -740,17 +796,7 @@ def get_job_applicants(
 
         status = status.upper()
 
-        valid_statuses = {
-            "APPLIED",
-            "SHORTLISTED",
-            "REJECTED",
-            "WITHDRAWN",
-            "SELECTED",
-            "PLACED",
-            "OFFER_DECLINED"
-        }
-
-        if status not in valid_statuses:
+        if status not in APPLICATION_STATUSES:
             raise ValidationError("Invalid application status")
 
         queryset = queryset.filter(status=status)
@@ -1853,17 +1899,27 @@ def generate_report(data):
     if not isinstance(data, dict):
         raise ValidationError("Invalid request body")
 
-    if set(data) - {"filters", "columns", "group_by"}:
+    if set(data) - {"filters", "columns", "group_by", "report_type"}:
         raise ValidationError("Unknown report parameters")
 
     filters = data.get("filters", {})
     columns = data.get("columns")
     group_by = data.get("group_by")
+    report_type = data.get("report_type", "student")
+    if report_type not in ("student", "company"):
+        raise ValidationError("Choose student or company for report_type")
+    company_report = report_type == "company"
 
     if not isinstance(filters, dict):
         raise ValidationError("filters must be an object")
 
     filters = filters.copy()
+    if company_report:
+        if group_by not in (None, "company_name"):
+            raise ValidationError("Company reports group by company_name")
+        if filters.get("placement_status") == "UNPLACED":
+            raise ValidationError("Unplaced students have no confirmed company")
+        group_by = "company_name"
     for single, plural in (("batch", "batches"), ("batch_year", "batches"),
                            ("graduation_year", "graduation_years")):
         if single in filters:
@@ -1990,8 +2046,12 @@ def generate_report(data):
         if not valid:
             raise ValidationError(f"Invalid {field}")
 
-        if values:
+        if values and not company_report:
             placements = placements.filter(**{lookup: values})
+
+    if company_report:
+        company_jobs = company_scope(filters)
+        placements = placements.filter(job_id__in=list(company_jobs))
 
     min_ctc = _placement_amount(
         filters.get("min_ctc"), "min_ctc"
@@ -2066,6 +2126,8 @@ def generate_report(data):
 
     for placement in placement_rows:
 
+        if company_report:
+            placement["company_name"] = company_jobs[placement["job_id"]]
         if not isinstance(placement["job_type"], str):
             placement["job_type"] = None
 
@@ -2080,15 +2142,18 @@ def generate_report(data):
     placement_status = filters.get("placement_status", "ALL")
     if placement_status not in ("ALL", "PLACED", "UNPLACED"):
         raise ValidationError("Invalid placement_status")
-    if placement_status == "UNPLACED":
+    cohort_size = len(student_rows)
+    if company_report:
+        student_rows = [s for s in student_rows if s["reg_no"] in placements_by_student]
+    elif placement_status == "UNPLACED":
         student_rows = [s for s in student_rows if s["reg_no"] not in placed_ids]
         placement_rows = []
     elif placement_status == "PLACED":
         student_rows = [s for s in student_rows if s["reg_no"] in placements_by_student]
 
     summary = calculate_report_statistics(
-        len(student_rows), placement_rows,
-        len(placed_ids) if placement_status == "ALL" else None,
+        cohort_size if company_report else len(student_rows), placement_rows,
+        len(placed_ids) if placement_status == "ALL" and not company_report else None,
     )
 
     # ==========================================
@@ -2097,25 +2162,10 @@ def generate_report(data):
 
     grouped_statistics = []
 
-    student_group_fields = {
-        "batch",
-        "graduation_year",
-        "degree",
-        "degree_id",
-        "program",
-        "program_id",
-        "specialization"
-    }
-
-    placement_group_fields = {
-        "company_name",
-        "job_type"
-    }
-
     if group_by is not None:
 
         if not isinstance(group_by, str) or group_by not in (
-            student_group_fields | placement_group_fields
+            STUDENT_GROUP_FIELDS | PLACEMENT_GROUP_FIELDS
         ):
             raise ValidationError("Invalid group_by field")
 
@@ -2123,7 +2173,7 @@ def generate_report(data):
         grouped_students = defaultdict(int)
         grouped_placed = defaultdict(int)
 
-        if group_by in student_group_fields:
+        if group_by in STUDENT_GROUP_FIELDS:
 
             for student in student_rows:
                 grouped_students[student[group_by]] += 1
@@ -2140,12 +2190,16 @@ def generate_report(data):
 
         else:
 
+            if company_report:
+                for company in sorted(set(company_jobs.values()), key=str.casefold):
+                    grouped_students[company] = cohort_size
+
             for placement in placement_rows:
 
                 group = placement[group_by]
 
                 grouped_placements[group].append(placement)
-                grouped_students[group] = len(student_rows)
+                grouped_students.setdefault(group, len(student_rows))
 
         for group, total in grouped_students.items():
 
@@ -2154,7 +2208,7 @@ def generate_report(data):
                 **calculate_report_statistics(
                     total,
                     grouped_placements[group],
-                    grouped_placed[group] if group_by in student_group_fields else None,
+                    grouped_placed[group] if group_by in STUDENT_GROUP_FIELDS else None,
                 )
             })
 
@@ -2162,43 +2216,13 @@ def generate_report(data):
     # STUDENT-WISE REPORT
     # ==========================================
 
-    placement_fields = [
-        "placement_id",
-        "job_id",
-        "company_name",
-        "job_title",
-        "job_type",
-        "ctc",
-        "stipend",
-        "placement_details",
-        "placed_at"
-    ]
-
-    empty_placement = dict.fromkeys(placement_fields)
-
-    allowed_columns = {
-        "reg_no",
-        "name",
-        "email",
-        "batch",
-        "graduation_year",
-        "degree_id",
-        "degree",
-        "program_id",
-        "program",
-        "specialization",
-        "cgpa",
-        "active_backlogs",
-        "total_backlogs",
-        "placement_status",
-        *placement_fields
-    }
+    empty_placement = dict.fromkeys(PLACEMENT_FIELDS)
 
     if columns is not None:
 
         if not isinstance(columns, list) or not all(
             isinstance(column, str)
-            and column in allowed_columns
+            and column in REPORT_COLUMNS
             for column in columns
         ):
             raise ValidationError("Invalid report columns")
