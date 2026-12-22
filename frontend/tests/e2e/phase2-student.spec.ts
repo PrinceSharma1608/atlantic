@@ -53,7 +53,7 @@ async function createOnboardedStudent(
   await page.locator("#ob-sem-1").fill("8.60");
   await page.getByRole("button", { name: "Save and continue" }).click();
 
-  await page.locator("#CLASS_10-board").fill("CBSE");
+  await page.locator("#CLASS_10-board").selectOption("CBSE");
   await page.locator("#CLASS_10-year").fill("2022");
   await page.locator("#CLASS_10-pct").fill("92.00");
   await page.locator('input[type="file"]').nth(0).setInputFiles({
@@ -64,7 +64,7 @@ async function createOnboardedStudent(
   await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
   await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
 
-  await page.locator("#CLASS_12-board").fill("CBSE");
+  await page.locator("#CLASS_12-board").selectOption("CBSE");
   await page.locator("#CLASS_12-year").fill("2024");
   await page.locator("#CLASS_12-pct").fill("89.00");
   await page.locator('input[type="file"]').nth(0).setInputFiles({

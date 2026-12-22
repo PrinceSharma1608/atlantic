@@ -2,6 +2,7 @@
 
 export {
   useAcademicDetailsQuery,
+  useBiodataOptionsQuery,
   useDegreesQuery,
   usePersonalDetailsQuery,
   useProgramsQuery,

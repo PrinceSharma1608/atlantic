@@ -51,6 +51,7 @@ async function fetchJsonWithToken<T>(
 export async function resolveUserFromToken(
   token: string,
   requestId?: string,
+  options?: { onboardingDeferred?: boolean },
 ): Promise<{ user: User; unauthorized?: boolean }> {
   const claims = decodeJwtPayload(token);
   const jwtUser = claims
@@ -127,6 +128,9 @@ export async function resolveUserFromToken(
     if (derived === "complete") {
       onboardingComplete = true;
       onboardingStep = 3;
+    } else if (derived === 2 && options?.onboardingDeferred) {
+      onboardingComplete = true;
+      onboardingStep = 2;
     } else {
       onboardingComplete = false;
       onboardingStep = derived;
@@ -157,7 +161,8 @@ export async function getSession(): Promise<ServerSession | null> {
     return null;
   }
 
-  const resolved = await resolveUserFromToken(token);
+  const onboardingDeferred = cookieStore.get("atlantic_onboarding_deferred")?.value === "1";
+  const resolved = await resolveUserFromToken(token, undefined, { onboardingDeferred });
   if (resolved.unauthorized) {
     return null;
   }

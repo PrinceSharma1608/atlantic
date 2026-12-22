@@ -12,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useTpoDashboardV2Query } from "@/features/tpo/hooks/use-tpo-admin";
+import {
+  useTpoDashboardV2Query,
+  useTpoPlacementOptionsQuery,
+} from "@/features/tpo/hooks/use-tpo-admin";
 import { isApiError } from "@/lib/api/errors";
 import { formatInrToLpa as formatCtcAsLpa } from "@/lib/utils/format";
 
@@ -32,7 +35,13 @@ export function AdminDashboardView() {
     ...(toDate ? { to_date: toDate } : {}),
   };
 
+  const optionsQuery = useTpoPlacementOptionsQuery();
   const dashQuery = useTpoDashboardV2Query(filters);
+  const degrees = optionsQuery.data?.degrees ?? [];
+  const programs = (optionsQuery.data?.programs ?? []).filter(
+    (p) => !degreeId || p.degreeId === Number(degreeId),
+  );
+  const batches = optionsQuery.data?.batches ?? [];
 
   if (dashQuery.isError && isApiError(dashQuery.error) && dashQuery.error.status === 403) {
     return (
@@ -80,39 +89,60 @@ export function AdminDashboardView() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1">
               <Label htmlFor="tpo-f-batch" className="text-xs">
-                Batch (Grad Year)
+                Batch (Admission Year)
               </Label>
-              <Input
+              <select
                 id="tpo-f-batch"
-                inputMode="numeric"
-                placeholder="e.g. 2028"
                 value={batch}
                 onChange={(e) => setBatch(e.target.value)}
-              />
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+              >
+                <option value="">All batches</option>
+                {batches.map((b) => (
+                  <option key={b} value={String(b)}>
+                    {b}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="tpo-f-degree" className="text-xs">
-                Degree ID
+                Degree
               </Label>
-              <Input
+              <select
                 id="tpo-f-degree"
-                inputMode="numeric"
-                placeholder="Optional"
                 value={degreeId}
-                onChange={(e) => setDegreeId(e.target.value)}
-              />
+                onChange={(e) => {
+                  setDegreeId(e.target.value);
+                  setProgramId("");
+                }}
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+              >
+                <option value="">All degrees</option>
+                {degrees.map((d) => (
+                  <option key={d.degreeId} value={String(d.degreeId)}>
+                    {d.degreeCode} — {d.degreeName}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="tpo-f-program" className="text-xs">
-                Program ID
+                Program
               </Label>
-              <Input
+              <select
                 id="tpo-f-program"
-                inputMode="numeric"
-                placeholder="Optional"
                 value={programId}
                 onChange={(e) => setProgramId(e.target.value)}
-              />
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+              >
+                <option value="">All programs</option>
+                {programs.map((p) => (
+                  <option key={p.programId} value={String(p.programId)}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="tpo-f-from" className="text-xs">
@@ -161,24 +191,24 @@ export function AdminDashboardView() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Total students"
-              value={String(dashQuery.data.kpis.totalStudents)}
+              value={String(dashQuery.data.students.totalRegistered)}
               icon={Users}
             />
             <StatCard
               label="Verified profiles"
-              value={String(dashQuery.data.kpis.verifiedProfiles)}
+              value={String(dashQuery.data.students.totalVerified)}
               icon={CheckCircle2}
               tone="success"
             />
             <StatCard
               label="Placed students"
-              value={`${dashQuery.data.kpis.placedStudents} (${dashQuery.data.kpis.placementRate}%)`}
+              value={`${dashQuery.data.students.totalPlaced} (${dashQuery.data.students.placementPercentage}%)`}
               icon={Award}
               tone="primary"
             />
             <StatCard
               label="Active drives"
-              value={String(dashQuery.data.kpis.activeDrives)}
+              value={String(dashQuery.data.recruitment.activeJobs)}
               icon={Briefcase}
             />
           </div>
@@ -188,8 +218,8 @@ export function AdminDashboardView() {
               <CardHeader className="pb-2">
                 <CardDescription>Highest CTC</CardDescription>
                 <CardTitle className="text-xl tabular-nums">
-                  {dashQuery.data.kpis.highestCtc !== null
-                    ? formatCtcAsLpa(dashQuery.data.kpis.highestCtc)
+                  {dashQuery.data.packages.highestCtc !== null
+                    ? formatCtcAsLpa(dashQuery.data.packages.highestCtc)
                     : "—"}
                 </CardTitle>
               </CardHeader>
@@ -198,8 +228,8 @@ export function AdminDashboardView() {
               <CardHeader className="pb-2">
                 <CardDescription>Average CTC</CardDescription>
                 <CardTitle className="text-xl tabular-nums">
-                  {dashQuery.data.kpis.averageCtc !== null
-                    ? formatCtcAsLpa(dashQuery.data.kpis.averageCtc)
+                  {dashQuery.data.packages.averageCtc !== null
+                    ? formatCtcAsLpa(dashQuery.data.packages.averageCtc)
                     : "—"}
                 </CardTitle>
               </CardHeader>
@@ -208,8 +238,8 @@ export function AdminDashboardView() {
               <CardHeader className="pb-2">
                 <CardDescription>Median CTC</CardDescription>
                 <CardTitle className="text-xl tabular-nums">
-                  {dashQuery.data.kpis.medianCtc !== null
-                    ? formatCtcAsLpa(dashQuery.data.kpis.medianCtc)
+                  {dashQuery.data.packages.medianCtc !== null
+                    ? formatCtcAsLpa(dashQuery.data.packages.medianCtc)
                     : "—"}
                 </CardTitle>
               </CardHeader>
@@ -225,12 +255,12 @@ export function AdminDashboardView() {
                 {dashQuery.data.packageDistribution.length === 0 ? (
                   <p className="text-sm text-[var(--fg-muted)]">No placement package data yet.</p>
                 ) : (
-                  dashQuery.data.packageDistribution.map((b) => (
+                  dashQuery.data.packageDistribution.map((b, idx) => (
                     <div
-                      key={b.bucket}
+                      key={b.range ?? b.bucket ?? String(idx)}
                       className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
                     >
-                      <span>{b.bucket}</span>
+                      <span>{b.range ?? b.bucket}</span>
                       <span className="font-semibold tabular-nums">{b.count}</span>
                     </div>
                   ))
@@ -245,21 +275,21 @@ export function AdminDashboardView() {
               <CardContent className="space-y-3 text-sm">
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">1 offer</p>
+                    <p className="text-xs text-muted-foreground">Confirmed offers</p>
                     <p className="text-lg font-bold tabular-nums">
-                      {dashQuery.data.multiOfferStats.singleOffer}
+                      {dashQuery.data.multipleOfferStatistics.totalConfirmedOffers}
                     </p>
                   </div>
                   <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">2 offers</p>
+                    <p className="text-xs text-muted-foreground">Single offer</p>
                     <p className="text-lg font-bold tabular-nums">
-                      {dashQuery.data.multiOfferStats.twoOffers}
+                      {dashQuery.data.multipleOfferStatistics.studentsWithSingleOffer}
                     </p>
                   </div>
                   <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">3+ offers</p>
+                    <p className="text-xs text-muted-foreground">Multiple offers</p>
                     <p className="text-lg font-bold tabular-nums">
-                      {dashQuery.data.multiOfferStats.threeOrMoreOffers}
+                      {dashQuery.data.multipleOfferStatistics.studentsWithMultipleOffers}
                     </p>
                   </div>
                 </div>
@@ -269,7 +299,9 @@ export function AdminDashboardView() {
                     className="flex items-center justify-between rounded-md bg-surface-muted px-3 py-1.5 text-xs"
                   >
                     <span>{m.month}</span>
-                    <span className="font-semibold tabular-nums">{m.count} placed</span>
+                    <span className="font-semibold tabular-nums">
+                      {m.placedStudents} placed ({m.confirmedOffers} offers)
+                    </span>
                   </div>
                 ))}
               </CardContent>
@@ -294,13 +326,13 @@ export function AdminDashboardView() {
                 </thead>
                 <tbody>
                   {dashQuery.data.departmentWise.map((row, idx) => (
-                    <tr key={`${row.degreeCode}-${idx}`} className="border-b border-border/60">
+                    <tr key={`${row.programId ?? "unassigned"}-${idx}`} className="border-b border-border/60">
                       <td className="py-2.5 pr-4 font-medium">
-                        {row.degreeCode} · {row.specialization}
+                        {row.degreeName ?? "—"} · {row.specialization ?? "General"}
                       </td>
                       <td className="py-2.5 pr-4 tabular-nums">{row.totalStudents}</td>
                       <td className="py-2.5 pr-4 tabular-nums">{row.placedStudents}</td>
-                      <td className="py-2.5 pr-4 tabular-nums">{row.placementRate}%</td>
+                      <td className="py-2.5 pr-4 tabular-nums">{row.placementPercentage}%</td>
                       <td className="py-2.5 pr-4 tabular-nums">
                         {row.averageCtc !== null ? formatCtcAsLpa(row.averageCtc) : "—"}
                       </td>

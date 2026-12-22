@@ -23,7 +23,7 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
 
   const query = useAppAdminFeedbackInboxQuery({
     ...(typeFilter ? { type: typeFilter } : {}),
-    ...(roleFilter ? { sender_role: roleFilter } : {}),
+    ...(roleFilter ? { reporter_role: roleFilter } : {}),
     ...(search.trim() ? { search: search.trim() } : {}),
     limit: 25,
     offset,
@@ -44,7 +44,7 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
         title="Feedback & Issues Inbox"
         description={
           query.data
-            ? `Total: ${query.data.total} · Issues: ${query.data.issueCount} · Feedback: ${query.data.feedbackCount}`
+            ? `Total: ${query.data.counts.total} · Issues: ${query.data.counts.issues} · Feedback: ${query.data.counts.feedback}`
             : "Review issues and feedback submitted by students and staff."
         }
       />
@@ -103,7 +103,7 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
           requestId={isApiError(query.error) ? query.error.requestId : undefined}
           onRetry={() => void query.refetch()}
         />
-      ) : (query.data?.items.length ?? 0) === 0 ? (
+      ) : (query.data?.results.length ?? 0) === 0 ? (
         <EmptyState
           icon={MessageSquare}
           title="No matching submissions"
@@ -111,7 +111,7 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
         />
       ) : (
         <div className="space-y-3">
-          {query.data!.items.map((item) => (
+          {query.data!.results.map((item) => (
             <Card key={item.feedbackId}>
               <CardContent className="space-y-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,12 +122,12 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
                     </span>
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {item.senderRole} ({item.senderId}) · {formatDate(item.createdAt, true)}
+                    {item.reporterRole} ({item.reporterId}) · {formatDate(item.createdAt, true)}
                   </span>
                 </div>
                 <p className="text-sm text-foreground">{item.message}</p>
-                {item.pagePath ? (
-                  <p className="font-mono text-xs text-muted-foreground">Page: {item.pagePath}</p>
+                {item.page ? (
+                  <p className="font-mono text-xs text-muted-foreground">Page: {item.page}</p>
                 ) : null}
               </CardContent>
             </Card>

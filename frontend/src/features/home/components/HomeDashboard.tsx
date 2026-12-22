@@ -258,7 +258,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 <div>
                   <CardTitle className="flex items-center gap-2">
                     <Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />
-                    Recommended drives ({studentDashV2.data.recommendedJobs.count})
+                    Recommended drives ({studentDashV2.data.recommendedJobs.length})
                   </CardTitle>
                   <CardDescription>Open placement drives matched to your profile</CardDescription>
                 </div>
@@ -267,7 +267,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 </Button>
               </CardHeader>
               <CardContent>
-                {studentDashV2.data.recommendedJobs.jobs.length === 0 ? (
+                {studentDashV2.data.recommendedJobs.length === 0 ? (
                   <EmptyState
                     icon={Briefcase}
                     title="No open drives right now"
@@ -275,7 +275,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   />
                 ) : (
                   <div className="space-y-2.5">
-                    {studentDashV2.data.recommendedJobs.jobs.map((job) => (
+                    {studentDashV2.data.recommendedJobs.map((job) => (
                       <Link
                         key={job.jobId}
                         href={`/jobs/${job.jobId}`}
@@ -308,8 +308,12 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                     Deadlines &amp; placements
                   </CardTitle>
                   <CardDescription>
-                    {studentDashV2.data.placementOffers.isPlaced
-                      ? `${studentDashV2.data.placementOffers.totalPlacements} confirmed offer(s) · Highest ${formatCtcAsLpa(studentDashV2.data.placementOffers.highestCtc)}`
+                    {studentDashV2.data.placementOffers.length > 0
+                      ? `${studentDashV2.data.placementOffers.length} confirmed offer(s)${
+                          studentDashV2.data.studentOverview.highestCtc !== null
+                            ? ` · Highest ${formatCtcAsLpa(studentDashV2.data.studentOverview.highestCtc)}`
+                            : ""
+                        }`
                       : "Upcoming drive deadlines and recent activity"}
                   </CardDescription>
                 </div>

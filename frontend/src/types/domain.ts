@@ -802,50 +802,60 @@ export interface TpoAnnouncementResponse {
 }
 
 export interface StudentDashboardV2 {
+  generatedAt?: string;
   studentOverview: {
     regNo: string;
     name: string | null;
     email: string;
-    degreeCode: string | null;
     degreeName: string | null;
+    programId: number | null;
     specialization: string | null;
+    graduationYear: number | null;
     cgpa: number | string | null;
-    activeBacklogs: number;
+    profileCompletion: number;
     profileVerified: number | null;
-    isPlaced: boolean;
-    placementCount: number;
+    placementStatus: string;
     highestCtc: number | null;
+    eligibleJobs: number;
+    totalApplications: number;
+    activeApplications: number;
+    confirmedOffers: number;
+    pendingUpdatesCount: number;
+    pendingActionsCount: number;
   };
   profileCompletion: {
     percentage: number;
-    completedCount: number;
-    totalCount: number;
-    items: Array<{ key: string; label: string; completed: boolean }>;
+    totalFields: number;
+    completedFields: number;
+    missingFields?: string[];
   };
   verification: {
     profileVerified: number | null;
     verifiedAt: string | null;
-    cgpa: number | string | null;
-    pendingCorrectionRequests: number;
-    latestCorrectionStatus: string | null;
+    pendingCorrections?: number;
+    latestCorrectionStatus?: string | null;
   };
   academicPerformance: {
     cgpa: number | string | null;
     semesterResults: AcademicSemesterResult[];
-    trend: string | null;
+    trend?: string | null;
   };
-  recommendedJobs: {
-    count: number;
-    jobs: Array<{
-      jobId: number;
-      companyName: string;
-      jobTitle: string;
-      ctc: number | null;
-      closesAt: string | null;
-      isEligible?: boolean;
-      alreadyApplied?: boolean;
-    }>;
+  jobStatistics?: Record<string, number>;
+  applicationStatistics?: Record<string, unknown>;
+  placementStatistics?: {
+    placementStatus: string;
+    confirmedOffers?: number;
+    highestCtc: number | null;
   };
+  recommendedJobs: Array<{
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    ctc: number | null;
+    closesAt: string | null;
+    isEligible?: boolean;
+    alreadyApplied?: boolean;
+  }>;
   upcomingRounds: Array<{
     jobId: number;
     companyName: string;
@@ -862,6 +872,10 @@ export interface StudentDashboardV2 {
     closesAt: string;
     hoursRemaining?: number;
   }>;
+  pendingUpdatesCount?: number;
+  pendingUpdates?: Array<Record<string, unknown>>;
+  editableApplications?: Array<Record<string, unknown>>;
+  pendingActionsCount?: number;
   pendingActions: Array<{
     type: string;
     title: string;
@@ -875,43 +889,90 @@ export interface StudentDashboardV2 {
     at: string;
     jobId?: number;
   }>;
-  placementOffers: {
-    isPlaced: boolean;
-    totalPlacements: number;
-    highestCtc: number | null;
-    offers: MyPlacementItem[];
-  };
+  placementOffers: MyPlacementItem[];
 }
 
 export interface TpoDashboardV2 {
+  generatedAt?: string;
   filters: Record<string, unknown>;
-  kpis: {
-    totalStudents: number;
-    verifiedProfiles: number;
-    placedStudents: number;
-    placementRate: number;
-    activeDrives: number;
-    totalApplications: number;
+  students: {
+    totalRegistered: number;
+    totalActiveAccounts: number;
+    totalVerified: number;
+    totalUnverified: number;
+    totalPlaced: number;
+    totalUnplaced: number;
+    placementPercentage: number;
+    studentsWithApplications: number;
+    studentsPlacedInPeriod: number;
+  };
+  recruitment: {
+    totalJobs: number;
+    draftJobs: number;
+    publishedJobs: number;
+    activeJobs: number;
+    scheduledJobs: number;
+    closedJobs?: number;
+    completedJobs?: number;
+  };
+  applications: Record<string, number>;
+  packages: {
     highestCtc: number | null;
+    lowestCtc: number | null;
     averageCtc: number | null;
     medianCtc: number | null;
+    totalPackages: number;
   };
-  packageDistribution: Array<{ bucket: string; count: number }>;
+  offerPackages?: {
+    highestCtc: number | null;
+    lowestCtc: number | null;
+    averageCtc: number | null;
+    medianCtc: number | null;
+    totalPackages: number;
+  };
+  verification: {
+    approved: number;
+    unverified: number;
+    pending: number | null;
+    rejected: number | null;
+    verificationPercentage: number;
+  };
   departmentWise: Array<{
-    degreeCode: string;
-    specialization: string;
+    programId: number | null;
+    degreeId: number | null;
+    degreeName: string | null;
+    specialization: string | null;
     totalStudents: number;
     placedStudents: number;
-    placementRate: number;
+    unplacedStudents: number;
+    placementPercentage: number;
     averageCtc: number | null;
     highestCtc: number | null;
   }>;
-  monthlyPlacements: Array<{ month: string; count: number }>;
-  multiOfferStats: {
-    singleOffer: number;
-    twoOffers: number;
-    threeOrMoreOffers: number;
+  monthlyPlacements: Array<{
+    month: string;
+    placedStudents: number;
+    confirmedOffers: number;
+  }>;
+  packageDistribution: Array<{ range?: string; bucket?: string; count: number }>;
+  multipleOfferStatistics: {
+    totalConfirmedOffers: number;
+    studentsWithSingleOffer: number;
+    studentsWithMultipleOffers: number;
+    maximumOffersPerStudent: number;
+    offerDistribution: Array<{ numberOfOffers: number; studentCount: number }>;
   };
+  recentRecruitmentActivity: Array<{
+    applicationId: number;
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    regNo: string;
+    status: string;
+    currentRound: number | null;
+    roundName: string | null;
+    updatedAt: string;
+  }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -988,35 +1049,40 @@ export interface ExcelImportPreviewResponse {
 
 export interface AdminDashboardResponse {
   generatedAt: string;
-  registrations: {
+  totalRegistered: number;
+  students: {
+    registered: number;
+    active: number;
+    inactive: number;
+    registeredLast7Days: number;
+    verifiedActive: number;
+  };
+  staff: {
+    registered: number;
+    pendingRole: number;
+    tpo: number;
+    hod: number;
+    admin: number;
+  };
+  jobs: {
     total: number;
-    students: {
-      total: number;
-      active: number;
-      inactive: number;
-      verifiedActiveWithCgpa: number;
-      newLast7Days: number;
-    };
-    staff: {
-      total: number;
-      tpo: number;
-      hod: number;
-      admin: number;
-      pendingRoleSelection: number;
-    };
+    openNow: number;
+    draft: number;
+    published: number;
+    closed: number;
+    completed: number;
   };
-  recruitment: {
-    totalJobs: number;
-    jobsByStatus: Record<string, number>;
-    openJobs: number;
-    totalApplications: number;
-    selectionsAwaitingConfirmation: number;
-    pendingProfileCorrections: number;
-    placedStudents: number;
+  applications: {
+    total: number;
+    awaitingConfirmation: number;
+  };
+  placements: {
     confirmedOffers: number;
-    placementRate: number;
+    placedStudents: number;
+    placementPercentage: number;
   };
-  feedbackSummary: {
+  pendingCorrections: number;
+  feedback: {
     total: number;
     feedback: number;
     issues: number;
@@ -1028,18 +1094,140 @@ export interface AdminFeedbackItem {
   type: "ISSUE" | "FEEDBACK";
   title: string;
   message: string;
-  pagePath: string | null;
-  senderRole: string;
-  senderId: string;
+  page: string | null;
+  reporterRole: string;
+  reporterId: string;
   createdAt: string;
 }
 
 export interface AdminFeedbackInboxResponse {
-  total: number;
-  feedbackCount: number;
-  issueCount: number;
-  hasMore: boolean;
+  counts: {
+    total: number;
+    feedback: number;
+    issues: number;
+  };
   limit: number;
   offset: number;
-  items: AdminFeedbackItem[];
+  hasMore: boolean;
+  results: AdminFeedbackItem[];
+}
+
+export interface BiodataOptionsProgram {
+  programId: number;
+  degreeId: number;
+  degreeCode: string;
+  degreeName: string;
+  courseName: string;
+  specialization: string | null;
+  mode: string;
+  maxSemesters: number;
+  isActive: boolean;
+  label: string;
+}
+
+export interface BiodataOptionsResponse {
+  degrees: DegreeOption[];
+  modes: string[];
+  programs: BiodataOptionsProgram[];
+  qualificationTypes: QualificationType[];
+  currentProgramId: number | null;
+  availableSemesters: Array<{ semester: number; credits: number | string }>;
+}
+
+export interface TpoOptionJob {
+  jobId: number;
+  companyName: string;
+  company: string;
+  jobTitle: string;
+  jobType: string | null;
+  status: string;
+  opensAt: string | null;
+  closesAt: string | null;
+  posted: boolean;
+  canUpdateResults: boolean;
+  label: string;
+}
+
+export interface TpoPlacementOptionsResponse {
+  companies: string[];
+  jobs: TpoOptionJob[];
+  jobTypes: string[];
+  degrees: DegreeOption[];
+  programs: BiodataOptionsProgram[];
+  modes?: string[];
+  batches: number[];
+  graduationYears: number[];
+}
+
+export interface TpoJobOptionAction {
+  label: string;
+  status: string;
+  roundId: number | null;
+  sourceStatus: string;
+  sourceRoundId: number | null;
+  regNos: string[];
+}
+
+export interface TpoJobOptionCandidate {
+  regNo: string;
+  name: string | null;
+  status: string;
+  currentRound: number | null;
+  blockedReasons: string[];
+}
+
+export interface TpoJobOptionsResponse {
+  jobId: number;
+  companyName: string;
+  jobTitle: string;
+  status: string;
+  rounds: Array<{ roundId: number; name: string; date?: string | null; description?: string | null }>;
+  actions: TpoJobOptionAction[];
+  candidates: TpoJobOptionCandidate[];
+}
+
+export interface TpoStudentOptionsResponse {
+  results: Array<{ regNo: string; name: string | null }>;
+  hasMore: boolean;
+  offset: number;
+}
+
+export interface TpoProgramOptionsResponse {
+  degrees: DegreeOption[];
+  modes: string[];
+  programs: BiodataOptionsProgram[];
+}
+
+export interface TpoSemesterOptionsResponse {
+  programId: number;
+  maxSemesters: number;
+  batches: number[];
+  batchYear: number | null;
+  semesters: Array<{
+    semester: number;
+    label: string;
+    configured: boolean;
+    enabled: boolean;
+    credits: number | string | null;
+  }>;
+}
+
+export interface TpoFormOptionsResponse {
+  biodataFields: Array<{
+    id: string;
+    label: string;
+    source: "biodata";
+    field: string;
+    type: string;
+  }>;
+  customTypes: string[];
+  placementRules: string[];
+  applicationStatuses: string[];
+  usedFieldIds: string[];
+}
+
+export interface TpoReportOptionsResponse {
+  columns: string[];
+  student: { groupBy: string[]; placementStatus: string[] };
+  company: { groupBy: string[]; placementStatus: string[] };
 }

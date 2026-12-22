@@ -9,6 +9,7 @@ import type {
   AcademicDetails,
   AcademicSemesterResult,
   BiodataAcademicSaveResponse,
+  BiodataOptionsResponse,
   BiodataPersonalSaveResponse,
   BiodataQualification,
   BiodataQualificationSaveResponse,
@@ -62,6 +63,21 @@ export type QualificationSavePayload = {
   cgpaScale?: number;
   fileIds?: number[];
 };
+
+export function useBiodataOptionsQuery(
+  filters: { degree_id?: number; search?: string; mode?: string } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.biodata.options(filters),
+    queryFn: () =>
+      apiFetch<BiodataOptionsResponse>(API_ROUTES.biodata.options, {
+        params: filters,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
 
 export function usePersonalDetailsQuery(enabled = true) {
   return useQuery({

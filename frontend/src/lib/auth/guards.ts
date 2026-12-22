@@ -16,6 +16,9 @@ const PROTECTED_PREFIXES = [
   "/help",
   "/onboarding",
   "/first-login",
+  "/select-role",
+  "/report-issue",
+  "/app-admin",
   "/admin",
 ];
 
@@ -81,7 +84,12 @@ export function evaluateRouteGuard(
 
   if (isAuthRoute) {
     if (hasValidSession) {
-      const target = claims?.role === "tpo" ? "/admin/dashboard" : "/home";
+      const target =
+        claims?.role === "tpo"
+          ? claims?.staff_role === "Admin"
+            ? "/app-admin"
+            : "/admin/dashboard"
+          : "/home";
       return { action: "redirect", location: target };
     }
     return { action: "allow" };

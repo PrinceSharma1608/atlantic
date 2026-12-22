@@ -13,10 +13,17 @@ import type {
   TpoAnnouncementResponse,
   TpoApplicantRow,
   TpoDashboardV2,
+  TpoFormOptionsResponse,
+  TpoJobOptionsResponse,
   TpoJobPlacementsResponse,
   TpoManageJobDetail,
+  TpoPlacementOptionsResponse,
+  TpoProgramOptionsResponse,
   TpoReportFilters,
+  TpoReportOptionsResponse,
   TpoReportResponse,
+  TpoSemesterOptionsResponse,
+  TpoStudentOptionsResponse,
   TpoStudentProfileResponse,
 } from "@/types/domain";
 
@@ -414,5 +421,90 @@ export function useTpoJobExcelImportMutation(jobId: number, kind: "applicants" |
         ]);
       }
     },
+  });
+}
+
+export function useTpoPlacementOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.options,
+    queryFn: () => apiFetch<TpoPlacementOptionsResponse>(API_ROUTES.tpo.options),
+    staleTime: 120_000,
+    enabled,
+  });
+}
+
+export function useTpoJobOptionsQuery(jobId: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.jobOptions(jobId),
+    queryFn: () => apiFetch<TpoJobOptionsResponse>(API_ROUTES.tpo.jobOptions(jobId)),
+    staleTime: 30_000,
+    enabled: enabled && Number.isFinite(jobId) && jobId > 0,
+  });
+}
+
+export function useTpoStudentOptionsQuery(search: string, offset = 0, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.studentOptions(search, offset),
+    queryFn: () =>
+      apiFetch<TpoStudentOptionsResponse>(API_ROUTES.tpo.studentOptions, {
+        params: { search: search.trim(), offset },
+      }),
+    staleTime: 60_000,
+    enabled: enabled && search.trim().length >= 2,
+  });
+}
+
+export function useTpoProgramOptionsQuery(
+  filters: { degree_id?: number; search?: string; mode?: string; include_inactive?: boolean } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.tpo.programOptions(filters),
+    queryFn: () =>
+      apiFetch<TpoProgramOptionsResponse>(API_ROUTES.tpo.programOptions, {
+        params: filters,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
+
+export function useTpoSemesterOptionsQuery(
+  programId?: number | null,
+  batchYear?: number | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.tpo.semesterOptions({ programId, batchYear }),
+    queryFn: () =>
+      apiFetch<TpoSemesterOptionsResponse>(API_ROUTES.tpo.semesterOptions, {
+        params: {
+          program_id: programId!,
+          ...(batchYear ? { batch_year: batchYear } : {}),
+        },
+      }),
+    staleTime: 60_000,
+    enabled: enabled && Boolean(programId && programId > 0),
+  });
+}
+
+export function useTpoFormOptionsQuery(jobId?: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.formOptions(jobId),
+    queryFn: () =>
+      apiFetch<TpoFormOptionsResponse>(API_ROUTES.tpo.formOptions, {
+        params: jobId ? { job_id: jobId } : undefined,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
+
+export function useTpoReportOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.reportOptions,
+    queryFn: () => apiFetch<TpoReportOptionsResponse>(API_ROUTES.tpo.reportOptions),
+    staleTime: 300_000,
+    enabled,
   });
 }

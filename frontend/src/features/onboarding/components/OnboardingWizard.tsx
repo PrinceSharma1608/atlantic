@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { isApiError, useLogoutMutation } from "@/features/auth/hooks/use-auth";
 import {
   useAcademicDetailsQuery,
+  useBiodataOptionsQuery,
   useDegreesQuery,
   usePersonalDetailsQuery,
   useProgramsQuery,
@@ -94,11 +95,14 @@ interface QualQuickCardProps {
   onSaved: () => void;
 }
 
+const BOARD_OPTIONS = ["CBSE", "ICSE", "ISC", "State Board", "Other"] as const;
+
 function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCardProps) {
   const uploadFile = useUploadFileMutation();
   const saveQualification = useSaveQualificationMutation();
 
-  const [board, setBoard] = useState("");
+  const [boardChoice, setBoardChoice] = useState("");
+  const [customBoard, setCustomBoard] = useState("");
   const [passingYear, setPassingYear] = useState("");
   const [percentage, setPercentage] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -116,7 +120,8 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
       return;
     }
 
-    const effectiveBoard = boardLocked ? (existing?.boardOrUniversity ?? "") : board.trim();
+    const chosenBoard = boardChoice === "Other" ? customBoard.trim() : boardChoice.trim();
+    const effectiveBoard = boardLocked ? (existing?.boardOrUniversity ?? "") : chosenBoard;
     const effectiveYear = yearLocked ? String(existing?.passingYear ?? "") : passingYear.trim();
     const effectivePct = pctLocked ? String(existing?.percentage ?? "") : percentage.trim();
 
@@ -187,15 +192,39 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor={`${type}-board`} className="text-xs">
-                Board
+                Board / University
               </Label>
-              <Input
-                id={`${type}-board`}
-                value={boardLocked ? (existing?.boardOrUniversity ?? "") : board}
-                disabled={boardLocked}
-                placeholder="CBSE"
-                onChange={(e) => setBoard(e.target.value)}
-              />
+              {boardLocked ? (
+                <Input
+                  id={`${type}-board`}
+                  value={existing?.boardOrUniversity ?? ""}
+                  disabled
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  <select
+                    id={`${type}-board`}
+                    value={boardChoice}
+                    onChange={(e) => setBoardChoice(e.target.value)}
+                    className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                  >
+                    <option value="">Select board</option>
+                    {BOARD_OPTIONS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                  {boardChoice === "Other" ? (
+                    <Input
+                      id={`${type}-board-custom`}
+                      value={customBoard}
+                      placeholder="Enter board or university"
+                      onChange={(e) => setCustomBoard(e.target.value)}
+                    />
+                  ) : null}
+                </div>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor={`${type}-year`} className="text-xs">
@@ -264,11 +293,13 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const qualificationsQuery = useQualificationsQuery();
   const resumesQuery = useResumesQuery();
   const degreesQuery = useDegreesQuery();
+  const biodataOptionsQuery = useBiodataOptionsQuery();
 
   const savePersonal = useSavePersonalDetailsMutation();
   const saveAcademic = useSaveAcademicDetailsMutation();
   const uploadFile = useUploadFileMutation();
   const saveResume = useSaveResumeMutation();
+  const saveQualification = useSaveQualificationMutation();
 
   const personal = personalQuery.data;
   const academic = academicQuery.data;
@@ -299,9 +330,16 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
   const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
-  // Step 3 resume draft
+  // Step 3 resume & additional qualification drafts
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
+  const [otherQualType, setOtherQualType] = useState<QualificationType>("UG");
+  const [otherQualTitle, setOtherQualTitle] = useState("");
+  const [otherQualBoard, setOtherQualBoard] = useState("");
+  const [otherQualYear, setOtherQualYear] = useState("");
+  const [otherQualPct, setOtherQualPct] = useState("");
+  const [otherQualFile, setOtherQualFile] = useState<File | null>(null);
+  const [otherQualError, setOtherQualError] = useState<string | null>(null);
 
   const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
   const programsQuery = useProgramsQuery(activeDegreeId);
@@ -332,6 +370,29 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   for (const row of academic?.semesterResults ?? []) {
     savedSemesterMap.set(row.semester, row.sgpa);
   }
+
+  const availableSemesters =
+    academic?.availableSemesters ?? biodataOptionsQuery.data?.availableSemesters;
+  const availableSemSet = Array.isArray(availableSemesters)
+    ? new Set(availableSemesters.map((s) => s.semester))
+    : null;
+  const visibleSemesters = Array.from({ length: semesterCount }, (_, i) => i + 1).filter(
+    (sem) =>
+      availableSemSet === null ||
+      availableSemSet.has(sem) ||
+      toFiniteNumber(savedSemesterMap.get(sem)) !== null,
+  );
+  const otherQualTypes = (
+    biodataOptionsQuery.data?.qualificationTypes ?? [
+      "CLASS_10",
+      "CLASS_12",
+      "DIPLOMA",
+      "UG",
+      "PG",
+      "PHD",
+      "OTHER",
+    ]
+  ).filter((t) => t !== "CLASS_10" && t !== "CLASS_12");
 
   const handlePersonalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -481,7 +542,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     }
 
     const newSemesters: Array<{ semester: number; sgpa: number }> = [];
-    for (let sem = 1; sem <= semesterCount; sem += 1) {
+    for (const sem of visibleSemesters) {
       const saved = savedSemesterMap.get(sem);
       if (toFiniteNumber(saved) !== null) continue;
       const raw = (sgpaDrafts[sem] ?? "").trim();
@@ -497,7 +558,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     const hasExistingSgpa = Array.from(savedSemesterMap.values()).some(
       (v) => toFiniteNumber(v) !== null,
     );
-    if (!hasExistingSgpa && newSemesters.length === 0) {
+    if (visibleSemesters.length > 0 && !hasExistingSgpa && newSemesters.length === 0) {
       nextErrors.semesterResults = "Enter at least one semester SGPA";
     }
 
@@ -1002,51 +1063,58 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     </span>
                   </div>
                   <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-                    {Array.from({ length: semesterCount }, (_, i) => i + 1).map((sem) => {
-                      const existingSgpa = savedSemesterMap.get(sem);
-                      const isLocked = toFiniteNumber(existingSgpa) !== null;
-                      return (
-                        <div key={sem} className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor={`ob-sem-${sem}`} className="text-xs">
-                              Sem {sem}
-                            </Label>
-                            {isLocked ? (
-                              <span title={LOCK_TOOLTIP} className="inline-flex">
-                                <Lock
-                                  className="size-3 text-[var(--fg-muted)]"
-                                  aria-label={LOCK_TOOLTIP}
-                                />
-                              </span>
+                    {visibleSemesters.length === 0 ? (
+                      <p className="col-span-full text-xs text-[var(--fg-muted)]">
+                        Save your degree, program, and admission year first — enabled semesters for
+                        your batch will appear here automatically.
+                      </p>
+                    ) : (
+                      visibleSemesters.map((sem) => {
+                        const existingSgpa = savedSemesterMap.get(sem);
+                        const isLocked = toFiniteNumber(existingSgpa) !== null;
+                        return (
+                          <div key={sem} className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <Label htmlFor={`ob-sem-${sem}`} className="text-xs">
+                                Sem {sem}
+                              </Label>
+                              {isLocked ? (
+                                <span title={LOCK_TOOLTIP} className="inline-flex">
+                                  <Lock
+                                    className="size-3 text-[var(--fg-muted)]"
+                                    aria-label={LOCK_TOOLTIP}
+                                  />
+                                </span>
+                              ) : null}
+                            </div>
+                            <Input
+                              id={`ob-sem-${sem}`}
+                              inputMode="decimal"
+                              value={isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")}
+                              disabled={isLocked || sem > capabilities.maxSgpaSemester}
+                              title={
+                                sem > capabilities.maxSgpaSemester
+                                  ? "Semester 6+ SGPA weights coming soon"
+                                  : isLocked
+                                    ? LOCK_TOOLTIP
+                                    : undefined
+                              }
+                              placeholder={
+                                sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"
+                              }
+                              onChange={(e) =>
+                                setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
+                              }
+                            />
+                            {academicErrors[`sgpa_${sem}`] ? (
+                              <p className="text-[11px] text-[var(--danger)]">
+                                {academicErrors[`sgpa_${sem}`]}
+                              </p>
                             ) : null}
                           </div>
-                          <Input
-                            id={`ob-sem-${sem}`}
-                            inputMode="decimal"
-                            value={isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")}
-                            disabled={isLocked || sem > capabilities.maxSgpaSemester}
-                            title={
-                              sem > capabilities.maxSgpaSemester
-                                ? "Semester 6+ SGPA weights coming soon"
-                                : isLocked
-                                  ? LOCK_TOOLTIP
-                                  : undefined
-                            }
-                            placeholder={
-                              sem > capabilities.maxSgpaSemester ? "Coming soon" : "8.50"
-                            }
-                            onChange={(e) =>
-                              setSgpaDrafts((prev) => ({ ...prev, [sem]: e.target.value }))
-                            }
-                          />
-                          {academicErrors[`sgpa_${sem}`] ? (
-                            <p className="text-[11px] text-[var(--danger)]">
-                              {academicErrors[`sgpa_${sem}`]}
-                            </p>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
                   {academicErrors.semesterResults ? (
                     <p className="text-xs text-[var(--danger)]" role="alert">
@@ -1083,6 +1151,138 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     existing={class12}
                     onSaved={() => void qualificationsQuery.refetch()}
                   />
+
+                  <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">
+                        Additional qualification (UG / PG / Diploma · optional)
+                      </p>
+                      <Badge variant="neutral">Optional</Badge>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="ob-other-qual-type" className="text-xs">
+                          Qualification type
+                        </Label>
+                        <select
+                          id="ob-other-qual-type"
+                          value={otherQualType}
+                          onChange={(e) => setOtherQualType(e.target.value as QualificationType)}
+                          className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+                        >
+                          {otherQualTypes.map((qt) => (
+                            <option key={qt} value={qt}>
+                              {qt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="ob-other-qual-title" className="text-xs">
+                          Degree / Title
+                        </Label>
+                        <Input
+                          id="ob-other-qual-title"
+                          value={otherQualTitle}
+                          placeholder="B.Tech CSE / Diploma"
+                          onChange={(e) => setOtherQualTitle(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="ob-other-qual-board" className="text-xs">
+                          Board / University
+                        </Label>
+                        <Input
+                          id="ob-other-qual-board"
+                          value={otherQualBoard}
+                          placeholder="University name"
+                          onChange={(e) => setOtherQualBoard(e.target.value)}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label htmlFor="ob-other-qual-year" className="text-xs">
+                            Passing year
+                          </Label>
+                          <Input
+                            id="ob-other-qual-year"
+                            inputMode="numeric"
+                            value={otherQualYear}
+                            placeholder="2024"
+                            onChange={(e) => setOtherQualYear(e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="ob-other-qual-pct" className="text-xs">
+                            Percentage (%)
+                          </Label>
+                          <Input
+                            id="ob-other-qual-pct"
+                            inputMode="decimal"
+                            value={otherQualPct}
+                            placeholder="82.50"
+                            onChange={(e) => setOtherQualPct(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <FileDropzone
+                      file={otherQualFile}
+                      onFileChange={setOtherQualFile}
+                      maxBytes={MAX_RESUME_BYTES}
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      allowedExtensions={[".pdf", ".png", ".jpg", ".jpeg"]}
+                      invalidTypeMessage="Upload a PDF, PNG, or JPG file."
+                      label="Attach marksheet / degree certificate (PDF/JPG/PNG, max 2 MB)"
+                      disabled={uploadFile.isPending || saveQualification.isPending}
+                    />
+                    {otherQualError ? (
+                      <p className="text-xs text-[var(--danger)]" role="alert">
+                        {otherQualError}
+                      </p>
+                    ) : null}
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        loading={uploadFile.isPending || saveQualification.isPending}
+                        onClick={async () => {
+                          setOtherQualError(null);
+                          if (!otherQualFile) {
+                            setOtherQualError("Attach supporting document first");
+                            return;
+                          }
+                          try {
+                            const uploaded = await uploadFile.mutateAsync(otherQualFile);
+                            await saveQualification.mutateAsync({
+                              qualificationType: otherQualType,
+                              qualificationTitle: otherQualTitle.trim() || undefined,
+                              boardOrUniversity: otherQualBoard.trim() || undefined,
+                              passingYear: otherQualYear.trim()
+                                ? Number(otherQualYear)
+                                : undefined,
+                              percentage: otherQualPct.trim() ? Number(otherQualPct) : undefined,
+                              fileIds: [uploaded.fileId],
+                            });
+                            setOtherQualFile(null);
+                            setOtherQualTitle("");
+                            setOtherQualBoard("");
+                            setOtherQualYear("");
+                            setOtherQualPct("");
+                            toast.success(`${otherQualType} qualification added`);
+                            void qualificationsQuery.refetch();
+                          } catch (err) {
+                            setOtherQualError(
+                              isApiError(err) ? err.message : "Could not save qualification",
+                            );
+                          }
+                        }}
+                      >
+                        Add {otherQualType} qualification
+                      </Button>
+                    </div>
+                  </div>
 
                   <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
                     <div className="flex items-center justify-between gap-2">
@@ -1146,6 +1346,8 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     type="button"
                     variant="ghost"
                     onClick={() => {
+                      document.cookie =
+                        "atlantic_onboarding_deferred=1; path=/; max-age=86400; SameSite=Lax";
                       /* eslint-disable-next-line @next/next/no-location-assign-relative-destination */
                       window.location.assign("/home");
                     }}
