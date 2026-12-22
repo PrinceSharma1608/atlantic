@@ -462,5 +462,201 @@ export function createTpoAdminHandlers(baseUrl: string) {
         },
       });
     }),
+
+    // TPO: GET & POST /api/tpo/registration-batches/
+    http.get(`${baseUrl}/api/tpo/registration-batches/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({
+        batches: [
+          { batch_year: 2023, enabled: false },
+          { batch_year: 2024, enabled: true },
+        ],
+      });
+    }),
+
+    http.post(`${baseUrl}/api/tpo/registration-batches/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const body = (await request.json().catch(() => ({}))) as {
+        batch_year?: number;
+        enabled?: boolean;
+      };
+      if (!body.batch_year || body.batch_year < 2023 || body.batch_year > 2099) {
+        return HttpResponse.json({ batch_year: "Batch year must be 2023-2099" }, { status: 400 });
+      }
+      return HttpResponse.json({
+        message: "Batch setting updated",
+        batch_year: body.batch_year,
+        enabled: Boolean(body.enabled),
+      });
+    }),
+
+    // TPO: GET, POST, PATCH /api/tpo/semesters/
+    http.get(`${baseUrl}/api/tpo/semesters/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({
+        max_semesters: 8,
+        settings: [
+          { batch_year: 2024, program_id: 1, semester: 1, credits: 20, enabled: true },
+          { batch_year: 2024, program_id: 1, semester: 2, credits: 20, enabled: true },
+          { batch_year: 2024, program_id: 1, semester: 3, credits: 25, enabled: true },
+          { batch_year: 2024, program_id: 1, semester: 4, credits: 24, enabled: true },
+          { batch_year: 2024, program_id: 1, semester: 5, credits: 24, enabled: true },
+          { batch_year: 2024, program_id: 1, semester: 6, credits: 22, enabled: true },
+        ],
+      });
+    }),
+
+    http.post(`${baseUrl}/api/tpo/semesters/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({
+        message: "Semester setting saved",
+        academics_updated: 1,
+      });
+    }),
+
+    http.patch(`${baseUrl}/api/tpo/semesters/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({ message: "Program semester limit updated" });
+    }),
+
+    // TPO: POST /api/tpo/jobs/:jobId/applicants/import/ & placements/import/
+    http.post(`${baseUrl}/api/tpo/jobs/:jobId/applicants/import/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const fd = await request.formData().catch(() => null);
+      const mode = String(fd?.get("mode") ?? "preview");
+      if (mode === "confirm") {
+        return HttpResponse.json({ mode: "confirm", updated_count: 1 });
+      }
+      return HttpResponse.json({
+        mode: "preview",
+        preview_token: "prev_tok_mock_123",
+        counts: { total: 1 },
+        rows: [{ row_number: 2, reg_no: "2400000001", status: "SELECTED" }],
+        rejected_remaining: [],
+      });
+    }),
+
+    http.post(`${baseUrl}/api/tpo/jobs/:jobId/placements/import/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const fd = await request.formData().catch(() => null);
+      const mode = String(fd?.get("mode") ?? "preview");
+      if (mode === "confirm") {
+        return HttpResponse.json({ mode: "confirm", confirmed_count: 1 });
+      }
+      return HttpResponse.json({
+        mode: "preview",
+        preview_token: "prev_place_mock_123",
+        counts: { total: 1 },
+        rows: [{ row_number: 2, reg_no: "2400000001", ctc: 1400000 }],
+      });
+    }),
+
+    // Admin: GET & POST /api/admin/feedback/
+    http.post(`${baseUrl}/api/admin/feedback/`, async ({ request }) => {
+      await mockDelay();
+      const account = findAccountFromAuthHeader(request);
+      if (!account) {
+        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
+      }
+      const raw = (await request.json().catch(() => ({}))) as {
+        type?: "ISSUE" | "FEEDBACK";
+        title?: string;
+        message?: string;
+      };
+      return HttpResponse.json(
+        {
+          feedback_id: Math.floor(10 + Math.random() * 900),
+          type: raw.type ?? "ISSUE",
+          created_at: new Date().toISOString(),
+        },
+        { status: 201 },
+      );
+    }),
+
+    http.get(`${baseUrl}/api/admin/feedback/`, async ({ request }) => {
+      await mockDelay();
+      const account = findAccountFromAuthHeader(request);
+      if (!account) {
+        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
+      }
+      return HttpResponse.json({
+        total: 1,
+        feedback_count: 0,
+        issue_count: 1,
+        has_more: false,
+        limit: 25,
+        offset: 0,
+        items: [
+          {
+            feedback_id: 1,
+            type: "ISSUE",
+            title: "Sample issue",
+            message: "Sample diagnostic report",
+            page_path: "/profile",
+            sender_role: "student",
+            sender_id: "2400000001",
+            created_at: new Date().toISOString(),
+          },
+        ],
+      });
+    }),
+
+    http.get(`${baseUrl}/api/admin/dashboard/`, async ({ request }) => {
+      await mockDelay();
+      const account = findAccountFromAuthHeader(request);
+      if (!account) {
+        return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
+      }
+      return HttpResponse.json({
+        generated_at: new Date().toISOString(),
+        registrations: {
+          total: 50,
+          students: {
+            total: 45,
+            active: 44,
+            inactive: 1,
+            verified_active_with_cgpa: 38,
+            new_last_7_days: 5,
+          },
+          staff: {
+            total: 5,
+            tpo: 3,
+            hod: 1,
+            admin: 1,
+            pending_role_selection: 0,
+          },
+        },
+        recruitment: {
+          total_jobs: 4,
+          jobs_by_status: { PUBLISHED: 3, DRAFT: 1 },
+          open_jobs: 3,
+          total_applications: 12,
+          selections_awaiting_confirmation: 1,
+          pending_profile_corrections: 1,
+          placed_students: 2,
+          confirmed_offers: 2,
+          placement_rate: 4.5,
+        },
+        feedback_summary: {
+          total: 1,
+          feedback: 0,
+          issues: 1,
+        },
+      });
+    }),
   ];
 }

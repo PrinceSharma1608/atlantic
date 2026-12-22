@@ -1,9 +1,11 @@
 export type Role = "student" | "tpo";
+export type StaffRole = "TPO" | "HoD" | "HOD" | "Admin";
 
 export interface User {
   id: string | number;
   email: string;
   role: Role;
+  staffRole?: StaffRole | null;
   fullName: string;
   mustChangePassword: boolean;
   onboardingStep: number;
@@ -46,6 +48,11 @@ export interface EligibilityCriteriaConfig {
   maxEducationGapYears?: number;
   allowLateralEntry?: boolean;
   allowPlacedStudents?: boolean;
+  allowUnverifiedStudents?: boolean;
+  requireVerifiedProfile?: boolean;
+  requireVerifiedCgpa?: boolean;
+  requireVerifiedDocuments?: boolean;
+  requireResume?: boolean;
   placementRule?: PlacementRuleConfig;
 }
 
@@ -336,13 +343,16 @@ export interface AcademicDetails {
   admissionYear: number | null;
   graduationYear: number | null;
   cgpa: number | string | null;
-  activeBacklogs: number;
-  totalBacklogs: number;
-  lateralEntry: boolean;
-  educationGapYears: number;
+  calculatedCgpa?: number | string | null;
+  officialCgpa?: number | string | null;
+  activeBacklogs: number | null;
+  totalBacklogs: number | null;
+  lateralEntry: boolean | null;
+  educationGapYears: number | null;
   profileVerified: number;
   verifiedAt: string | null;
   semesterResults: AcademicSemesterResult[];
+  availableSemesters?: Array<{ semester: number; credits: number | string; enabled?: boolean }>;
 }
 
 export interface DegreeOption {
@@ -360,6 +370,7 @@ export interface ProgramOption {
   mode: string;
   degreeCode: string;
   degreeName: string;
+  maxSemesters?: number;
 }
 
 export type QualificationType =
@@ -638,6 +649,9 @@ export interface MyApplicationSummary {
   editClosesAt: string | null;
   canEdit: boolean;
   canWithdraw: boolean;
+  canDeclineOffer?: boolean;
+  advertisedCtc?: number | null;
+  confirmedCtc?: number | null;
   pendingUpdatesCount: number;
 }
 
@@ -763,6 +777,8 @@ export interface TpoReportFilters {
   max_ctc?: number;
   from_date?: string;
   to_date?: string;
+  date_from?: string;
+  date_to?: string;
   profile_verified?: number;
 }
 
@@ -896,4 +912,134 @@ export interface TpoDashboardV2 {
     twoOffers: number;
     threeOrMoreOffers: number;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Disha Story Complete Flows (Files, Notifications, Batches, Semesters, Imports, App Admin)
+// ---------------------------------------------------------------------------
+
+export interface FileRecordItem {
+  fileId: number;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadedAt: string;
+  downloadUrl?: string | null;
+  url?: string | null;
+  expiresIn?: number;
+}
+
+export interface StudentNotificationItem {
+  notificationId: number;
+  type: string;
+  title: string;
+  message: string;
+  createdAt: string;
+  jobId?: number | null;
+}
+
+export interface StudentNotificationsResponse {
+  notifications: StudentNotificationItem[];
+  hasMore: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface RegistrationBatchItem {
+  batchYear: number;
+  enabled: boolean;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface SemesterSettingItem {
+  batchYear: number;
+  programId: number;
+  semester: number;
+  credits: number | string;
+  enabled: boolean;
+}
+
+export interface SemesterSettingsResponse {
+  maxSemesters?: number;
+  settings: SemesterSettingItem[];
+}
+
+export interface ExcelImportPreviewRow {
+  rowNumber: number;
+  regNo: string;
+  status?: string;
+  roundId?: number | null;
+  ctc?: number | null;
+  stipend?: number | null;
+  errors?: string[];
+}
+
+export interface ExcelImportPreviewResponse {
+  mode: "preview" | "confirm";
+  previewToken?: string;
+  counts?: Record<string, number>;
+  rows?: ExcelImportPreviewRow[];
+  rejectedRemaining?: string[];
+  errors?: Array<{ row: number; message: string }>;
+  updatedCount?: number;
+  confirmedCount?: number;
+}
+
+export interface AdminDashboardResponse {
+  generatedAt: string;
+  registrations: {
+    total: number;
+    students: {
+      total: number;
+      active: number;
+      inactive: number;
+      verifiedActiveWithCgpa: number;
+      newLast7Days: number;
+    };
+    staff: {
+      total: number;
+      tpo: number;
+      hod: number;
+      admin: number;
+      pendingRoleSelection: number;
+    };
+  };
+  recruitment: {
+    totalJobs: number;
+    jobsByStatus: Record<string, number>;
+    openJobs: number;
+    totalApplications: number;
+    selectionsAwaitingConfirmation: number;
+    pendingProfileCorrections: number;
+    placedStudents: number;
+    confirmedOffers: number;
+    placementRate: number;
+  };
+  feedbackSummary: {
+    total: number;
+    feedback: number;
+    issues: number;
+  };
+}
+
+export interface AdminFeedbackItem {
+  feedbackId: number;
+  type: "ISSUE" | "FEEDBACK";
+  title: string;
+  message: string;
+  pagePath: string | null;
+  senderRole: string;
+  senderId: string;
+  createdAt: string;
+}
+
+export interface AdminFeedbackInboxResponse {
+  total: number;
+  feedbackCount: number;
+  issueCount: number;
+  hasMore: boolean;
+  limit: number;
+  offset: number;
+  items: AdminFeedbackItem[];
 }

@@ -2,14 +2,15 @@ import { publicEnv } from "./env";
 
 /**
  * Single source of truth for real-vs-mocked backend capabilities in MUJ ATLANTIC.
- * Aligned with docs/FRONTEND_INTEGRATION_GUIDE.md (origin/main 9dbc21a).
+ * Aligned with Disha Story.txt + origin/main (atlan/urls.py).
  */
 export const capabilities = {
   realMode: !publicEnv.useMocks,
   mockModules: publicEnv.useMocks,
 
-  // Real Sprint 01/02/03 & Guide v2 backend endpoints
+  // Real backend endpoints (Accounts, Biodata, Files, Notifications, Placements, TPO, Dash, Admin)
   authPublic: true,
+  staffRoleSelection: true,
   biodataPersonal: true,
   biodataAcademic: true,
   biodataQualifications: true,
@@ -24,6 +25,7 @@ export const capabilities = {
   studentApplicationUpdates: true,
   studentPlacements: true,
   studentDashboard: true,
+  notificationsFeed: true,
   tpoJobs: true,
   tpoCreateJob: true,
   tpoManageJob: true,
@@ -31,19 +33,26 @@ export const capabilities = {
   tpoApplicants: true,
   tpoJobUpdates: true,
   tpoPlacements: true,
+  tpoExcelImports: true,
+  tpoBatchesAndSemesters: true,
   tpoCorrections: true,
   tpoReports: true,
   tpoAnnouncements: true,
   tpoDashboard: true,
+  appAdminPortal: true,
   editAllowed: true,
   forcedFirstLoginChange: true,
 
-  // Gated / Mock-only modules
-  fileManager: publicEnv.useMocks || publicEnv.fileManagerReady,
-  sensitiveIdentityEdit: publicEnv.useMocks,
-  maxSgpaSemester: publicEnv.useMocks ? 8 : 5,
+  // Files & Aadhaar/PAN are now live on the backend (with optional E2E test override)
+  fileManager:
+    process.env.NEXT_PUBLIC_FORCE_DISABLE_FILE_MANAGER === "true"
+      ? false
+      : true,
+  sensitiveIdentityEdit: true,
+  maxSgpaSemester: 20,
   jwtRefresh: false,
-  notificationsFeed: publicEnv.useMocks,
+
+  // Mock-only legacy modules (hidden in real mode)
   cgpaExcelImport: publicEnv.useMocks,
   calendarModule: publicEnv.useMocks,
   supportTicketsModule: publicEnv.useMocks,

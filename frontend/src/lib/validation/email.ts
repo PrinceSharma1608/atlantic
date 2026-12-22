@@ -16,3 +16,16 @@ export const loginEmailSchema = z
   .trim()
   .toLowerCase()
   .email("Enter a valid email address");
+
+export const STAFF_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@jaipur\.manipal\.edu$/i;
+export const MULTI_BATCH_STUDENT_REGEX = /^[A-Za-z]+\.2[3-9]\d{8}@muj\.manipal\.edu$/i;
+
+/** Combined signup validator: students (batches >= 2023) and staff (@jaipur.manipal.edu). */
+export const signupEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(
+    (val) => MULTI_BATCH_STUDENT_REGEX.test(val) || STAFF_EMAIL_REGEX.test(val),
+    "Use your MUJ student email (name.24XXXXXXXX@muj.manipal.edu) or staff email (@jaipur.manipal.edu)",
+  );

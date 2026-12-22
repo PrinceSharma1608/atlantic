@@ -1,7 +1,7 @@
 import { delay, HttpResponse, http } from "msw";
 import { OTP_MAX_ATTEMPTS } from "@/lib/config/constants";
 import { decodeJwtPayload } from "@/lib/auth/jwt";
-import { STUDENT_EMAIL_REGEX } from "@/lib/validation/email";
+import { STAFF_EMAIL_REGEX, STUDENT_EMAIL_REGEX } from "@/lib/validation/email";
 import { getMockDb, type MockAccount } from "@/mocks/data/seed";
 
 function encodeBase64Url(obj: object): string {
@@ -52,14 +52,16 @@ export function createAccountHandlers(baseUrl: string) {
   return [
     http.post(`${baseUrl}/api/accounts/signup/`, async ({ request }) => {
       await mockDelay();
-      const body = (await request.json().catch(() => ({}))) as { email?: string };
+      const body = (await request.json().catch(() => ({}))) as { email?: string; name?: string };
       const email = (body.email ?? "").trim().toLowerCase();
 
       if (email.startsWith("fail.")) {
         return HttpResponse.json({ message: "Failed to send password" }, { status: 503 });
       }
-      if (!email || !STUDENT_EMAIL_REGEX.test(email)) {
-        return HttpResponse.json({ message: "Invalid MUJ student email" }, { status: 400 });
+      const isStudent = STUDENT_EMAIL_REGEX.test(email);
+      const isStaff = STAFF_EMAIL_REGEX.test(email);
+      if (!email || (!isStudent && !isStaff)) {
+        return HttpResponse.json({ message: "Invalid MUJ email" }, { status: 400 });
       }
 
       const db = getMockDb();
@@ -68,14 +70,14 @@ export function createAccountHandlers(baseUrl: string) {
       }
 
       db.accounts.push({
-        id: extractRegNoFromEmail(email),
+        id: isStaff ? String(db.accounts.length + 100) : extractRegNoFromEmail(email),
         email,
         password: "TempPassword@1",
-        role: "student",
-        full_name: "",
+        role: isStaff ? "tpo" : "student",
+        full_name: isStaff && body.name?.trim() ? body.name.trim() : "",
         must_change_password: true,
-        onboarding_step: 0,
-        onboarding_complete: false,
+        onboarding_step: isStaff ? 3 : 0,
+        onboarding_complete: isStaff,
       });
 
       return HttpResponse.json({ message: "Password sent successfully" }, { status: 200 });
@@ -254,6 +256,36 @@ export function createAccountHandlers(baseUrl: string) {
           first_login: false,
           password_change_required: false,
           role: account.role,
+        },
+        { status: 200 },
+      );
+    }),
+
+    http.post(`${baseUrl}/api/accounts/select-role/`, async ({ request }) => {
+      await mockDelay();
+      const body = (await request.json().catch(() => ({}))) as {
+        role_selection_token?: string;
+        role?: string;
+      };
+      if (!body.role_selection_token || (body.role !== "TPO" && body.role !== "HOD")) {
+        return HttpResponse.json({ message: "Invalid role selection" }, { status: 400 });
+      }
+      const staffRole = body.role === "HOD" ? "HoD" : "TPO";
+      const now = Math.floor(Date.now() / 1000);
+      const header = encodeBase64Url({ alg: "HS256", typ: "JWT" });
+      const payload = encodeBase64Url({
+        user_id: 900,
+        role: "tpo",
+        staff_role: staffRole,
+        iat: now,
+        exp: now + 3600,
+      });
+      return HttpResponse.json(
+        {
+          token: `${header}.${payload}.mock-signature`,
+          role: "tpo",
+          staff_role: staffRole,
+          role_selection_required: false,
         },
         { status: 200 },
       );

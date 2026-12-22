@@ -13,11 +13,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RESEND_COOLDOWN_SECONDS } from "@/lib/config/constants";
 import { useCountdown } from "@/hooks/use-countdown";
-import { emailSchema } from "@/lib/validation/email";
+import { signupEmailSchema, STAFF_EMAIL_REGEX } from "@/lib/validation/email";
 import { isApiError, useSignupMutation } from "@/features/auth/hooks/use-auth";
 
 const signupFormSchema = z.object({
-  email: emailSchema,
+  email: signupEmailSchema,
+  name: z.string().trim().max(150).optional(),
 });
 
 type SignupFormValues = z.infer<typeof signupFormSchema>;
@@ -32,6 +33,8 @@ export function SignupForm() {
     null,
   );
 
+  const [isStaffEmail, setIsStaffEmail] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -40,14 +43,17 @@ export function SignupForm() {
     resolver: zodResolver(signupFormSchema),
     mode: "onBlur",
     reValidateMode: "onChange",
-    defaultValues: { email: "" },
+    defaultValues: { email: "", name: "" },
   });
 
-  const submitSignup = async (email: string) => {
+  const submitSignup = async (email: string, name?: string) => {
     setConflictEmail(null);
     setServerError(null);
     try {
-      await signup.mutateAsync({ email });
+      await signup.mutateAsync({
+        email,
+        ...(name && name.trim() ? { name: name.trim() } : {}),
+      });
       setSentEmail(email);
       cooldown.reset(RESEND_COOLDOWN_SECONDS);
     } catch (error) {
@@ -167,9 +173,13 @@ export function SignupForm() {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit((vals) => submitSignup(vals.email))} className="space-y-4" noValidate>
+      <form
+        onSubmit={handleSubmit((vals) => submitSignup(vals.email, vals.name))}
+        className="space-y-4"
+        noValidate
+      >
         <div className="space-y-1.5">
-          <Label htmlFor="signup-email">MUJ Student Email</Label>
+          <Label htmlFor="signup-email">MUJ Email (Student or Staff)</Label>
           <div className="relative">
             <Mail
               className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -184,11 +194,27 @@ export function SignupForm() {
               aria-invalid={errors.email ? "true" : undefined}
               aria-describedby={errors.email ? "signup-email-error" : "signup-email-hint"}
               className="pl-10"
-              {...register("email")}
+              {...register("email", {
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                  setIsStaffEmail(STAFF_EMAIL_REGEX.test(e.target.value.trim()));
+                },
+              })}
             />
           </div>
+          {isStaffEmail ? (
+            <div className="mt-3 space-y-1.5">
+              <Label htmlFor="signup-name">Full name (optional for staff)</Label>
+              <Input
+                id="signup-name"
+                type="text"
+                placeholder="e.g. Dr. Priya Sharma"
+                {...register("name")}
+              />
+            </div>
+          ) : null}
           <p id="signup-email-hint" className="text-xs text-muted-foreground">
-            Format: <span className="font-mono">name.24XXXXXXXX@muj.manipal.edu</span>
+            Students: <span className="font-mono">name.24XXXXXXXX@muj.manipal.edu</span> · Staff:{" "}
+            <span className="font-mono">name@jaipur.manipal.edu</span>
           </p>
           {errors.email ? (
             <p id="signup-email-error" role="alert" className="text-xs font-medium text-danger">

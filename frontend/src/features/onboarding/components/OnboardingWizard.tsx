@@ -1146,8 +1146,8 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     type="button"
                     variant="ghost"
                     onClick={() => {
-                      router.push("/home");
-                      router.refresh();
+                      /* eslint-disable-next-line @next/next/no-location-assign-relative-destination */
+                      window.location.assign("/home");
                     }}
                   >
                     Finish later
@@ -1157,8 +1157,8 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     disabled={capabilities.fileManager && !docsReady}
                     onClick={() => {
                       toast.success("Welcome to MUJ ATLANTIC!");
-                      router.push("/home");
-                      router.refresh();
+                      /* eslint-disable-next-line @next/next/no-location-assign-relative-destination */
+                      window.location.assign("/home");
                     }}
                   >
                     Complete onboarding

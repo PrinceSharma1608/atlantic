@@ -20,6 +20,8 @@ export function TpoReportsView() {
   const [minCgpa, setMinCgpa] = useState("");
   const [maxCgpa, setMaxCgpa] = useState("");
   const [batch, setBatch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [groupBy, setGroupBy] = useState("");
   const [report, setReport] = useState<TpoReportResponse | null>(null);
 
@@ -32,6 +34,8 @@ export function TpoReportsView() {
     if (minCgpa.trim()) filters.min_cgpa = Number(minCgpa);
     if (maxCgpa.trim()) filters.max_cgpa = Number(maxCgpa);
     if (batch.trim()) filters.batch = Number(batch);
+    if (dateFrom) filters.date_from = dateFrom;
+    if (dateTo) filters.date_to = dateTo;
 
     try {
       const res = await reportMutation.mutateAsync({
@@ -161,6 +165,27 @@ export function TpoReportsView() {
                   <option value="program">Program</option>
                   <option value="batch">Batch</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="rep-date-from">Placed from</Label>
+                <Input
+                  id="rep-date-from"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="rep-date-to">Placed to</Label>
+                <Input
+                  id="rep-date-to"
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                />
               </div>
             </div>
 

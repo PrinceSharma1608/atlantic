@@ -58,10 +58,10 @@ describe("Phase 1 auth forms (realigned)", () => {
 
     renderAuth(<SignupForm />);
 
-    const emailInput = screen.getByLabelText("MUJ Student Email");
+    const emailInput = screen.getByLabelText("MUJ Email (Student or Staff)");
     await user.type(emailInput, "invalid@gmail.com");
     await user.tab();
-    expect(await screen.findByText(/Use your MUJ email/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Use your MUJ student email/i)).toBeInTheDocument();
 
     // 409 conflict
     await user.clear(emailInput);

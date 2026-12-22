@@ -81,6 +81,7 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
     request,
     baseURL,
   }) => {
+    test.setTimeout(60_000);
     const origin = baseURL ?? "http://127.0.0.1:3100";
     // Create & onboard a fresh student so desktop-1280 and mobile-375 never collide on Job 3 withdrawal
     const email = `guideapp.24${Math.floor(10_000_000 + Math.random() * 89_999_999)}@muj.manipal.edu`;

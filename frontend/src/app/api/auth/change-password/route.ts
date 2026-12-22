@@ -18,7 +18,12 @@ interface ChangePasswordBackendResponse {
   token?: string;
   first_login?: boolean;
   password_change_required?: boolean;
+  role_selection_required?: boolean;
+  role_selection_token?: string;
+  available_roles?: string[];
+  expires_in?: number;
   role?: "student" | "tpo";
+  staff_role?: "TPO" | "HoD" | "HOD" | "Admin" | null;
 }
 
 export async function POST(request: NextRequest) {
@@ -86,6 +91,23 @@ export async function POST(request: NextRequest) {
     }
 
     const data = (await res.json()) as ChangePasswordBackendResponse;
+
+    if (data.role_selection_required && data.role_selection_token) {
+      const roleSelectionRes = NextResponse.json(
+        {
+          message: data.message ?? "Password updated. Select your staff role to continue.",
+          role_selection_required: true,
+          role_selection_token: data.role_selection_token,
+          available_roles: data.available_roles ?? ["TPO", "HOD"],
+          expires_in: data.expires_in ?? 600,
+          role: data.role ?? "tpo",
+        },
+        { status: 200 },
+      );
+      roleSelectionRes.headers.set("X-Request-Id", requestId);
+      return roleSelectionRes;
+    }
+
     const newToken = data.token;
     const resolved = newToken ? await resolveUserFromToken(newToken, requestId) : null;
 
@@ -98,6 +120,7 @@ export async function POST(request: NextRequest) {
                 id: resolved.user.id,
                 email: resolved.user.email,
                 role: resolved.user.role,
+                staff_role: resolved.user.staffRole ?? null,
                 full_name: resolved.user.fullName,
                 must_change_password: resolved.user.mustChangePassword,
                 onboarding_step: resolved.user.onboardingStep,

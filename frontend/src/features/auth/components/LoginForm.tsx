@@ -56,6 +56,11 @@ export function LoginForm() {
         router.refresh();
         return;
       }
+      if (result.roleSelectionRequired) {
+        router.replace("/select-role");
+        router.refresh();
+        return;
+      }
       if (result.user) {
         const target = resolvePostLoginRoute(result.user, nextParam);
         router.replace(target);

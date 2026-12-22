@@ -155,6 +155,17 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                     </Link>
                   </li>
                 ))}
+                {!capabilities.fileManager ? (
+                  <li>
+                    <Link
+                      href="/profile#qualifications"
+                      className="flex min-h-10 items-center gap-2 rounded-sm border border-dashed border-border bg-surface/60 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40"
+                    >
+                      <Circle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>Documents &amp; marksheets (pending · coming soon)</span>
+                    </Link>
+                  </li>
+                ) : null}
               </ul>
             </CardContent>
           </Card>

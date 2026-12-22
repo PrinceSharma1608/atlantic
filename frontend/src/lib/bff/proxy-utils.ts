@@ -14,7 +14,12 @@ import { getSafeErrorMessage } from "@/lib/api/errors";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const ALLOWED_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const UPLOAD_PATH_PREFIXES = ["/files", "/admin/imports/academics"];
+const UPLOAD_PATH_PREFIXES = [
+  "/api/files",
+  "/api/biodata/resumes/upload",
+  "/files",
+  "/admin/imports/academics",
+];
 
 export function generateRequestId(): string {
   return crypto.randomUUID().slice(0, 12);
@@ -129,7 +134,7 @@ export function validateBffMutation(
 }
 
 export function isUploadRoute(path: string): boolean {
-  return UPLOAD_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+  return UPLOAD_PATH_PREFIXES.some((prefix) => path.startsWith(prefix)) || path.includes("/import");
 }
 
 /** Read and enforce request body size limits before forwarding to backend. */
@@ -144,9 +149,13 @@ export async function readBoundedBody(
 
   const contentType = request.headers.get("content-type");
   const isMultipart = allowMultipart && (contentType ?? "").toLowerCase().includes("multipart/form-data");
-  const isImportUpload = request.nextUrl.pathname.includes("/admin/imports");
+  const isFiveMibUpload =
+    request.nextUrl.pathname.includes("/admin/imports") ||
+    request.nextUrl.pathname.includes("/api/files") ||
+    request.nextUrl.pathname.includes("/resumes/upload") ||
+    request.nextUrl.pathname.includes("/import");
   const maxBytes = isMultipart
-    ? (isImportUpload ? MAX_IMPORT_BYTES : MAX_RESUME_BYTES) + 64 * 1024
+    ? (isFiveMibUpload ? MAX_IMPORT_BYTES : MAX_RESUME_BYTES) + 64 * 1024
     : MAX_JSON_BODY_BYTES;
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");

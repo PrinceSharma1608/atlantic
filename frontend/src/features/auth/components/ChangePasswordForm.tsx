@@ -84,6 +84,12 @@ export function ChangePasswordForm() {
             newPassword: values.newPassword,
           });
 
+      if (isChallengeMode && result.roleSelectionRequired) {
+        router.replace("/select-role");
+        router.refresh();
+        return;
+      }
+
       if (isChallengeMode && result.user) {
         const target = resolvePostLoginRoute(result.user);
         router.replace(target);

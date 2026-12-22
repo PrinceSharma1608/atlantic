@@ -43,13 +43,16 @@ export function sanitizeNextPath(
 
 /** Determine destination route after authentication from user flags and safe `next`. */
 export function resolvePostLoginRoute(
-  user: Pick<User, "role" | "mustChangePassword" | "onboardingComplete">,
+  user: Pick<User, "role" | "staffRole" | "mustChangePassword" | "onboardingComplete">,
   nextParam?: string | null,
 ): string {
   if (user.mustChangePassword) {
     return "/change-password";
   }
   if (user.role === "tpo") {
+    if (user.staffRole === "Admin") {
+      return sanitizeNextPath(nextParam, "/app-admin");
+    }
     return sanitizeNextPath(nextParam, "/admin/dashboard");
   }
   if (!user.onboardingComplete) {

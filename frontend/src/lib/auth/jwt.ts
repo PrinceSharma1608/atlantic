@@ -1,4 +1,4 @@
-import type { Role, User } from "@/types/domain";
+import type { Role, StaffRole, User } from "@/types/domain";
 import { DEFAULT_COOKIE_MAX_AGE_SECONDS } from "@/lib/config/constants";
 
 export interface JwtClaims {
@@ -7,6 +7,7 @@ export interface JwtClaims {
   user_id?: string | number;
   sub?: string | number;
   role?: Role;
+  staff_role?: StaffRole | null;
   email?: string;
   full_name?: string;
   must_change_password?: boolean;
@@ -72,6 +73,7 @@ export function userFromJwtClaims(claims: JwtClaims): User {
     id: rawId,
     email: claims.email ?? "",
     role: claims.role === "tpo" ? "tpo" : "student",
+    staffRole: claims.staff_role ?? null,
     fullName: claims.full_name ?? "",
     mustChangePassword: Boolean(claims.must_change_password),
     onboardingStep: typeof claims.onboarding_step === "number" ? claims.onboarding_step : 0,

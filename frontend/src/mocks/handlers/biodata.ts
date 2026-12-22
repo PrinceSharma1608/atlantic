@@ -83,6 +83,19 @@ export function createBiodataHandlers(baseUrl: string) {
         updatedFields.push(field);
       };
 
+      const acceptEditable = (
+        field: keyof typeof scoped.personal,
+        validate: (val: unknown) => string,
+      ) => {
+        if (!(field in raw)) return;
+        if (raw[field] === null || raw[field] === undefined) return;
+        const nextVal = validate(raw[field]);
+        if (scoped.personal[field] !== nextVal) {
+          pendingUpdates[field] = nextVal;
+          updatedFields.push(field);
+        }
+      };
+
       try {
         acceptNullOnly("name", (v) => {
           if (typeof v !== "string" || !v.trim() || v.trim().length > 150) {
@@ -90,19 +103,19 @@ export function createBiodataHandlers(baseUrl: string) {
           }
           return v.trim();
         });
-        acceptNullOnly("personal_email", (v) => {
+        acceptEditable("personal_email", (v) => {
           if (typeof v !== "string" || v.trim().length > 254 || !emailRegex.test(v.trim())) {
             throw { personal_email: "Invalid email format" };
           }
           return v.trim();
         });
-        acceptNullOnly("phone_no", (v) => {
+        acceptEditable("phone_no", (v) => {
           if (typeof v !== "string" || !phoneRegex.test(v.trim())) {
             throw { phone_no: "Invalid format" };
           }
           return v.trim();
         });
-        acceptNullOnly("whatsapp_no", (v) => {
+        acceptEditable("whatsapp_no", (v) => {
           if (typeof v !== "string" || !phoneRegex.test(v.trim())) {
             throw { whatsapp_no: "Invalid format" };
           }
@@ -586,7 +599,143 @@ export function createBiodataHandlers(baseUrl: string) {
       });
     }),
 
-    // Proposed File Manager mock endpoint (active when NEXT_PUBLIC_USE_MOCKS=true)
+    http.post(`${baseUrl}/api/biodata/resumes/upload/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const formData = await request.formData().catch(() => null);
+      const uploadedList = [
+        ...(formData?.getAll("files") ?? []),
+        ...(formData?.getAll("file") ?? []),
+      ].filter((f): f is File => f instanceof File);
+
+      if (uploadedList.length === 0) {
+        return HttpResponse.json({ files: "Please attach at least one PDF resume" }, { status: 400 });
+      }
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      const attachedIds: number[] = [];
+      for (const uploaded of uploadedList) {
+        const nextId = Math.max(10, ...scoped.files.map((f) => f.file_id)) + 1;
+        const record = {
+          file_id: nextId,
+          file_name: uploaded.name,
+          file_type: uploaded.type || "application/pdf",
+          file_size: uploaded.size || 1024,
+          uploaded_at: new Date().toISOString(),
+        };
+        scoped.files.push(record);
+        scoped.resumes.push(record);
+        attachedIds.push(nextId);
+      }
+      return HttpResponse.json(
+        { message: "Resumes uploaded", attached_files: attachedIds },
+        { status: 201 },
+      );
+    }),
+
+    http.delete(`${baseUrl}/api/biodata/resumes/:fileId/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const fid = Number(params.fileId);
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      const before = scoped.resumes.length;
+      scoped.resumes = scoped.resumes.filter((r) => r.file_id !== fid);
+      if (scoped.resumes.length === before) {
+        return HttpResponse.json({ detail: "Resume not found" }, { status: 404 });
+      }
+      const usedInQual = scoped.qualifications.some((q) =>
+        q.documents.some((d) => d.file_id === fid),
+      );
+      if (!usedInQual) {
+        scoped.files = scoped.files.filter((f) => f.file_id !== fid);
+      }
+      return HttpResponse.json({
+        message: "Resume removed",
+        file_id: fid,
+        file_record_deleted: !usedInQual,
+      });
+    }),
+
+    http.get(`${baseUrl}/api/files/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      return HttpResponse.json([...scoped.files].reverse());
+    }),
+
+    http.post(`${baseUrl}/api/files/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const formData = await request.formData().catch(() => null);
+      const uploaded = formData?.get("file");
+      if (!(uploaded instanceof File)) {
+        return HttpResponse.json({ file: "Please attach a file" }, { status: 400 });
+      }
+      if (uploaded.size > MAX_IMPORT_BYTES) {
+        return HttpResponse.json({ file: "File exceeds maximum allowed size" }, { status: 413 });
+      }
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      const nextId = Math.max(10, ...scoped.files.map((f) => f.file_id)) + 1;
+      const record = {
+        file_id: nextId,
+        file_name: uploaded.name,
+        file_type: uploaded.type || "application/pdf",
+        file_size: uploaded.size || 1024,
+        uploaded_at: new Date().toISOString(),
+      };
+      scoped.files.push(record);
+      return HttpResponse.json(record, { status: 201 });
+    }),
+
+    http.get(`${baseUrl}/api/files/:fileId/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const fid = Number(params.fileId);
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      const found = scoped.files.find((f) => f.file_id === fid);
+      if (!found) {
+        return HttpResponse.json({ detail: "File not found" }, { status: 404 });
+      }
+      return HttpResponse.json({
+        ...found,
+        url: `https://example.invalid/presigned/${fid}`,
+        expires_in: 300,
+      });
+    }),
+
+    http.delete(`${baseUrl}/api/files/:fileId/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const fid = Number(params.fileId);
+      const scoped = getScopedStudentState(getMockDb(), auth.account);
+      scoped.files = scoped.files.filter((f) => f.file_id !== fid);
+      return HttpResponse.json({ message: "File deleted", file_id: fid });
+    }),
+
+    http.get(`${baseUrl}/api/notifications/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const db = getMockDb();
+      const items = db.notifications.map((n) => ({
+        notification_id: n.id,
+        type: n.kind.toUpperCase(),
+        title: n.title,
+        message: n.body,
+        created_at: n.created_at,
+      }));
+      return HttpResponse.json({
+        notifications: items,
+        has_more: false,
+      });
+    }),
+
+    // Proposed File Manager mock endpoint (legacy alias)
     http.post(`${baseUrl}/files/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);

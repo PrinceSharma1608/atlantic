@@ -10,10 +10,9 @@ import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/ui/FileDropzone";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import {
-  useDeleteResumeMutation,
+  useDeleteResumeWithFileMutation,
   useResumesQuery,
-  useSaveResumeMutation,
-  useUploadFileMutation,
+  useUploadResumesMutation,
 } from "@/features/profile/hooks/use-profile";
 import { isApiError } from "@/lib/api/errors";
 import { capabilities } from "@/lib/config/capabilities";
@@ -23,9 +22,8 @@ import { ResumeCard } from "./ResumeCard";
 /** Sprint 02 resume management section backed by /biodata/resumes/ and gated /files/. */
 export function ResumeSection() {
   const resumes = useResumesQuery();
-  const uploadFile = useUploadFileMutation();
-  const saveResume = useSaveResumeMutation();
-  const deleteResume = useDeleteResumeMutation();
+  const uploadResumes = useUploadResumesMutation();
+  const deleteResume = useDeleteResumeWithFileMutation();
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -33,8 +31,7 @@ export function ResumeSection() {
   const handleUpload = async () => {
     if (!selectedFile || !capabilities.fileManager) return;
     try {
-      const uploaded = await uploadFile.mutateAsync(selectedFile);
-      await saveResume.mutateAsync([uploaded.fileId]);
+      await uploadResumes.mutateAsync([selectedFile]);
       toast.success("Resume uploaded", `${selectedFile.name} is attached to your profile.`);
       setSelectedFile(null);
       setUploadOpen(false);
@@ -128,14 +125,14 @@ export function ResumeSection() {
             file={selectedFile}
             onFileChange={setSelectedFile}
             maxBytes={MAX_RESUME_BYTES}
-            disabled={uploadFile.isPending || saveResume.isPending}
+            disabled={uploadResumes.isPending}
           />
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setUploadOpen(false)}
-              disabled={uploadFile.isPending || saveResume.isPending}
+              disabled={uploadResumes.isPending}
             >
               Cancel
             </Button>
@@ -143,7 +140,7 @@ export function ResumeSection() {
               type="button"
               onClick={() => void handleUpload()}
               disabled={!selectedFile}
-              loading={uploadFile.isPending || saveResume.isPending}
+              loading={uploadResumes.isPending}
             >
               Upload
             </Button>
