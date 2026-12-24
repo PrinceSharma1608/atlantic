@@ -74,8 +74,8 @@ export function TpoAnnouncementsView() {
       <div className="border-border bg-surface-muted/50 text-muted-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-xs">
         <Info className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          Announcements are stored in the database (`POST /api/tpo/announcements/`). Student feed,
-          email, and push delivery are not yet enabled on the backend.
+          Recipients can read notices in Announcements and Notifications. Email and push alerts are
+          unavailable.
         </span>
       </div>
 

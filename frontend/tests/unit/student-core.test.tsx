@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MotionConfig } from "framer-motion";
@@ -54,24 +55,26 @@ describe("Phase 2 domain components", () => {
     expect(screen.getByText("HR Discussion")).toBeInTheDocument();
   });
 
-  it("renders Sprint 02 ResumeCard with file metadata, disabled Coming soon download, and delete button", () => {
+  it("renders Sprint 02 ResumeCard with file metadata, open resume action, and delete button", () => {
     render(
       <MotionConfig reducedMotion="always">
-        <ResumeCard
-          resume={{
-            fileId: 1,
-            fileName: "Resume_Prince.pdf",
-            fileType: "application/pdf",
-            fileSize: 184_000,
-            uploadedAt: "2026-12-01T10:00:00Z",
-          }}
-          onDelete={vi.fn()}
-        />
+        <QueryClientProvider client={new QueryClient()}>
+          <ResumeCard
+            resume={{
+              fileId: 1,
+              fileName: "Resume_Prince.pdf",
+              fileType: "application/pdf",
+              fileSize: 184_000,
+              uploadedAt: "2026-12-01T10:00:00Z",
+            }}
+            onDelete={vi.fn()}
+          />
+        </QueryClientProvider>
       </MotionConfig>,
     );
 
     expect(screen.getByText("Resume_Prince.pdf")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Coming soon/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Open resume/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Delete Resume_Prince\.pdf/i })).toBeEnabled();
   });
 });

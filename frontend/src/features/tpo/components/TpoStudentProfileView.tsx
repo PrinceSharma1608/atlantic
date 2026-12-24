@@ -1,4 +1,7 @@
 "use client";
+import {apiFetch} from "@/lib/api/client";
+import {API_ROUTES} from "@/lib/api/routes";
+import { Flyer } from "@/components/feedback/Flyer";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -37,9 +40,11 @@ export function TpoStudentProfileView({ regNo, requestId }: { regNo: string; req
   if (requestId && !activeRequest)
     return (
       <p>
-        {requestsQuery.isPending
-          ? "Loading request…"
-          : "Request unavailable. Return to corrections and retry."}
+        {requestsQuery.isPending ? (
+          <Flyer compact />
+        ) : (
+          "Request unavailable. Return to corrections and retry."
+        )}
       </p>
     );
 
@@ -168,18 +173,27 @@ export function TpoStudentProfileView({ regNo, requestId }: { regNo: string; req
                 <p className="font-medium">{profile.personal?.phoneNo ?? "—"}</p>
               </div>
               <div>
-                <p className="text-muted-foreground text-xs">Official CGPA</p>
+                <p className="text-muted-foreground text-xs">Effective CGPA</p>
                 <p className="font-medium tabular-nums">{formatDecimal(profile.academic?.cgpa)}</p>
               </div>
               <div>
                 <p className="text-muted-foreground text-xs">Active / Total Backlogs</p>
                 <p className="font-medium tabular-nums">
-                  {profile.academic?.activeBacklogs ?? 0} / {profile.academic?.totalBacklogs ?? 0}
+                  {profile.academic?.activeBacklogs ?? "—"} /{" "}
+                  {profile.academic?.totalBacklogs ?? "—"}
                 </p>
               </div>
             </div>
             <div className="border-border border-t pt-2">
               <p className="text-muted-foreground mb-1.5 text-xs font-semibold">Semester SGPAs</p>
+              <p className="text-sm">
+                {profile.academic?.degreeName} · {profile.academic?.specialization} ·{" "}
+                {profile.academic?.admissionYear}–{profile.academic?.graduationYear}
+              </p>
+              <p>
+                Calculated {profile.academic?.calculatedCgpa ?? "—"} · Official{" "}
+                {profile.academic?.officialCgpa ?? "—"}
+              </p>
               <div className="flex flex-wrap gap-2">
                 {(profile.academic?.semesterResults ?? []).map((s) => (
                   <Badge key={s.semester} variant="neutral">
@@ -267,6 +281,13 @@ export function TpoStudentProfileView({ regNo, requestId }: { regNo: string; req
             <p key={q.qualificationId}>
               {q.qualificationType} · {q.institutionName} · {q.percentage ?? q.cgpa ?? "—"} ·{" "}
               {q.verified ? "Verified" : "Unverified"}
+              {q.documents?.map(doc=><Button key={doc.fileId} type="button" variant="ghost" onClick={async()=>{
+                try{
+                  const {url}=await apiFetch<{url:string}>(API_ROUTES.tpo.qualificationEvidence(regNo,q.qualificationId,doc.fileId))
+                  if(!/^https?:\/\//.test(url))throw Error()
+                  window.open(url,"_blank","noopener,noreferrer")
+                }catch{toast.error("Could not open this qualification document")}
+              }}>Open {doc.fileName}</Button>)}
             </p>
           ))}
           <div className="space-y-1.5">

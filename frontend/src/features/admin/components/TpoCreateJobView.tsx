@@ -77,7 +77,6 @@ export function TpoCreateJobView({
     maxEducationGapYears: original.maxEducationGapYears,
     maxTotalBacklogs: original.maxTotalBacklogs,
     minDiplomaPercentage: original.minDiplomaPercentage,
-    allowPlacedStudents: original.allowPlacedStudents,
   });
   const [editing, setEditing] = useState(job?.editAllowed ?? false);
   const [deadline, setDeadline] = useState(localDate(job?.editClosesAt));
@@ -105,7 +104,12 @@ export function TpoCreateJobView({
   const [min12th, setMin12th] = useState(String(original.min12thPercentage ?? ""));
   const [allowLateral, setAllowLateral] = useState(original.allowLateralEntry ?? true);
   const [placementRuleType, setPlacementRuleType] = useState<"" | PlacementRuleType>(
-    original.placementRule?.type ?? "",
+    original.placementRule?.type ??
+      (original.allowPlacedStudents == null
+        ? ""
+        : original.allowPlacedStudents
+          ? "ALLOW_ALL"
+          : "UNPLACED_ONLY"),
   );
   const [placementRuleValue, setPlacementRuleValue] = useState(
     String(original.placementRule?.value ?? ""),
@@ -746,7 +750,7 @@ export function TpoCreateJobView({
                       }
                       className="border-border bg-surface h-11 rounded-md border px-2 text-sm"
                     >
-                      {CUSTOM_FIELD_TYPES.map((t) => (
+                      {(form?.customTypes ?? CUSTOM_FIELD_TYPES).map((t) => (
                         <option key={t} value={t}>
                           {t}
                         </option>

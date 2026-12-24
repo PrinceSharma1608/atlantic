@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2 } from "lucide-react";
+import { Flyer } from "@/components/feedback/Flyer";
 import { motion } from "framer-motion";
 import { interactiveHover, interactiveTap } from "@/components/motion/variants";
 import { useSupportsHover } from "@/hooks/use-media-query";
@@ -15,10 +15,8 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-sm",
-        secondary:
-          "border border-border bg-surface text-foreground hover:bg-surface-muted",
-        outline:
-          "border border-primary/40 bg-surface text-primary hover:bg-primary-soft",
+        secondary: "border border-border bg-surface text-foreground hover:bg-surface-muted",
+        outline: "border border-primary/40 bg-surface text-primary hover:bg-primary-soft",
         ghost: "text-foreground hover:bg-surface-muted",
         danger: "bg-danger text-danger-foreground hover:opacity-90",
         "danger-soft": "bg-danger-soft text-danger-soft-foreground hover:opacity-90",
@@ -38,14 +36,16 @@ export const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   loading?: boolean;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
+  (
+    { className, variant, size, asChild = false, loading = false, disabled, children, ...props },
+    ref,
+  ) => {
     const supportsHover = useSupportsHover();
     const isDisabled = disabled || loading;
 
@@ -66,7 +66,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(buttonVariants({ variant, size }), className)}
         {...(props as React.ComponentPropsWithoutRef<typeof motion.button>)}
       >
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+        {loading ? <Flyer compact /> : null}
         {children}
       </motion.button>
     );

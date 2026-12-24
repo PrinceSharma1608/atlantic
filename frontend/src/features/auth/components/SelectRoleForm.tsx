@@ -1,4 +1,5 @@
 "use client";
+import { Flyer } from "@/components/feedback/Flyer";
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -31,21 +32,16 @@ export function SelectRoleForm() {
   const [formError, setFormError] = useState<string | null>(null);
 
   if (!hydrated) {
-    return (
-      <div className="space-y-4">
-        <div className="h-7 w-48 animate-pulse rounded bg-muted" />
-        <div className="h-28 w-full animate-pulse rounded bg-muted" />
-      </div>
-    );
+    return <Flyer />;
   }
 
   if (!roleSelection) {
     return (
       <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
-        <div className="flex items-start gap-3 rounded-lg border border-border bg-surface-muted p-4 text-sm">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <div className="border-border bg-surface-muted flex items-start gap-3 rounded-lg border p-4 text-sm">
+          <ShieldCheck className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
-            <p className="font-semibold text-foreground">Role selection session expired</p>
+            <p className="text-foreground font-semibold">Role selection session expired</p>
             <p className="text-muted-foreground">
               Please log in again with your new password to continue selecting your staff role.
             </p>
@@ -58,9 +54,7 @@ export function SelectRoleForm() {
     );
   }
 
-  const allowedRoles = roleSelection.availableRoles.filter(
-    (r) => r === "TPO" || r === "HOD",
-  );
+  const allowedRoles = roleSelection.availableRoles.filter((r) => r === "TPO" || r === "HOD");
 
   const handleConfirm = async () => {
     setFormError(null);
@@ -85,8 +79,10 @@ export function SelectRoleForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Select your staff role</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">
+          Select your staff role
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">
           Role selection applies immediately and cannot be changed from self-service.
         </p>
       </div>
@@ -94,7 +90,7 @@ export function SelectRoleForm() {
       {formError ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-md border border-danger/40 bg-danger-soft p-3.5 text-sm text-danger-soft-foreground"
+          className="border-danger/40 bg-danger-soft text-danger-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm"
         >
           <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           <span>{formError}</span>
@@ -119,14 +115,14 @@ export function SelectRoleForm() {
               }`}
             >
               <div>
-                <p className="font-semibold text-foreground">{roleOpt}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="text-foreground font-semibold">{roleOpt}</p>
+                <p className="text-muted-foreground mt-0.5 text-xs">
                   {roleOpt === "TPO"
                     ? "Manage placement drives, applicants, corrections, batches, semesters, and reports."
                     : "Head of Department staff account."}
                 </p>
               </div>
-              {active ? <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /> : null}
+              {active ? <CheckCircle2 className="text-primary h-5 w-5 shrink-0" /> : null}
             </button>
           );
         })}
@@ -139,8 +135,8 @@ export function SelectRoleForm() {
       ) : null}
 
       {chosenRole && confirmed ? (
-        <div className="space-y-3 rounded-lg border border-warning/40 bg-warning-soft/20 p-4">
-          <p className="text-sm font-medium text-foreground">
+        <div className="border-warning/40 bg-warning-soft/20 space-y-3 rounded-lg border p-4">
+          <p className="text-foreground text-sm font-medium">
             Confirm role: <span className="font-bold">{chosenRole}</span>? This takes effect
             immediately.
           </p>

@@ -15,6 +15,7 @@ export const API_ROUTES = {
     logout: "/api/accounts/logout/",
   },
   biodata: {
+    progress: "/api/biodata/progress/",
     options: "/api/biodata/options/",
     personal: "/api/biodata/personal/",
     academic: "/api/biodata/academic/",
@@ -70,6 +71,7 @@ export const API_ROUTES = {
     jobPlacements: (id: string | number) => `/api/tpo/jobs/${id}/placements/`,
     placementsImport: (jobId: number) => `/api/tpo/jobs/${jobId}/placements/import/`,
     correctionRequests: "/api/tpo/correction-requests/",
+    qualificationEvidence:(regNo:string,qid:number,fid:number)=>`/api/tpo/students/${regNo}/qualifications/${qid}/documents/${fid}/`,
     studentProfile: (regNo: string) => `/api/tpo/students/${regNo}/profile/`,
     reports: "/api/tpo/reports/",
     announcements: "/api/tpo/announcements/",

@@ -32,7 +32,22 @@ export function TpoBatchesSemestersView() {
   const [semEnabled, setSemEnabled] = useState(true);
   const [maxSemestersInput, setMaxSemestersInput] = useState("");
   const [search, findProgram] = useState("");
-  const programs = useTpoProgramOptionsQuery({ search: search || undefined });
+  const [degree, setDegree] = useState("");
+  const [mode, setMode] = useState("");
+  const [includeInactive, setIncludeInactive] = useState(false);
+  function clearProgram() {
+    setSemProgramFilter("");
+    setSemBatchFilter("");
+    setSemNumber("");
+    setMaxSemestersInput("");
+    setSemCredits("");
+  }
+  const programs = useTpoProgramOptionsQuery({
+    search: search || undefined,
+    degree_id: Number(degree) || undefined,
+    mode: mode || undefined,
+    include_inactive: includeInactive,
+  });
   const meta = useTpoSemesterOptionsQuery(
     Number(semProgramFilter) || null,
     Number(semBatchFilter) || null,
@@ -162,6 +177,45 @@ export function TpoBatchesSemestersView() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Pick
+              label="Degree"
+              empty="All degrees"
+              items={programs.data?.degrees.map((d) => [d.degreeId, d.degreeName]) ?? []}
+              value={degree}
+              onChange={(v) => {
+                setDegree(v);
+                clearProgram();
+              }}
+            />
+            <Pick
+              label="Study mode"
+              empty="All modes"
+              items={programs.data?.modes.map((m) => [m, m]) ?? []}
+              value={mode}
+              onChange={(v) => {
+                setMode(v);
+                clearProgram();
+              }}
+            />
+            <label className="self-center text-sm">
+              <input
+                type="checkbox"
+                checked={includeInactive}
+                onChange={(e) => setIncludeInactive(e.target.checked)}
+              />{" "}
+              Show inactive programs
+            </label>
+          </div>
+          {includeInactive && programs.data?.programs.some((p) => !p.isActive) && (
+            <p className="text-sm">
+              Inactive (read only) ·{" "}
+              {programs.data.programs
+                .filter((p) => !p.isActive)
+                .map((p) => p.label)
+                .join(", ")}
+            </p>
+          )}
           <Input
             placeholder="Find a program by degree, course, specialization or mode"
             aria-label="Search programs"
@@ -178,7 +232,11 @@ export function TpoBatchesSemestersView() {
             <Pick
               label="Program"
               value={semProgramFilter}
-              items={programs.data?.programs.map((x) => [x.programId, x.label]) ?? []}
+              items={
+                programs.data?.programs
+                  .filter((p) => p.isActive)
+                  .map((x) => [x.programId, x.label]) ?? []
+              }
               onChange={(v) => {
                 setSemProgramFilter(v);
                 setSemBatchFilter("");

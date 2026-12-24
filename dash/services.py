@@ -24,7 +24,7 @@ from placements.services import (
     get_pending_updates,
     can_edit_application,
     eligible_job_ids,
-    get_student_biodata,
+    biodata_from_student,
     is_missing
 )
 
@@ -1062,18 +1062,11 @@ def get_student_dashboard(reg_no):
     # 1. STUDENT BIODATA
     # ========================================
 
-    student = Students.objects.get(
-        reg_no=reg_no
-    )
-
-    biodata = get_student_biodata(reg_no)
-
-    academic = (
-        StudentAcademics.objects
-        .select_related("program__degree")
-        .filter(reg_no=reg_no)
-        .first()
-    )
+    student = Students.objects.select_related(
+        "studentpersonal", "studentacademics__program__degree",
+    ).get(reg_no=reg_no)
+    biodata = biodata_from_student(student)
+    academic = getattr(student, "studentacademics", None)
 
     profile_completion = get_profile_completion(
         biodata
@@ -1120,11 +1113,12 @@ def get_student_dashboard(reg_no):
         reg_no=reg_no
     )
 
-    total_qualifications = qualifications.count()
-
-    verified_qualifications = qualifications.filter(
-        verified=True
-    ).count()
+    counts = qualifications.aggregate(
+        total=Count("qualification_id"),
+        verified_count=Count("qualification_id", filter=Q(verified=True)),
+    )
+    total_qualifications = counts["total"]
+    verified_qualifications = counts["verified_count"]
 
     verification = {
 
@@ -1200,7 +1194,10 @@ def get_student_dashboard(reg_no):
 
     ineligible_count = 0
 
-    eligible_ids = eligible_job_ids(reg_no, [job for job in open_jobs if job.job_id not in applied_job_ids])
+    eligible_ids = eligible_job_ids(
+        reg_no, [job for job in open_jobs if job.job_id not in applied_job_ids],
+        academics={reg_no: academic},
+    )
     for job in open_jobs:
 
         if job.job_id in applied_job_ids:

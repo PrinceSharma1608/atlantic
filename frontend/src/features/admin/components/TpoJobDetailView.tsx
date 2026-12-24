@@ -595,6 +595,12 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 >
                   Select eligible ({action?.regNos.length ?? 0})
                 </Button>
+                {!!action?.regNos.length && (
+                  <details className="text-sm">
+                    <summary>Eligible registrations</summary>
+                    {action.regNos.join(", ")}
+                  </details>
+                )}
               </>
             ) : (
               <>
@@ -863,11 +869,11 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
               <details key={id}>
                 <summary className="cursor-pointer">Offer details · {id}</summary>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  {["ctc", "stipend", "location"].map((k) => (
+                  {["ctc", "stipend", "location", "notes"].map((k) => (
                     <label key={k}>
                       {k.toUpperCase()}
                       <Input
-                        type={k === "location" ? "text" : "number"}
+                        type={k === "location" || k === "notes" ? "text" : "number"}
                         value={row[k] ?? ""}
                         onChange={(e) => change(k, e.target.value)}
                       />
@@ -919,6 +925,8 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   const res = await offerDeclinedMutation.mutateAsync(activeRegNos);
                   toast.success(`${res.updatedCount} marked OFFER_DECLINED`);
                   setSelectedRegNos([]);
+                  setUploadPreview(null);
+                  updateOffers({});
                 } catch (error) {
                   toast.error(isApiError(error) ? error.message : "Could not mark offer declined");
                 }
@@ -936,19 +944,22 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                     activeRegNos.map((regNo) => ({
                       regNo,
                       ctc: offers[regNo]?.unpaid
-                        ? undefined
+                        ? 0
                         : Number(offers[regNo]?.ctc || placementCtc) || undefined,
                       stipend: offers[regNo]?.unpaid
                         ? undefined
                         : Number(offers[regNo]?.stipend || placementStipend) || undefined,
                       placementDetails: {
                         location: offers[regNo]?.location,
+                        notes: offers[regNo]?.notes,
                         unpaid: !!offers[regNo]?.unpaid,
                       },
                     })),
                   );
                   toast.success(`${res.confirmedCount} student(s) confirmed as PLACED`);
                   setSelectedRegNos([]);
+                  setUploadPreview(null);
+                  updateOffers({});
                 } catch (error) {
                   toast.error(isApiError(error) ? error.message : "Could not confirm placements");
                 }

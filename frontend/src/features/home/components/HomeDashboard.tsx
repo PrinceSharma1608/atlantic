@@ -19,7 +19,7 @@ import { CompletenessRing } from "@/components/domain/CompletenessRing";
 import { StatusBadge } from "@/components/domain/StatusBadge";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { CardListSkeleton, StatCardSkeleton } from "@/components/feedback/Skeletons";
+import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { fadeUp, staggerContainer } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
@@ -49,20 +49,23 @@ import { deriveProfileStatus } from "@/types/domain";
 export interface HomeDashboardProps {
   firstName: string;
   todayLabel: string;
+  completedKeys?: string[];
 }
 
 /** Student home dashboard: real-backed biodata overview in live mode, full mocked modules in MSW mode. */
-export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
-  const personalQuery = usePersonalDetailsQuery();
-  const academicQuery = useAcademicDetailsQuery();
-  const qualsQuery = useQualificationsQuery();
-  const resumesQuery = useResumesQuery();
+export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDashboardProps) {
+  const personalQuery = usePersonalDetailsQuery(!completedKeys);
+  const academicQuery = useAcademicDetailsQuery(!completedKeys);
+  const qualsQuery = useQualificationsQuery(!completedKeys);
+  const resumesQuery = useResumesQuery(!completedKeys);
 
   const dashboard = useDashboardQuery();
   const applications = useRecentApplicationsQuery();
   const studentDashV2 = useStudentDashboardV2Query(!capabilities.mockModules);
 
+  const overview = completedKeys ? studentDashV2 : academicQuery;
   const completeness = computeProfileCompleteness({
+    completedKeys,
     personal: personalQuery.data,
     academic: academicQuery.data,
     qualifications: qualsQuery.data ?? [],
@@ -75,20 +78,17 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
 
   // Real backend mode (no mocked dashboard/jobs/applications endpoints)
   if (!capabilities.mockModules) {
-    if (personalQuery.isPending || academicQuery.isPending) {
+    if ((!completedKeys && personalQuery.isPending) || overview.isPending) {
       return (
         <div className="space-y-6">
           <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
-          <div className="grid gap-6 lg:grid-cols-2">
-            <CardListSkeleton rows={3} />
-            <CardListSkeleton rows={3} />
-          </div>
+          <CardListSkeleton />
         </div>
       );
     }
 
-    if (personalQuery.isError || academicQuery.isError) {
-      const err = personalQuery.error ?? academicQuery.error;
+    if ((!completedKeys && personalQuery.isError) || overview.isError) {
+      const err = overview.error ?? personalQuery.error;
       return (
         <div className="space-y-6">
           <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
@@ -97,15 +97,22 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
             message={isApiError(err) ? err.message : "Please retry in a moment."}
             requestId={isApiError(err) ? err.requestId : undefined}
             onRetry={() => {
-              void personalQuery.refetch();
-              void academicQuery.refetch();
+              if (!completedKeys) void personalQuery.refetch();
+              void overview.refetch();
             }}
           />
         </div>
       );
     }
 
-    const academic = academicQuery.data;
+    const academic =
+      completedKeys && studentDashV2.data
+        ? {
+            ...studentDashV2.data.academicPerformance,
+            profileVerified: studentDashV2.data.verification.profileVerified ?? 0,
+            verifiedAt: studentDashV2.data.verification.verifiedAt,
+          }
+        : academicQuery.data;
     const status = deriveProfileStatus(academic);
     const semesters = [...(academic?.semesterResults ?? [])].sort(
       (a, b) => a.semester - b.semester,
@@ -390,9 +397,12 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                     key={`${act.type}-${idx}`}
                     className="bg-surface-muted/60 flex items-center justify-between gap-3 rounded-md px-3 py-2 text-xs"
                   >
-                    <span className="truncate">{act.title}</span>
+                    <span className="truncate">
+                      {act.title ??
+                        [act.companyName, act.jobTitle, act.status].filter(Boolean).join(" · ")}
+                    </span>
                     <span className="text-muted-foreground shrink-0">
-                      {formatRelativeDate(act.at)}
+                      {(act.timestamp ?? act.at) && formatRelativeDate((act.timestamp ?? act.at)!)}
                     </span>
                   </div>
                 ))}
@@ -413,16 +423,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
     return (
       <div className="space-y-6">
         <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-        </div>
-        <div className="grid gap-6 lg:grid-cols-2">
-          <CardListSkeleton rows={3} />
-          <CardListSkeleton rows={3} />
-        </div>
+        <CardListSkeleton />
       </div>
     );
   }

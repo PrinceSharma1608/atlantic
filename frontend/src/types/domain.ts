@@ -877,9 +877,13 @@ export interface StudentDashboardV2 {
     jobId?: number;
   }>;
   recentActivity: Array<{
-    type: string;
-    title: string;
-    at: string;
+    type?: string;
+    title?: string;
+    at?: string;
+    companyName?: string;
+    jobTitle?: string;
+    timestamp?: string;
+    status?: string;
     jobId?: number;
   }>;
   placementOffers: MyPlacementItem[];

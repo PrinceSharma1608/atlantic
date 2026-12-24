@@ -1,4 +1,5 @@
 "use client";
+import { Flyer } from "@/components/feedback/Flyer";
 import { useState } from "react";
 import Link from "next/link";
 import { useTpoStudentOptionsQuery } from "../hooks/use-tpo-admin";
@@ -26,6 +27,7 @@ export function Pick({
     <label className="block min-w-0 text-sm font-medium">
       {label}
       <select
+        aria-label={label}
         required={required}
         className={selectStyle}
         value={value}
@@ -124,15 +126,17 @@ export function Directory({
         </button>
       ))}
       <p role="status" className="text-muted-foreground text-sm">
-        {q.trim().length < 2
-          ? "Enter at least two characters"
-          : result.isError
-            ? "Search failed. Try again."
-            : result.isPending
-              ? "Searching…"
-              : !result.data.results.length
-                ? "No matching students"
-                : "Active students"}
+        {q.trim().length < 2 ? (
+          "Enter at least two characters"
+        ) : result.isError ? (
+          "Search failed. Try again."
+        ) : result.isPending ? (
+          <Flyer compact />
+        ) : !result.data.results.length ? (
+          "No matching students"
+        ) : (
+          "Active students"
+        )}
       </p>
       {result.data?.results.map((s) => {
         const content = (

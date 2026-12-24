@@ -191,6 +191,16 @@ class ProfileCorrectionRequests(TPOAdminView):
         )
 
 
+class QualificationEvidence(TPOAdminView):
+    def get(self, request, reg_no, qualification_id, file_id):
+        from utils.filemanager import view_qualification_evidence
+
+        return Response(
+            view_qualification_evidence(reg_no, qualification_id, file_id),
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+
 class ManageStudentProfile(TPOAdminView):
 
     authentication_classes = [JWTStatelessUserAuthentication]

@@ -89,6 +89,46 @@ class StudentAPIView(APIView):
 # 2. PERSONAL DETAILS
 # ==================================================
 
+class ProfileProgress(StudentAPIView):
+    """Resolve the portal's 12 completion checks without loading document lists."""
+    def get(self, request):
+        from django.db.models import Exists, OuterRef
+        from database.models import (
+            Students, StudentSemesterResults, QualificationDocuments, StudentResumes,
+        )
+
+        evidence = QualificationDocuments.objects.filter(qualification__reg_no_id=OuterRef("pk"))
+        row = Students.objects.filter(pk=self.reg_no).annotate(
+            has_grade=Exists(StudentSemesterResults.objects.filter(
+                reg_no_id=OuterRef("pk"), sgpa__isnull=False)),
+            class10=Exists(evidence.filter(qualification__qualification_type="CLASS_10")),
+            class12=Exists(evidence.filter(qualification__qualification_type="CLASS_12")),
+            resume=Exists(StudentResumes.objects.filter(reg_no_id=OuterRef("pk"))),
+        ).values(
+            "name", "email", "studentpersonal__personal_email", "studentpersonal__phone_no",
+            "studentpersonal__gender", "studentpersonal__date_of_birth",
+            "studentacademics__program_id", "studentacademics__admission_year",
+            "studentacademics__graduation_year", "has_grade", "class10", "class12", "resume",
+        ).get()
+        personal = {"name": row["name"]}
+        academic = {"sgpa": row["has_grade"]}
+        for key, value in row.items():
+            if key.startswith("studentpersonal__"):
+                personal[key.split("__")[1]] = value
+            elif key.startswith("studentacademics__"):
+                academic[key.split("__")[1]] = value
+        checks = {
+            **personal, **academic, "class_10": row["class10"],
+            "class_12": row["class12"], "resume": row["resume"],
+        }
+        completed = [key for key, value in checks.items() if value]
+        return Response({
+            "name": row["name"], "email": row["email"],
+            "completed": len(completed), "total": len(checks), "completed_keys": completed,
+            "step": 0 if not all(personal.values()) else 1 if not all(academic.values()) else 2,
+        })
+
+
 class StudentNotifications(StudentAPIView):
     def get(self, request):
         limit = validate_integer(request.query_params.get("limit", 50), "limit", 1, 100)

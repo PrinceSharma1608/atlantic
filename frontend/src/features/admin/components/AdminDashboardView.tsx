@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { StatCard } from "@/components/data/StatCard";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { CardListSkeleton, StatCardSkeleton } from "@/components/feedback/Skeletons";
+import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -179,15 +179,7 @@ export function AdminDashboardView() {
       </Card>
 
       {dashQuery.isPending ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-          </div>
-          <CardListSkeleton rows={3} />
-        </div>
+        <CardListSkeleton />
       ) : dashQuery.isError || !dashQuery.data ? (
         <ErrorState
           message="Could not load TPO dashboard metrics."

@@ -19,5 +19,11 @@ export default async function StudentHomePage() {
   const firstName = session?.user.fullName?.trim().split(" ")[0] || "Student";
   const todayLabel = todayFormatter.format(new Date());
 
-  return <HomeDashboard firstName={firstName} todayLabel={todayLabel} />;
+  return (
+    <HomeDashboard
+      completedKeys={session?.completedKeys}
+      firstName={firstName}
+      todayLabel={todayLabel}
+    />
+  );
 }
