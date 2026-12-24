@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils/cn";
 
 export interface AuthShellProps {
   children: React.ReactNode;
-  variant?: "split" | "centered";
+  variant?: "split" | "glass" | "centered";
   cardMaxWidthClassName?: string;
 }
 
 /**
  * Responsive auth layout:
- * - `split` (login/signup): 2-column campus split on >= lg; blurred/darkened hero backdrop on < lg.
+ * - `split` and `glass`: campus photo with a solid or frosted form panel.
  * - `centered` (forgot-password/first-login): centered card on desktop; clean full-height mobile flow.
  */
 export function AuthShell({
@@ -24,6 +24,7 @@ export function AuthShell({
   cardMaxWidthClassName = "max-w-md",
 }: AuthShellProps) {
   const { resolvedTheme, toggleTheme } = useTheme();
+  const glass = variant === "glass";
 
   if (variant === "centered") {
     return (
@@ -62,7 +63,22 @@ export function AuthShell({
   }
 
   return (
-    <div className="text-foreground lg:bg-background relative flex min-h-dvh flex-col bg-zinc-950 lg:grid lg:grid-cols-2">
+    <div className="text-foreground lg:bg-background relative isolate flex min-h-dvh flex-col bg-zinc-950 lg:grid lg:grid-cols-2">
+      {glass && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 right-0 hidden w-1/2 overflow-hidden lg:block"
+        >
+          <Image
+            src="/images/muj-dome.webp"
+            alt=""
+            loading="eager"
+            fill
+            sizes="(min-width: 1024px) 50vw, 1px"
+            className="scale-x-[-1] object-cover"
+          />
+        </div>
+      )}
       {/* Desktop Left Split Hero */}
       <div className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10">
         <Image
@@ -108,11 +124,21 @@ export function AuthShell({
       </div>
 
       {/* Form Panel */}
-      <div className="lg:bg-background relative z-10 flex flex-1 flex-col justify-between px-4 py-5 sm:px-6 lg:px-12 lg:py-8">
+      <div
+        className={cn(
+          "relative z-10 flex flex-1 flex-col justify-between px-4 py-5 sm:px-6 lg:px-12 lg:py-8",
+          glass
+            ? "lg:bg-surface/65 lg:border-l lg:border-white/30 lg:backdrop-blur-[32px] lg:backdrop-saturate-150"
+            : "lg:bg-background",
+        )}
+      >
         <div className="flex items-center justify-between">
           <Link
             href="/login"
-            className="lg:text-foreground flex min-h-11 items-center font-semibold text-white"
+            className={cn(
+              "lg:text-foreground flex min-h-11 items-center font-semibold text-white",
+              glass && "lg:hidden",
+            )}
           >
             <Logo wordmarkClassName="text-white lg:text-foreground" />
           </Link>
@@ -121,7 +147,11 @@ export function AuthShell({
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="lg:border-border lg:bg-surface lg:text-muted-foreground lg:hover:bg-surface-muted lg:hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-sm border border-white/25 bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/45"
+            className={cn(
+              "lg:border-border lg:bg-surface lg:text-muted-foreground lg:hover:bg-surface-muted lg:hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-sm border border-white/25 bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/45",
+              glass &&
+                "lg:bg-surface/60 lg:text-foreground ml-auto rounded-full lg:border-white/40",
+            )}
           >
             {resolvedTheme === "dark" ? (
               <Sun className="h-5 w-5" aria-hidden="true" />
@@ -134,7 +164,10 @@ export function AuthShell({
         <main className="my-auto py-6">
           <div
             className={cn(
-              "border-border bg-surface shadow-elevated lg:shadow-card mx-auto w-full rounded-lg border p-5 sm:p-7",
+              "mx-auto w-full border p-5 sm:p-7",
+              glass
+                ? "bg-surface/90 lg:bg-surface/70 rounded-[26px] border-white/40 shadow-[0_24px_64px_-24px_rgba(28,18,13,0.32)] backdrop-blur-xl sm:p-9 [&_button[type=submit]]:rounded-xl [&_input]:rounded-xl"
+                : "border-border bg-surface shadow-elevated lg:shadow-card rounded-lg",
               cardMaxWidthClassName,
             )}
           >
@@ -142,7 +175,12 @@ export function AuthShell({
           </div>
         </main>
 
-        <footer className="lg:text-muted-foreground text-center text-xs text-white/80">
+        <footer
+          className={cn(
+            "text-center text-xs text-white/80",
+            glass ? "lg:text-foreground" : "lg:text-muted-foreground",
+          )}
+        >
           Manipal University Jaipur · Placement Cell
         </footer>
       </div>

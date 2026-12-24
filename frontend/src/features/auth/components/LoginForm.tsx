@@ -140,7 +140,7 @@ export function LoginForm() {
               type="email"
               inputMode="email"
               autoComplete="username"
-              placeholder="name.2412345678@muj.manipal.edu or @jaipur.manipal.edu"
+              placeholder="University email address"
               aria-invalid={errors.email ? "true" : undefined}
               aria-describedby={errors.email ? "login-email-error" : undefined}
               className="pl-10"
