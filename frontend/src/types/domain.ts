@@ -814,6 +814,7 @@ export interface StudentDashboardV2 {
     pendingActionsCount: number;
   };
   profileCompletion: {
+    completedKeys?: string[];
     percentage: number;
     totalFields: number;
     completedFields: number;
@@ -828,13 +829,24 @@ export interface StudentDashboardV2 {
     latestCorrectionStatus?: string | null;
   };
   academicPerformance: {
+    activeBacklogs: number | null;
+    totalBacklogs: number | null;
+    officialCgpa?: number | string | null;
+    calculatedCgpa?: number | string | null;
+    missingFields?: string[];
     cgpa: number | string | null;
     semesterResults: AcademicSemesterResult[];
     trend?: string | null;
   };
   jobStatistics?: Record<string, number>;
-  applicationStatistics?: Record<string, unknown>;
+  applicationStatistics?: Record<string, number>;
+  announcements?: StudentNotificationItem[];
   placementStatistics?: {
+    averageCtc?: number | null;
+    medianCtc?: number | null;
+    lowestCtc?: number | null;
+    totalPackages?: number;
+    awaitingPlacementConfirmation?: number;
     placementStatus: string;
     confirmedOffers?: number;
     highestCtc: number | null;
@@ -865,8 +877,19 @@ export interface StudentDashboardV2 {
     hoursRemaining?: number;
   }>;
   pendingUpdatesCount?: number;
-  pendingUpdates?: Array<Record<string, unknown>>;
-  editableApplications?: Array<Record<string, unknown>>;
+  pendingUpdates?: Array<{
+    jobId: number;
+    updateId: number;
+    companyName: string;
+    jobTitle: string;
+    fields: Array<{ id: string; label: string; required: boolean }>;
+  }>;
+  editableApplications?: Array<{
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    status: string;
+  }>;
   pendingActionsCount?: number;
   pendingActions: Array<{
     companyName?: string;
@@ -886,7 +909,10 @@ export interface StudentDashboardV2 {
     status?: string;
     jobId?: number;
   }>;
-  placementOffers: MyPlacementItem[];
+  placementOffers: (MyPlacementItem & {
+    confirmedCtc?: number | null;
+    advertisedCtc?: number | null;
+  })[];
 }
 
 export interface TpoDashboardV2 {

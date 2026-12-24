@@ -105,6 +105,8 @@ class PlacementFlowTests(PlacementFixture):
         self.assertEqual(self.student.get(url).data, {
             "notifications": update.pk, "announcements": notice.pk, "jobs": [self.job],
         })
+        dashboard = self.student.get("/api/dash/student/").data
+        self.assertEqual([row["notification_id"] for row in dashboard["announcements"]], [notice.pk])
         feed = self.student.get("/api/notifications/", {"type": "ANNOUNCEMENT"}).data
         self.assertEqual([row["notification_id"] for row in feed["notifications"]], [notice.pk])
         self.manage("CLOSED")
@@ -119,7 +121,12 @@ class PlacementFlowTests(PlacementFixture):
         self.assertEqual((progress["completed"], progress["total"]), (5, 12))
         personal.personal_email = "student@example.org"
         personal.save()
-        self.assertEqual(self.student.get(url).data["completed"], 6)
+        progress = self.student.get(url).data
+        self.assertEqual(progress["completed"], 6)
+        dashboard = self.student.get("/api/dash/student/").data
+        self.assertEqual(dashboard["student_overview"]["profile_completion"], 50)
+        self.assertEqual(dashboard["profile_completion"]["completed_keys"], progress["completed_keys"])
+        self.assertEqual(dashboard["profile_completion"]["missing_fields"], progress["missing_fields"])
         self.assertEqual(self.staff.get(url).status_code, 403)
 
 

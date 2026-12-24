@@ -1,5 +1,6 @@
 "use client";
 
+import { PlacementSummary, NextSteps, OffersAndNotices } from "./PlacementSummary";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -65,7 +66,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
 
   const overview = completedKeys ? studentDashV2 : academicQuery;
   const completeness = computeProfileCompleteness({
-    completedKeys,
+    completedKeys: studentDashV2.data?.profileCompletion.completedKeys ?? completedKeys,
     personal: personalQuery.data,
     academic: academicQuery.data,
     qualifications: qualsQuery.data ?? [],
@@ -73,7 +74,9 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
     fileManagerReady: capabilities.fileManager,
   });
 
-  const pct = completeness.percent;
+  const pct = studentDashV2.data?.profileCompletion.completedKeys
+    ? studentDashV2.data.profileCompletion.percentage
+    : completeness.percent;
   const missingItems = completeness.items.filter((i) => !i.done);
 
   // Real backend mode (no mocked dashboard/jobs/applications endpoints)
@@ -113,6 +116,9 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
             verifiedAt: studentDashV2.data.verification.verifiedAt,
           }
         : academicQuery.data;
+    const live = studentDashV2.data;
+    const student = live?.studentOverview;
+    const grades = live?.academicPerformance;
     const status = deriveProfileStatus(academic);
     const semesters = [...(academic?.semesterResults ?? [])].sort(
       (a, b) => a.semester - b.semester,
@@ -122,7 +128,14 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
       <div className="space-y-6">
         <PageHeader
           title={`Hi, ${firstName}`}
-          description={todayLabel}
+          description={[
+            student?.degreeName,
+            student?.specialization,
+            student?.graduationYear ? "Class of " + student.graduationYear : null,
+            todayLabel,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           actions={
             <Button asChild>
               <Link href="/profile">
@@ -133,6 +146,40 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
           }
         />
 
+        {live && (
+          <>
+            <PlacementSummary data={live} />
+            <div className="grid gap-6 lg:grid-cols-2">
+              <NextSteps data={live} />
+              <Card className="space-y-3 p-5 text-sm">
+                <CardTitle>Job eligibility</CardTitle>
+                <p>
+                  {live.jobStatistics?.totalVisibleJobs ?? "—"} jobs listed ·{" "}
+                  {live.jobStatistics?.alreadyAppliedOpenJobs ?? "—"} open jobs applied to ·{" "}
+                  {live.jobStatistics?.ineligibleJobs ?? "—"} ineligible
+                </p>
+                <p>
+                  Verified qualifications · {live.verification.verifiedQualifications ?? 0} of{" "}
+                  {live.verification.totalQualifications ?? 0}
+                </p>
+                <p>
+                  Backlogs · {grades?.activeBacklogs ?? "—"} active · {grades?.totalBacklogs ?? "—"}{" "}
+                  total
+                </p>
+                {!!grades?.missingFields?.length && (
+                  <Link className="text-primary block" href="/profile#academics">
+                    Missing academic details ·{" "}
+                    {grades.missingFields
+                      .map((k) => (k === "cgpa" ? "CGPA" : k.replaceAll("_", " ")))
+                      .join(", ")}{" "}
+                    →
+                  </Link>
+                )}
+              </Card>
+            </div>
+            <OffersAndNotices data={live} />
+          </>
+        )}
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="border-primary/30 bg-primary-soft/20">
             <CardHeader className="flex-row items-center justify-between gap-4">
@@ -201,13 +248,19 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
                   <StatusBadge status={status} />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-sm">Official CGPA</span>
+                  <span className="text-muted-foreground text-sm">Effective CGPA</span>
                   <span className="text-sm font-semibold tabular-nums">
                     {toFiniteNumber(academic?.cgpa) !== null
                       ? formatDecimal(academic?.cgpa)
                       : "Awaiting official calculation"}
                   </span>
                 </div>
+                {grades && (
+                  <div className="flex justify-between text-sm">
+                    <span>Official CGPA · {formatDecimal(grades.officialCgpa)}</span>
+                    <span>Calculated · {formatDecimal(grades.calculatedCgpa)}</span>
+                  </div>
+                )}
                 {academic?.verifiedAt ? (
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground text-sm">Verified at</span>
@@ -267,39 +320,6 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
           <CardListSkeleton rows={2} />
         ) : studentDashV2.data ? (
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card className="space-y-3 p-5">
-              <CardTitle>Next steps</CardTitle>
-              {!studentDashV2.data.pendingActions?.length &&
-                !studentDashV2.data.upcomingRounds?.length && (
-                  <p>No pending tasks or upcoming rounds.</p>
-                )}
-              {studentDashV2.data.pendingActions?.map((a, i) => (
-                <Link
-                  className="border-border text-primary block border-t pt-2 text-sm"
-                  key={i}
-                  href={a.jobId ? "/applications/" + a.jobId : "/profile"}
-                >
-                  {a.title} {a.companyName} →
-                </Link>
-              ))}
-              {studentDashV2.data.upcomingRounds?.map((r) => (
-                <Link className="block text-sm" key={r.jobId} href={"/applications/" + r.jobId}>
-                  {r.companyName} · {r.roundName} · {formatDate(r.date, true)}
-                </Link>
-              ))}
-            </Card>
-            <Card className="space-y-3 p-5">
-              <CardTitle>Qualifications and eligibility</CardTitle>
-              <p>
-                Verified qualifications{" "}
-                {studentDashV2.data.verification.verifiedQualifications ?? 0} /{" "}
-                {studentDashV2.data.verification.totalQualifications ?? 0}
-              </p>
-              <p>
-                {studentDashV2.data.jobStatistics?.eligibleJobs ?? 0} eligible jobs ·{" "}
-                {studentDashV2.data.jobStatistics?.ineligibleJobs ?? 0} ineligible
-              </p>
-            </Card>
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
@@ -352,17 +372,8 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
                 <div>
                   <CardTitle className="flex items-center gap-2">
                     <CalendarClock className="text-primary h-4 w-4" aria-hidden="true" />
-                    Deadlines &amp; placements
+                    Deadlines and recent activity
                   </CardTitle>
-                  <CardDescription>
-                    {studentDashV2.data.placementOffers.length > 0
-                      ? `${studentDashV2.data.placementOffers.length} confirmed offer(s)${
-                          studentDashV2.data.studentOverview.highestCtc !== null
-                            ? ` · Highest ${formatCtcAsLpa(studentDashV2.data.studentOverview.highestCtc)}`
-                            : ""
-                        }`
-                      : "Upcoming drive deadlines and recent activity"}
-                  </CardDescription>
                 </div>
                 <Button variant="ghost" size="sm" asChild>
                   <Link href="/applications">Applications</Link>

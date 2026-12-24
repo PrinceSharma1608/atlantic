@@ -18,6 +18,8 @@ from database.models import (
     JobApplications
 )
 
+from biodata.progress import profile_progress, student_with_progress
+from utils.notifications import student_notifications
 from utils.placement_stats import calculate_package_statistics, get_highest_packages
 from placements.services import (
     ACTIVE_JOB_STATUSES,
@@ -793,54 +795,6 @@ def get_tpo_dashboard(params):
 # STUDENT DASHBOARD UTILITIES
 # ============================================
 
-def get_profile_completion(biodata):
-
-    required_fields = [
-        "name",
-        "personal_email",
-        "phone_no",
-        "date_of_birth",
-        "gender",
-        "program_id",
-        "admission_year",
-        "graduation_year",
-        "cgpa",
-        "active_backlogs",
-        "total_backlogs",
-        "lateral_entry",
-        "education_gap_years"
-    ]
-
-    missing_fields = [
-        field for field in required_fields
-        if is_missing(biodata.get(field))
-    ]
-
-    total_fields = len(required_fields)
-
-    completed_fields = (
-        total_fields - len(missing_fields)
-    )
-
-    return {
-
-        "percentage": calculate_percentage(
-            completed_fields,
-            total_fields
-        ),
-
-        "total_fields": total_fields,
-
-        "completed_fields": completed_fields,
-
-        "missing_fields": missing_fields
-    }
-
-
-# ============================================
-# PENDING JOB APPLICATION UPDATES
-# ============================================
-
 def get_pending_application_updates(applications):
 
     pending_updates = []
@@ -1062,15 +1016,15 @@ def get_student_dashboard(reg_no):
     # 1. STUDENT BIODATA
     # ========================================
 
-    student = Students.objects.select_related(
-        "studentpersonal", "studentacademics__program__degree",
-    ).get(reg_no=reg_no)
+    student = student_with_progress(reg_no)
     biodata = biodata_from_student(student)
     academic = getattr(student, "studentacademics", None)
-
-    profile_completion = get_profile_completion(
-        biodata
-    )
+    progress = profile_progress(student)
+    profile_completion = {
+        "percentage": progress["percentage"],
+        "completed_fields": progress["completed"], "total_fields": progress["total"],
+        "completed_keys": progress["completed_keys"], "missing_fields": progress["missing_fields"],
+    }
 
     profile_verified = biodata["profile_verified"]
 
@@ -1086,6 +1040,11 @@ def get_student_dashboard(reg_no):
     )
 
     academic_performance = {
+        "official_cgpa": getattr(academic, "official_cgpa", None),
+        "calculated_cgpa": getattr(academic, "calculated_cgpa", None),
+        "missing_fields": [key for key in (
+            "cgpa", "active_backlogs", "total_backlogs", "lateral_entry", "education_gap_years",
+        ) if is_missing(biodata.get(key))],
 
         "cgpa": getattr(academic, "cgpa", None),
 
@@ -1534,5 +1493,5 @@ def get_student_dashboard(reg_no):
 
         "placement_offers": placement_offers,
 
-        "announcements": []
+        "announcements": student_notifications(reg_no, 3, 0, announcements_only=True)["notifications"]
     }

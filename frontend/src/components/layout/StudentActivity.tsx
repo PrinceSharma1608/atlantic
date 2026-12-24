@@ -89,8 +89,11 @@ export function StudentActivity({ userId, children }: { userId: string; children
     if (prior.notifications !== data.notifications || prior.announcements !== data.announcements) {
       void client.invalidateQueries({ queryKey: ["notifications", "feed"] });
     }
-    if (prior.jobs.join() !== data.jobs.join()) {
+    const jobsChanged = prior.jobs.join() !== data.jobs.join();
+    if (jobsChanged) {
       void client.invalidateQueries({ queryKey: qk.placements.jobs });
+    }
+    if (jobsChanged || prior.announcements !== data.announcements) {
       void client.invalidateQueries({ queryKey: qk.dash.student });
     }
   }, [client, data]);
