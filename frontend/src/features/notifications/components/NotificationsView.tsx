@@ -1,8 +1,18 @@
 "use client";
+import { useMarkSeen } from "@/components/layout/StudentActivity";
 
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Award, Bell, Briefcase, Check, CheckCheck, FileCheck2, Megaphone, RefreshCw } from "lucide-react";
+import {
+  Award,
+  Bell,
+  Briefcase,
+  Check,
+  CheckCheck,
+  FileCheck2,
+  Megaphone,
+  RefreshCw,
+} from "lucide-react";
 import { motion } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -11,7 +21,12 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { fadeUp, interactiveHover, interactiveTap, staggerContainer } from "@/components/motion/variants";
+import {
+  fadeUp,
+  interactiveHover,
+  interactiveTap,
+  staggerContainer,
+} from "@/components/motion/variants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +55,10 @@ const KIND_ICONS: Record<NotificationItem["kind"], typeof Bell> = {
 function RealNotificationsFeed() {
   const [offset, setOffset] = useState(0);
   const feedQuery = useStudentNotificationsFeedQuery(50, offset, true);
+  useMarkSeen(
+    "notifications",
+    offset === 0 ? feedQuery.data?.notifications[0]?.notificationId : undefined,
+  );
 
   return (
     <div className="space-y-6">
@@ -78,18 +97,18 @@ function RealNotificationsFeed() {
           {feedQuery.data!.notifications.map((item) => (
             <div
               key={item.notificationId}
-              className="rounded-md border border-border bg-surface p-4 space-y-1.5"
+              className="border-border bg-surface space-y-1.5 rounded-md border p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Badge variant="neutral">{item.type}</Badge>
-                  <span className="font-semibold text-foreground">{item.title}</span>
+                  <span className="text-foreground font-semibold">{item.title}</span>
                 </div>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-muted-foreground text-xs">
                   {formatRelativeDate(item.createdAt)}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground">{item.message}</p>
+              <p className="text-muted-foreground text-sm">{item.message}</p>
             </div>
           ))}
 
@@ -203,7 +222,7 @@ export function NotificationsView() {
       <div
         role="tablist"
         aria-label="Notification status"
-        className="inline-flex rounded-sm border border-border bg-surface p-1 shadow-card"
+        className="border-border bg-surface shadow-card inline-flex rounded-sm border p-1"
       >
         {(
           [
@@ -284,7 +303,7 @@ export function NotificationsView() {
                   whileHover={supportsHover ? interactiveHover : undefined}
                   whileTap={interactiveTap}
                   className={cn(
-                    "flex items-start justify-between gap-3 rounded-md border bg-surface p-4 shadow-card transition-colors",
+                    "bg-surface shadow-card flex items-start justify-between gap-3 rounded-md border p-4 transition-colors",
                     !item.read ? "border-primary/40 bg-primary-soft/20" : "border-border",
                   )}
                 >
@@ -307,16 +326,18 @@ export function NotificationsView() {
                       <span className="flex items-center gap-2">
                         {!item.read ? (
                           <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                            className="bg-primary h-2 w-2 shrink-0 rounded-full"
                             aria-label="Unread"
                           />
                         ) : null}
-                        <span className="truncate text-sm font-semibold text-foreground">
+                        <span className="text-foreground truncate text-sm font-semibold">
                           {item.title}
                         </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{item.body}</span>
-                      <span className="mt-1 block text-[11px] text-muted-foreground tabular-nums">
+                      <span className="text-muted-foreground mt-0.5 block text-xs">
+                        {item.body}
+                      </span>
+                      <span className="text-muted-foreground mt-1 block text-[11px] tabular-nums">
                         {formatRelativeDate(item.createdAt)}
                       </span>
                     </span>

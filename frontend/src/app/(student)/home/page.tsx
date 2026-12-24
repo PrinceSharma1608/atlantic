@@ -1,3 +1,4 @@
+import { DashboardData } from "@/components/providers/DashboardData";
 import type { Metadata } from "next";
 import { getSession } from "@/lib/auth/session";
 import { HomeDashboard } from "@/features/home/components/HomeDashboard";
@@ -20,10 +21,12 @@ export default async function StudentHomePage() {
   const todayLabel = todayFormatter.format(new Date());
 
   return (
-    <HomeDashboard
-      completedKeys={session?.completedKeys}
-      firstName={firstName}
-      todayLabel={todayLabel}
-    />
+    <DashboardData role="student">
+      <HomeDashboard
+        completedKeys={session?.completedKeys}
+        firstName={firstName}
+        todayLabel={todayLabel}
+      />
+    </DashboardData>
   );
 }

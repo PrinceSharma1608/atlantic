@@ -37,7 +37,7 @@ export function MyApplicationsView() {
     <div className="space-y-6">
       <PageHeader
         title="My Applications"
-        description="Track drive progress, edit within open windows, or respond to TPO info updates."
+        description="Check your status and respond to requests from the placement cell."
       />
 
       {appsQuery.isPending ? (
@@ -64,7 +64,7 @@ export function MyApplicationsView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/applications/${app.jobId}`}
-                      className="text-base font-semibold text-foreground hover:underline"
+                      className="text-foreground text-base font-semibold hover:underline"
                     >
                       {app.companyName} · {app.jobTitle}
                     </Link>
@@ -72,7 +72,8 @@ export function MyApplicationsView() {
                     {app.pendingUpdatesCount > 0 ? (
                       <Badge variant="warning" className="gap-1">
                         <BellRing className="size-3" aria-hidden="true" />
-                        {app.pendingUpdatesCount} update{app.pendingUpdatesCount > 1 ? "s" : ""} needed
+                        {app.pendingUpdatesCount} update{app.pendingUpdatesCount > 1 ? "s" : ""}{" "}
+                        needed
                       </Badge>
                     ) : null}
                   </div>

@@ -139,7 +139,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
               <div>
                 <CardTitle>Profile completeness</CardTitle>
                 <CardDescription>
-                  {completeness.completedCount} of {completeness.totalCount} mandatory items saved
+                  {completeness.completedCount} of {completeness.totalCount} profile items complete
                 </CardDescription>
               </div>
               <CompletenessRing percent={pct} />
@@ -194,9 +194,6 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
                   <ShieldCheck className="text-primary h-5 w-5" aria-hidden="true" />
                   Verification status
                 </CardTitle>
-                <CardDescription>
-                  Official record status maintained by the Placement Cell.
-                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -292,13 +289,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
               ))}
             </Card>
             <Card className="space-y-3 p-5">
-              <CardTitle>Academic overview</CardTitle>
-              <p>
-                CGPA {studentDashV2.data.academicPerformance.cgpa ?? "—"} ·{" "}
-                {studentDashV2.data.verification.profileVerified
-                  ? "Verified"
-                  : "Pending verification"}
-              </p>
+              <CardTitle>Qualifications and eligibility</CardTitle>
               <p>
                 Verified qualifications{" "}
                 {studentDashV2.data.verification.verifiedQualifications ?? 0} /{" "}

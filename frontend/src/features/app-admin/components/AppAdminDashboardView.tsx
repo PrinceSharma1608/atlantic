@@ -119,7 +119,7 @@ export function AppAdminDashboardView() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Recruitment &amp; Pending Actions</CardTitle>
-            <CardDescription>Live platform totals across drives</CardDescription>
+            <CardDescription>All drives</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
             <div className="border-border rounded-md border p-3">

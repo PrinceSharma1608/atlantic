@@ -64,7 +64,6 @@ export function AdminDashboardView() {
     <div className="space-y-6">
       <PageHeader
         title="TPO Overview"
-        description="Live placement metrics, drive pipeline, and department performance."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" asChild>

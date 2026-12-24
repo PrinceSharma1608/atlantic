@@ -41,7 +41,7 @@ export function TpoCorrectionsView() {
     <div className="space-y-6">
       <PageHeader
         title="Correction Requests"
-        description="Review student biodata correction requests and verify academic profiles."
+        description="Review requested changes to student records."
       />
 
       <Card>

@@ -6,18 +6,19 @@ import { qk } from "@/lib/api/queryKeys";
 import { API_ROUTES } from "@/lib/api/routes";
 import { capabilities } from "@/lib/config/capabilities";
 import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/config/constants";
-import type {
-  NotificationItem,
-  Paginated,
-  StudentNotificationsResponse,
-} from "@/types/domain";
+import type { NotificationItem, Paginated, StudentNotificationsResponse } from "@/types/domain";
 
-export function useStudentNotificationsFeedQuery(limit = 50, offset = 0, enabled = true) {
+export function useStudentNotificationsFeedQuery(
+  limit = 50,
+  offset = 0,
+  enabled = true,
+  announcementsOnly = false,
+) {
   return useQuery({
-    queryKey: ["notifications", "feed", limit, offset] as const,
+    queryKey: ["notifications", "feed", limit, offset, announcementsOnly] as const,
     queryFn: () =>
       apiFetch<StudentNotificationsResponse>(API_ROUTES.notifications.list, {
-        params: { limit, offset },
+        params: { limit, offset, ...(announcementsOnly ? { type: "ANNOUNCEMENT" } : {}) },
       }),
     staleTime: 30_000,
     enabled: enabled && capabilities.notificationsFeed,

@@ -279,7 +279,6 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 ? `${jobSummary.companyName} · ${jobSummary.jobTitle}`
                 : `Job #${jobId}`
         }
-        description="Manage posting lifecycle, edit window, info updates, and placements"
         actions={
           activeStatus ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -723,9 +722,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
               <BellRing className="text-primary size-4" aria-hidden="true" />
               Request additional info update
             </CardTitle>
-            <CardDescription>
-              Prompt all active applicants to submit an extra field after applying.
-            </CardDescription>
+            <CardDescription>Ask active applicants for more information.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {questions.map((q, i) => {

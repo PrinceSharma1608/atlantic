@@ -94,7 +94,7 @@ export function LoginForm() {
           Log in to MUJ ATLANTIC
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
-          Access placement drives, applications, and announcements.
+          Use your university email to sign in.
         </p>
       </div>
 

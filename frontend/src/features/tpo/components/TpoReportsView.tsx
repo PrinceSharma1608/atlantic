@@ -115,10 +115,7 @@ export function TpoReportsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Placement Reports"
-        description="Build custom placement & academic reports and export formula-safe spreadsheets."
-      />
+      <PageHeader title="Placement Reports" />
 
       <Card>
         <CardHeader>
@@ -126,9 +123,7 @@ export function TpoReportsView() {
             <BarChart3 className="text-primary size-4" aria-hidden="true" />
             Report builder
           </CardTitle>
-          <CardDescription>
-            Choose a cohort, then narrow the results by placement or compensation.
-          </CardDescription>
+          <CardDescription>Leave filters blank to include everyone.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleGenerate} className="space-y-4">

@@ -27,7 +27,7 @@ export function AuthShell({
 
   if (variant === "centered") {
     return (
-      <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
+      <div className="bg-background text-foreground relative flex min-h-dvh flex-col">
         <header className="flex h-16 items-center justify-between px-4 md:px-8">
           <Link href="/login" className="flex min-h-11 items-center font-semibold">
             <Logo />
@@ -37,7 +37,7 @@ export function AuthShell({
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-border bg-surface text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+            className="border-border bg-surface text-muted-foreground hover:bg-surface-muted hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-sm border transition-colors"
           >
             {resolvedTheme === "dark" ? (
               <Sun className="h-5 w-5" aria-hidden="true" />
@@ -50,7 +50,7 @@ export function AuthShell({
         <main className="flex flex-1 items-start justify-center px-4 pt-4 pb-10 md:items-center md:py-10">
           <div
             className={cn(
-              "w-full rounded-lg border border-border bg-surface p-5 shadow-card sm:p-7",
+              "border-border bg-surface shadow-card w-full rounded-lg border p-5 sm:p-7",
               cardMaxWidthClassName,
             )}
           >
@@ -62,7 +62,7 @@ export function AuthShell({
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-zinc-950 text-foreground lg:grid lg:grid-cols-2 lg:bg-background">
+    <div className="text-foreground lg:bg-background relative flex min-h-dvh flex-col bg-zinc-950 lg:grid lg:grid-cols-2">
       {/* Desktop Left Split Hero */}
       <div className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10">
         <Image
@@ -88,16 +88,9 @@ export function AuthShell({
         </div>
 
         <div className="relative z-10 max-w-md space-y-3 text-white">
-          <p className="inline-flex rounded-pill bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-sm">
-            Manipal University Jaipur
-          </p>
           <h2 className="text-3xl leading-10 font-bold tracking-tight">
-            One portal for every placement drive, timeline, and offer.
+            Manipal University Jaipur
           </h2>
-          <p className="text-sm leading-6 text-white/85">
-            Track eligibility transparently, apply with verified resumes, and follow every
-            shortlist from test day to offer letter.
-          </p>
         </div>
       </div>
 
@@ -115,11 +108,11 @@ export function AuthShell({
       </div>
 
       {/* Form Panel */}
-      <div className="relative z-10 flex flex-1 flex-col justify-between px-4 py-5 sm:px-6 lg:bg-background lg:px-12 lg:py-8">
+      <div className="lg:bg-background relative z-10 flex flex-1 flex-col justify-between px-4 py-5 sm:px-6 lg:px-12 lg:py-8">
         <div className="flex items-center justify-between">
           <Link
             href="/login"
-            className="flex min-h-11 items-center font-semibold text-white lg:text-foreground"
+            className="lg:text-foreground flex min-h-11 items-center font-semibold text-white"
           >
             <Logo wordmarkClassName="text-white lg:text-foreground" />
           </Link>
@@ -128,7 +121,7 @@ export function AuthShell({
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-white/25 bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/45 lg:border-border lg:bg-surface lg:text-muted-foreground lg:hover:bg-surface-muted lg:hover:text-foreground"
+            className="lg:border-border lg:bg-surface lg:text-muted-foreground lg:hover:bg-surface-muted lg:hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-sm border border-white/25 bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/45"
           >
             {resolvedTheme === "dark" ? (
               <Sun className="h-5 w-5" aria-hidden="true" />
@@ -141,7 +134,7 @@ export function AuthShell({
         <main className="my-auto py-6">
           <div
             className={cn(
-              "mx-auto w-full rounded-lg border border-border bg-surface p-5 shadow-elevated sm:p-7 lg:shadow-card",
+              "border-border bg-surface shadow-elevated lg:shadow-card mx-auto w-full rounded-lg border p-5 sm:p-7",
               cardMaxWidthClassName,
             )}
           >
@@ -149,7 +142,7 @@ export function AuthShell({
           </div>
         </main>
 
-        <footer className="text-center text-xs text-white/80 lg:text-muted-foreground">
+        <footer className="lg:text-muted-foreground text-center text-xs text-white/80">
           Manipal University Jaipur · Placement Cell
         </footer>
       </div>

@@ -425,9 +425,9 @@ export function ProfileView() {
     const err = personalQuery.error ?? academicQuery.error;
     return (
       <div className="space-y-6">
-        <PageHeader title="Profile" description="Student profile & biodata" />
+        <PageHeader title="Profile" description="Personal and academic details" />
         <ErrorState
-          message="Could not load your biodata."
+          message="Could not load your profile."
           requestId={isApiError(err) ? err.requestId : undefined}
           onRetry={() => {
             void personalQuery.refetch();
@@ -491,7 +491,7 @@ export function ProfileView() {
                 {completeness.completedCount} of {completeness.totalCount} mandatory items complete
               </p>
               <p className="text-sm text-[var(--fg-muted)]">
-                Populated fields lock automatically. Contact the placement cell for corrections.
+                Use Corrections to change saved details.
               </p>
             </div>
           </div>
@@ -525,9 +525,7 @@ export function ProfileView() {
       <Card id="personal">
         <CardHeader>
           <CardTitle>Personal details</CardTitle>
-          <CardDescription>
-            Fields marked with a lock are already saved. Only blank fields can be filled here.
-          </CardDescription>
+          <CardDescription>Fill in any missing details.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSavePersonal} className="space-y-4" noValidate>
@@ -761,8 +759,7 @@ export function ProfileView() {
               Academic record
             </CardTitle>
             <CardDescription>
-              CGPA, backlog counts, lateral entry, gap years, and verification are maintained by the
-              Placement Cell.
+              Request a correction if your academic record is wrong.
             </CardDescription>
           </div>
           <Button

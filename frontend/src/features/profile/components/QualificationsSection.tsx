@@ -253,8 +253,7 @@ export function QualificationsSection() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--fg-muted)]">
-          Verified qualifications are locked. Unverified records allow filling missing fields or
-          deleting.
+          You can add missing details or delete a qualification until it’s verified.
         </p>
         <Button type="button" size="sm" onClick={openCreateDialog}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -371,7 +370,7 @@ export function QualificationsSection() {
             ? `Fill missing details · ${QUAL_TYPE_LABELS[editingQual.qualificationType]}`
             : "Add qualification"
         }
-        description="Once a field is saved, it locks automatically. Verified records are fully locked."
+        description="Check your details before saving."
       >
         <form onSubmit={handleSave} className="space-y-3" noValidate>
           <div className="space-y-1">

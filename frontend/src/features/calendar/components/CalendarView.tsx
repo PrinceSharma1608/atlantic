@@ -86,7 +86,7 @@ export function CalendarView() {
         <PageHeader title="Calendar" description="Placement tests, interviews & deadlines" />
         <ComingSoonState
           title="Placement calendar is coming soon"
-          description="Scheduled test dates and interview slots will appear here once backend events launch."
+          description="Check your applications for test and interview dates."
         />
       </div>
     );
@@ -98,7 +98,7 @@ function CalendarViewInner() {
   const supportsHover = useSupportsHover();
   const [initialAnchor] = useState<Date>(getInitialAnchorDate);
   const [monthCursor, setMonthCursor] = useState<Date>(
-    () => new Date(initialAnchor.getFullYear(), initialAnchor.getMonth(), 1)
+    () => new Date(initialAnchor.getFullYear(), initialAnchor.getMonth(), 1),
   );
   const [weekAnchorKey, setWeekAnchorKey] = useState<string>(() => toDateKey(initialAnchor));
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
@@ -127,11 +127,7 @@ function CalendarViewInner() {
   }, [events, eventsByDay, selectedDayKey]);
 
   const monthGridCells = useMemo(() => {
-    const firstWeekday = new Date(
-      monthCursor.getFullYear(),
-      monthCursor.getMonth(),
-      1
-    ).getDay();
+    const firstWeekday = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1).getDay();
     const cells: Array<{ key: string; date: Date; dayNumber: number } | null> = [];
     for (let i = 0; i < firstWeekday; i += 1) {
       cells.push(null);
@@ -198,9 +194,7 @@ function CalendarViewInner() {
               variant="secondary"
               size="sm"
               onClick={() => {
-                setMonthCursor(
-                  new Date(initialAnchor.getFullYear(), initialAnchor.getMonth(), 1)
-                );
+                setMonthCursor(new Date(initialAnchor.getFullYear(), initialAnchor.getMonth(), 1));
                 setWeekAnchorKey(todayKey);
                 setSelectedDayKey(null);
               }}
@@ -254,7 +248,7 @@ function CalendarViewInner() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
+              <div className="text-muted-foreground grid grid-cols-7 gap-1 text-center text-xs font-medium">
                 {WEEKDAY_LABELS.map((day) => (
                   <div key={day} className="py-1.5">
                     {day}
@@ -281,19 +275,17 @@ function CalendarViewInner() {
                         month: "short",
                       })}, ${dayEvents.length} ${dayEvents.length === 1 ? "event" : "events"}`}
                       className={cn(
-                        "flex min-h-[68px] flex-col items-start justify-between rounded-sm border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "focus-visible:ring-ring flex min-h-[68px] flex-col items-start justify-between rounded-sm border p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none",
                         isSelected
                           ? "border-primary bg-primary-soft text-foreground"
                           : "border-border bg-surface hover:bg-muted/60",
-                        isToday && !isSelected && "border-primary/60"
+                        isToday && !isSelected && "border-primary/60",
                       )}
                     >
                       <span
                         className={cn(
-                          "inline-flex h-6 w-6 items-center justify-center rounded-pill text-xs font-semibold",
-                          isToday
-                            ? "bg-primary text-primary-foreground"
-                            : "text-foreground"
+                          "rounded-pill inline-flex h-6 w-6 items-center justify-center text-xs font-semibold",
+                          isToday ? "bg-primary text-primary-foreground" : "text-foreground",
                         )}
                       >
                         {cell.dayNumber}
@@ -304,17 +296,17 @@ function CalendarViewInner() {
                             <span
                               key={ev.id}
                               className={cn(
-                                "h-2 w-2 rounded-pill",
+                                "rounded-pill h-2 w-2",
                                 ev.type === "deadline" && "bg-danger",
                                 ev.type === "test" && "bg-warning",
                                 ev.type === "interview" && "bg-info",
-                                ev.type === "event" && "bg-success"
+                                ev.type === "event" && "bg-success",
                               )}
                               title={ev.title}
                             />
                           ))}
                           {dayEvents.length > 3 ? (
-                            <span className="text-[10px] font-medium text-muted-foreground">
+                            <span className="text-muted-foreground text-[10px] font-medium">
                               +{dayEvents.length - 3}
                             </span>
                           ) : null}
@@ -367,25 +359,23 @@ function CalendarViewInner() {
                       aria-pressed={isSelected}
                       aria-label={`${day.weekday} ${day.dayNumber}, ${dayEvents.length} events`}
                       className={cn(
-                        "flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-sm border px-1 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "focus-visible:ring-ring flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-sm border px-1 py-1.5 text-center transition-colors focus-visible:ring-2 focus-visible:outline-none",
                         isSelected
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border bg-surface text-foreground",
-                        isToday && !isSelected && "border-primary/70 bg-primary-soft/50"
+                        isToday && !isSelected && "border-primary/70 bg-primary-soft/50",
                       )}
                     >
-                      <span className="text-[11px] font-medium opacity-80">
-                        {day.weekday}
-                      </span>
+                      <span className="text-[11px] font-medium opacity-80">{day.weekday}</span>
                       <span className="text-sm font-semibold">{day.dayNumber}</span>
                       <span
                         className={cn(
-                          "h-1.5 w-1.5 rounded-pill",
+                          "rounded-pill h-1.5 w-1.5",
                           dayEvents.length > 0
                             ? isSelected
                               ? "bg-primary-foreground"
                               : "bg-primary"
-                            : "bg-transparent"
+                            : "bg-transparent",
                         )}
                       />
                     </button>
@@ -398,7 +388,7 @@ function CalendarViewInner() {
           {/* Agenda list / side panel */}
           <div className="space-y-3 md:col-span-5 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-foreground">
+              <h2 className="font-display text-foreground text-lg font-semibold">
                 {selectedDayKey
                   ? `Schedule for ${formatDate(selectedDayKey)}`
                   : `All events in ${formatMonthHeading(monthCursor)}`}
@@ -451,14 +441,14 @@ function CalendarViewInner() {
                       variants={fadeUp}
                       whileHover={supportsHover ? interactiveHover : undefined}
                       whileTap={interactiveTap}
-                      className="rounded-md border border-border bg-surface p-4 shadow-sm"
+                      className="border-border bg-surface rounded-md border p-4 shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <Badge variant={meta.variant}>{meta.label}</Badge>
                         {event.jobId ? (
                           <Link
                             href={`/jobs/${event.jobId}`}
-                            className="inline-flex min-h-[32px] items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            className="text-primary inline-flex min-h-[32px] items-center gap-1 text-xs font-medium hover:underline"
                           >
                             <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Drive #{event.jobId}</span>
@@ -466,11 +456,11 @@ function CalendarViewInner() {
                         ) : null}
                       </div>
 
-                      <h3 className="mt-2 text-base font-semibold text-foreground">
+                      <h3 className="text-foreground mt-2 text-base font-semibold">
                         {event.title}
                       </h3>
 
-                      <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
                         <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>
                           {formatDate(event.startsAt, true)}

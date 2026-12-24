@@ -2,10 +2,10 @@
 import json
 
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import Max, Q
 from rest_framework.exceptions import ValidationError
 
-from database.models import Notifications, StudentAcademics
+from database.models import JobPostings, Notifications, StudentAcademics
 
 
 def validate_audience(recipients):
@@ -26,7 +26,7 @@ def validate_audience(recipients):
     raise ValidationError({"recipients": "Choose one audience: all, reg_nos, batch, degree_id or program_id"})
 
 
-def student_notifications(reg_no, limit, offset):
+def student_inbox(reg_no):
     audience = Q(recipients={"all": True}) | Q(recipients__reg_nos__contains=[reg_no])
     profile = StudentAcademics.objects.filter(reg_no_id=reg_no).values(
         "admission_year", "program_id", "program__degree_id"
@@ -36,9 +36,25 @@ def student_notifications(reg_no, limit, offset):
                            ("degree_id", "program__degree_id"), ("program_id", "program_id")):
             if profile[field] is not None:
                 audience |= Q(recipients={key: profile[field]})
-    rows = Notifications.objects.filter(
-        audience
-    ).order_by("-created_at", "-notification_id").values(
+    return Notifications.objects.filter(audience)
+
+
+def student_activity(reg_no):
+    latest = student_inbox(reg_no).aggregate(
+        notifications=Max("notification_id"),
+        announcements=Max("notification_id", filter=Q(type="ANNOUNCEMENT")),
+    )
+    # A draft can be published after a newer job, so a max ID would miss it.
+    latest["jobs"] = list(JobPostings.objects.filter(status="PUBLISHED")
+                          .order_by("job_id").values_list("job_id", flat=True))
+    return latest
+
+
+def student_notifications(reg_no, limit, offset, announcements_only=False):
+    rows = student_inbox(reg_no)
+    if announcements_only:
+        rows = rows.filter(type="ANNOUNCEMENT")
+    rows = rows.order_by("-created_at", "-notification_id").values(
         "notification_id", "type", "title", "message", "created_at"
     )
     page = list(rows[offset:offset + limit + 1])

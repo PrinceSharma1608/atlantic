@@ -93,6 +93,23 @@ class PlacementFlowTests(PlacementFixture):
         ):
             self.assertEqual(self.staff.get(url).data["url"], "https://example.org/test.pdf")
 
+    def test_student_activity_matches_visible_feed_and_published_jobs(self):
+        from utils.notifications import send_notification
+        url = "/api/biodata/activity/"
+        notice = send_notification(title="Notice", message="New", type="ANNOUNCEMENT",
+                                   recipients={"reg_nos": [self.reg]})
+        update = send_notification(title="Update", message="New", recipients={"all": True})
+        send_notification(title="Private", message="Hidden", type="ANNOUNCEMENT",
+                          recipients={"reg_nos": ["2499999999"]})
+        self.assertEqual(self.staff.get(url).status_code, 403)
+        self.assertEqual(self.student.get(url).data, {
+            "notifications": update.pk, "announcements": notice.pk, "jobs": [self.job],
+        })
+        feed = self.student.get("/api/notifications/", {"type": "ANNOUNCEMENT"}).data
+        self.assertEqual([row["notification_id"] for row in feed["notifications"]], [notice.pk])
+        self.manage("CLOSED")
+        self.assertEqual(self.student.get(url).data["jobs"], [])
+
     def test_profile_progress_at_halfway(self):
         url = "/api/biodata/progress/"
         personal = StudentPersonal.objects.create(

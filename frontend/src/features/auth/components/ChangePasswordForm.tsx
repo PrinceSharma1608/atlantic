@@ -133,10 +133,7 @@ export function ChangePasswordForm() {
           <KeyRound className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1 text-sm">
             <p className="text-foreground font-semibold">Log in required</p>
-            <p className="text-muted-foreground">
-              Your first-login challenge has expired or you are not signed in. Please log in to
-              continue.
-            </p>
+            <p className="text-muted-foreground">Log in again to change your password.</p>
           </div>
         </div>
         <Button asChild className="w-full">
@@ -155,7 +152,7 @@ export function ChangePasswordForm() {
         <p className="text-muted-foreground mt-1.5 text-sm">
           {isChallengeMode
             ? "First-time login requires setting a personal password before accessing MUJ ATLANTIC."
-            : "Update your account password. Your active session will refresh automatically."}
+            : "Enter your current password and choose a new one."}
         </p>
       </div>
 

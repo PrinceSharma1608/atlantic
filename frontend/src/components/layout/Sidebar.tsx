@@ -1,4 +1,5 @@
 "use client";
+import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -33,22 +34,19 @@ export function Sidebar({
     <aside
       aria-label="Primary navigation"
       className={cn(
-        "hidden shrink-0 border-r border-border bg-sidebar md:flex md:flex-col",
+        "border-border bg-sidebar hidden shrink-0 border-r md:flex md:flex-col",
         "sticky top-0 h-dvh transition-[width] duration-200",
         "md:w-[72px]",
         collapsed ? "lg:w-[72px]" : "lg:w-[264px]",
       )}
     >
-      <div className="flex h-16 items-center justify-between border-b border-border px-4">
+      <div className="border-border flex h-16 items-center justify-between border-b px-4">
         <Link
           href={homeHref}
           aria-label="MUJ ATLANTIC"
-          className="flex min-h-11 items-center rounded-sm font-semibold text-foreground"
+          className="text-foreground flex min-h-11 items-center rounded-sm font-semibold"
         >
-          <Logo
-            showWordmark={!collapsed}
-            wordmarkClassName="md:hidden lg:block"
-          />
+          <Logo showWordmark={!collapsed} wordmarkClassName="md:hidden lg:block" />
         </Link>
 
         <button
@@ -56,7 +54,7 @@ export function Sidebar({
           onClick={toggleSidebar}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
-          className="hidden h-9 w-9 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground lg:inline-flex"
+          className="text-muted-foreground hover:bg-surface-muted hover:text-foreground hidden h-9 w-9 items-center justify-center rounded-sm transition-colors lg:inline-flex"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -102,11 +100,14 @@ export function Sidebar({
                   <motion.span
                     layoutId="sidebar-active-pill"
                     transition={spring}
-                    className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-primary"
+                    className="bg-primary absolute inset-y-1.5 left-0 w-1 rounded-r-full"
                     aria-hidden="true"
                   />
                 ) : null}
-                <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="relative">
+                  <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <ActivityDot section={item.key} />
+                </span>
                 <span
                   className={cn(
                     "truncate md:hidden",
@@ -118,7 +119,7 @@ export function Sidebar({
                 {showBadge ? (
                   <span
                     className={cn(
-                      "ml-auto inline-flex min-w-5 items-center justify-center rounded-pill bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground tabular-nums",
+                      "rounded-pill bg-primary text-primary-foreground ml-auto inline-flex min-w-5 items-center justify-center px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
                       "md:absolute md:top-1.5 md:right-1.5 md:ml-0 md:h-4 md:min-w-4 md:px-1 md:text-[10px]",
                       isIconOnlyDesktop
                         ? "lg:absolute lg:top-1.5 lg:right-1.5 lg:ml-0"
@@ -138,7 +139,7 @@ export function Sidebar({
               <TooltipContent
                 side="right"
                 className={cn(
-                  "z-50 rounded-sm border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground shadow-card",
+                  "border-border bg-surface text-foreground shadow-card z-50 rounded-sm border px-2.5 py-1.5 text-xs font-medium",
                   isIconOnlyDesktop ? "block" : "lg:hidden",
                 )}
               >

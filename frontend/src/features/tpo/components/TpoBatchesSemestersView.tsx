@@ -81,10 +81,7 @@ export function TpoBatchesSemestersView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Registration Batches & Semesters"
-        description="Control student signup windows (2023–2099) and per-batch semester credit weights."
-      />
+      <PageHeader title="Registration Batches & Semesters" />
 
       {/* Registration Batches */}
       <Card>
@@ -93,9 +90,7 @@ export function TpoBatchesSemestersView() {
             <CalendarRange className="text-primary size-4" aria-hidden="true" />
             Student registration batches
           </CardTitle>
-          <CardDescription>
-            Open or close self-service signup for admission years starting from 2023.
-          </CardDescription>
+          <CardDescription>Choose which batches can sign up.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -173,7 +168,7 @@ export function TpoBatchesSemestersView() {
             Semester credits &amp; entry windows
           </CardTitle>
           <CardDescription>
-            Configure open SGPA entry terms and credit weights by admission batch and program ID.
+            Choose a program and batch to set credits and open SGPA entry.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

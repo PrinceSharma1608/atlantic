@@ -11,10 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DynamicApplicationForm } from "@/features/jobs/components/DynamicApplicationForm";
-import {
-  useApplyJobQuery,
-  useSubmitApplicationMutation,
-} from "@/features/jobs/hooks/use-jobs";
+import { useApplyJobQuery, useSubmitApplicationMutation } from "@/features/jobs/hooks/use-jobs";
 import { isApiError } from "@/lib/api/errors";
 import { useState } from "react";
 
@@ -47,7 +44,7 @@ export default function ApplyJobPage({ params }: { params: Promise<{ id: string 
     <div className="space-y-6 pb-20 lg:pb-6">
       <Link
         href={Number.isInteger(jobId) ? `/jobs/${jobId}` : "/jobs"}
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        className="text-primary inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold hover:underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         <span>Back to job details</span>
@@ -59,7 +56,7 @@ export default function ApplyJobPage({ params }: { params: Promise<{ id: string 
         isApiError(applyQuery.error) && applyQuery.error.status === 403 ? (
           <Card className="border-danger/35">
             <CardHeader>
-              <div className="flex items-center gap-2 text-danger">
+              <div className="text-danger flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5" aria-hidden="true" />
                 <CardTitle>Not eligible for this drive</CardTitle>
               </div>
@@ -67,7 +64,7 @@ export default function ApplyJobPage({ params }: { params: Promise<{ id: string 
             </CardHeader>
             <CardContent className="space-y-3">
               {applyQuery.error.reasons && applyQuery.error.reasons.length > 0 ? (
-                <ul className="list-disc space-y-1.5 pl-5 text-sm text-foreground">
+                <ul className="text-foreground list-disc space-y-1.5 pl-5 text-sm">
                   {applyQuery.error.reasons.map((reason) => (
                     <li key={reason}>{reason}</li>
                   ))}
@@ -97,7 +94,7 @@ export default function ApplyJobPage({ params }: { params: Promise<{ id: string 
             actions={
               <Badge variant={applyQuery.data.canApply ? "success" : "neutral"}>
                 {applyQuery.data.alreadyApplied
-                  ? applyQuery.data.applicationStatus ?? "APPLIED"
+                  ? (applyQuery.data.applicationStatus ?? "APPLIED")
                   : applyQuery.data.isApplicationOpen
                     ? "Open"
                     : "Closed"}
@@ -108,10 +105,10 @@ export default function ApplyJobPage({ params }: { params: Promise<{ id: string 
           {submittedOk ? (
             <Card className="border-success/35 bg-success-soft/20">
               <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
-                <CheckCircle2 className="h-10 w-10 text-success" aria-hidden="true" />
+                <CheckCircle2 className="text-success h-10 w-10" aria-hidden="true" />
                 <h2 className="text-lg font-semibold">Application submitted successfully</h2>
-                <p className="text-sm text-muted-foreground">
-                  Your answers and authoritative biodata snapshot have been recorded.
+                <p className="text-muted-foreground text-sm">
+                  Your application has been submitted.
                 </p>
                 <Button asChild variant="outline">
                   <Link href="/jobs">Back to Placement Drives</Link>

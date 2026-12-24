@@ -21,10 +21,11 @@ export interface ServerSession {
   user: User;
 }
 
-async function fetchJsonWithToken<T>(
+export async function fetchJsonWithToken<T>(
   url: string,
   token: string,
   requestId?: string,
+  timeoutMs = BFF_JSON_TIMEOUT_MS,
 ): Promise<{ status: number; data: T | null }> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -36,7 +37,7 @@ async function fetchJsonWithToken<T>(
     method: "GET",
     headers,
     cache: "no-store",
-    signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     return { status: response.status, data: null };

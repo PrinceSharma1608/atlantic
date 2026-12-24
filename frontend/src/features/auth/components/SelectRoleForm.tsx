@@ -83,7 +83,7 @@ export function SelectRoleForm() {
           Select your staff role
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
-          Role selection applies immediately and cannot be changed from self-service.
+          You’ll need to contact an administrator to change this role later.
         </p>
       </div>
 

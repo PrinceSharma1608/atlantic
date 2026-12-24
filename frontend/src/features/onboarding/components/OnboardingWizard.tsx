@@ -768,8 +768,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
             Complete your Atlantic profile
           </h1>
           <p className="text-sm text-[var(--fg-muted)]">
-            Your progress saves as you complete each step. Any field saved to your profile locks
-            automatically — contact the placement cell if a correction is needed later.
+            Check your details before saving. You can request corrections later.
           </p>
         </div>
 
@@ -1148,8 +1147,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                 <fieldset className="space-y-3">
                   <legend className="font-semibold">Academic history</legend>
                   <p className="text-muted-foreground text-sm">
-                    These values affect placement eligibility. Enter 0 if none apply, or leave
-                    unknown values blank.
+                    Enter 0 for none. Leave a field blank if you’re unsure.
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {(
@@ -1210,8 +1208,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {visibleSemesters.length === 0 ? (
                       <p className="col-span-full text-xs text-[var(--fg-muted)]">
-                        Save your degree, program, and admission year first — enabled semesters for
-                        your batch will appear here automatically.
+                        Save your program and admission year to see available semesters.
                       </p>
                     ) : (
                       visibleSemesters.map((sem) => {
@@ -1241,7 +1238,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                               disabled={isLocked || sem > capabilities.maxSgpaSemester}
                               title={
                                 sem > capabilities.maxSgpaSemester
-                                  ? "Semester 6+ SGPA weights coming soon"
+                                  ? "SGPA entry is closed for this semester."
                                   : isLocked
                                     ? LOCK_TOOLTIP
                                     : undefined
@@ -1481,8 +1478,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                   <div className="space-y-1">
                     <p className="font-semibold">Document upload is coming soon</p>
                     <p className="text-sm text-[var(--fg-muted)]">
-                      Finish adding your Class 10 marksheet, Class 12 marksheet, and resume later
-                      from your profile once File Manager opens.
+                      You can add marksheets and a resume later from Profile.
                     </p>
                   </div>
                 </div>
@@ -1525,7 +1521,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
         open={exitConfirmOpen}
         onOpenChange={setExitConfirmOpen}
         title="Sign out now?"
-        description="Any fields you already saved remain on your profile. Once your profile reaches 50%, you can finish the remaining steps from your dashboard."
+        description="Your saved details will stay on your profile. At 50% completion, you can finish later from Profile."
         confirmLabel="Sign out"
         onConfirm={async () => {
           await logout.mutateAsync();

@@ -2,7 +2,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from utils.notifications import student_notifications
+from utils.notifications import student_activity, student_notifications
 from .options import student_options
 
 from rest_framework.exceptions import (
@@ -129,11 +129,19 @@ class ProfileProgress(StudentAPIView):
         })
 
 
+class StudentActivity(StudentAPIView):
+    def get(self, request):
+        return Response(student_activity(self.reg_no), headers={"Cache-Control": "private, no-store"})
+
+
 class StudentNotifications(StudentAPIView):
     def get(self, request):
         limit = validate_integer(request.query_params.get("limit", 50), "limit", 1, 100)
         offset = validate_integer(request.query_params.get("offset", 0), "offset")
-        return Response(student_notifications(self.reg_no, limit, offset))
+        return Response(student_notifications(
+            self.reg_no, limit, offset,
+            announcements_only=request.query_params.get("type") == "ANNOUNCEMENT",
+        ))
 
 
 class PersonalDetails(StudentAPIView):

@@ -1,4 +1,5 @@
 "use client";
+import { useMarkSeen } from "@/components/layout/StudentActivity";
 
 import { useState } from "react";
 import { Megaphone, Paperclip, Pin } from "lucide-react";
@@ -40,7 +41,16 @@ export function AnnouncementsView() {
 
   const announcements = useAnnouncementsQuery(activeCycleId, page);
 
-  const feed = useStudentNotificationsFeedQuery(50, (page - 1) * 50, !capabilities.mockModules);
+  const feed = useStudentNotificationsFeedQuery(
+    50,
+    (page - 1) * 50,
+    !capabilities.mockModules,
+    true,
+  );
+  useMarkSeen(
+    "announcements",
+    page === 1 ? feed.data?.notifications[0]?.notificationId : undefined,
+  );
   if (!capabilities.mockModules) {
     const notices = feed.data?.notifications.filter((n) => n.type === "ANNOUNCEMENT") ?? [];
     return (
@@ -51,7 +61,7 @@ export function AnnouncementsView() {
         ) : feed.isError ? (
           <ErrorState message="Unable to load notices" onRetry={() => void feed.refetch()} />
         ) : !notices.length ? (
-          <p>No announcements in this group of notifications.</p>
+          <p>No announcements yet.</p>
         ) : (
           notices.map((n) => (
             <Card className="p-5" key={n.notificationId}>
@@ -126,7 +136,7 @@ export function AnnouncementsView() {
         <EmptyState
           icon={Megaphone}
           title="No announcements yet"
-          description="Placement Cell updates, pre-placement talk schedules, and policy notices appear here."
+          description="No notices from the placement cell yet."
           action={{ label: "Browse drives", href: "/jobs" }}
         />
       ) : (

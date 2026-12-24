@@ -8,7 +8,7 @@ import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +58,7 @@ export function TpoAnnouncementsView() {
       setIds([]);
       setTitle("");
       setMessage("");
-      toast.success("Announcement stored", "Saved in the backend announcement log.");
+      toast.success("Announcement sent");
     } catch (error) {
       toast.error(isApiError(error) ? error.message : "Could not save announcement");
     }
@@ -66,17 +66,11 @@ export function TpoAnnouncementsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Announcements"
-        description="Create and store placement cell announcements."
-      />
+      <PageHeader title="Announcements" />
 
       <div className="border-border bg-surface-muted/50 text-muted-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-xs">
         <Info className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span>
-          Recipients can read notices in Announcements and Notifications. Email and push alerts are
-          unavailable.
-        </span>
+        <span>Students will see this in Announcements and Notifications.</span>
       </div>
 
       <Card>
@@ -85,7 +79,6 @@ export function TpoAnnouncementsView() {
             <Megaphone className="text-primary size-4" aria-hidden="true" />
             Compose announcement
           </CardTitle>
-          <CardDescription>Specify target audience and announcement body.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -154,7 +147,7 @@ export function TpoAnnouncementsView() {
 
             <div className="flex justify-end">
               <Button type="submit" loading={mutation.isPending}>
-                Save announcement
+                Send announcement
               </Button>
             </div>
           </form>
@@ -166,11 +159,7 @@ export function TpoAnnouncementsView() {
           <CardContent className="flex items-start gap-3 p-4 text-sm">
             <CheckCircle2 className="text-success mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Stored announcement #{savedRecord.notificationId}</p>
-              <p className="text-muted-foreground">
-                “{savedRecord.title}” saved to the announcement store (no push/email delivery
-                claimed).
-              </p>
+              <p className="font-semibold">Sent “{savedRecord.title}”</p>
             </div>
           </CardContent>
         </Card>

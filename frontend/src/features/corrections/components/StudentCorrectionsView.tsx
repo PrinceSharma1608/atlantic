@@ -54,7 +54,7 @@ export function StudentCorrectionsView() {
     <div className="space-y-6">
       <PageHeader
         title="Correction Requests"
-        description="Request updates to locked personal or academic biodata fields."
+        description="Ask the placement cell to correct your profile."
       />
 
       <Card>
@@ -63,9 +63,7 @@ export function StudentCorrectionsView() {
             <Plus className="size-4 text-[var(--accent)]" aria-hidden="true" />
             New correction request
           </CardTitle>
-          <CardDescription>
-            Specify the field, proposed value, and supporting reason for the TPO team.
-          </CardDescription>
+          <CardDescription>Enter the correct details and explain the change.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -128,7 +126,7 @@ export function StudentCorrectionsView() {
             <EmptyState
               icon={FileEdit}
               title="No correction requests yet"
-              description="Submit a request above if any locked personal or academic field needs an update."
+              description="Your requests will appear here."
             />
           ) : (
             <div className="space-y-3">

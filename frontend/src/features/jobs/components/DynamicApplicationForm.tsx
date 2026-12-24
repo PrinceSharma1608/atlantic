@@ -153,10 +153,7 @@ export function DynamicApplicationForm({
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5" noValidate>
       <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3 text-xs text-[var(--fg-muted)]">
         <Info className="mt-0.5 size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-        <span>
-          Authoritative biodata values already on file are locked and take priority over any
-          submitted edits. Missing fields filled here apply only to this application.
-        </span>
+        <span>Saved profile details are locked. New answers apply only to this application.</span>
       </div>
 
       {alreadyApplied ? (

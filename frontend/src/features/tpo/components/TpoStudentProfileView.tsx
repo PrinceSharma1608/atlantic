@@ -1,6 +1,6 @@
 "use client";
-import {apiFetch} from "@/lib/api/client";
-import {API_ROUTES} from "@/lib/api/routes";
+import { apiFetch } from "@/lib/api/client";
+import { API_ROUTES } from "@/lib/api/routes";
 import { Flyer } from "@/components/feedback/Flyer";
 
 import { useState } from "react";
@@ -160,7 +160,7 @@ export function TpoStudentProfileView({ regNo, requestId }: { regNo: string; req
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Current stored profile</CardTitle>
-            <CardDescription>Live biodata &amp; semester records in the database</CardDescription>
+            <CardDescription>Profile and semester results</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="grid grid-cols-2 gap-2">
@@ -281,13 +281,26 @@ export function TpoStudentProfileView({ regNo, requestId }: { regNo: string; req
             <p key={q.qualificationId}>
               {q.qualificationType} · {q.institutionName} · {q.percentage ?? q.cgpa ?? "—"} ·{" "}
               {q.verified ? "Verified" : "Unverified"}
-              {q.documents?.map(doc=><Button key={doc.fileId} type="button" variant="ghost" onClick={async()=>{
-                try{
-                  const {url}=await apiFetch<{url:string}>(API_ROUTES.tpo.qualificationEvidence(regNo,q.qualificationId,doc.fileId))
-                  if(!/^https?:\/\//.test(url))throw Error()
-                  window.open(url,"_blank","noopener,noreferrer")
-                }catch{toast.error("Could not open this qualification document")}
-              }}>Open {doc.fileName}</Button>)}
+              {q.documents?.map((doc) => (
+                <Button
+                  key={doc.fileId}
+                  type="button"
+                  variant="ghost"
+                  onClick={async () => {
+                    try {
+                      const { url } = await apiFetch<{ url: string }>(
+                        API_ROUTES.tpo.qualificationEvidence(regNo, q.qualificationId, doc.fileId),
+                      );
+                      if (!/^https?:\/\//.test(url)) throw Error();
+                      window.open(url, "_blank", "noopener,noreferrer");
+                    } catch {
+                      toast.error("Could not open this qualification document");
+                    }
+                  }}
+                >
+                  Open {doc.fileName}
+                </Button>
+              ))}
             </p>
           ))}
           <div className="space-y-1.5">

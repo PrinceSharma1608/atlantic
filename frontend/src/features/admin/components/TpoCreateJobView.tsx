@@ -306,7 +306,6 @@ export function TpoCreateJobView({
 
       <PageHeader
         title={publish ? "Set dates and publish" : job ? "Edit posting" : "Create Job Posting"}
-        description="Configure drive details, eligibility, rounds, and form fields"
       />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
@@ -677,9 +676,7 @@ export function TpoCreateJobView({
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>Application form builder</CardTitle>
-                <CardDescription>
-                  Mix locked biodata fields and custom student questions.
-                </CardDescription>
+                <CardDescription>Choose profile fields or add your own questions.</CardDescription>
               </div>
               <div className="flex gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={addBiodataField}>

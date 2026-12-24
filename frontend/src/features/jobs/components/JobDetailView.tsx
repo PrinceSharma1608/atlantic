@@ -27,7 +27,7 @@ export function JobDetailView({ jobId, showBackLink = false }: JobDetailViewProp
     return (
       <ComingSoonState
         title="Drive details coming soon"
-        description="Job drive details will be available once backend placement endpoints launch."
+        description="Check the Jobs page for available drives."
       />
     );
   }

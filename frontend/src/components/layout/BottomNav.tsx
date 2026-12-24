@@ -1,4 +1,5 @@
 "use client";
+import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,7 +28,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-md md:hidden"
+      className="pb-safe border-border bg-surface/95 fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md md:hidden"
     >
       <ul
         className={cn(
@@ -57,14 +58,15 @@ export function BottomNav({
                     <motion.span
                       layoutId="bottomnav-indicator"
                       transition={spring}
-                      className="absolute top-0 h-0.5 w-8 rounded-full bg-primary"
+                      className="bg-primary absolute top-0 h-0.5 w-8 rounded-full"
                       aria-hidden="true"
                     />
                   ) : null}
                   <span className="relative">
                     <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    <ActivityDot section={item.key} />
                     {showBadge ? (
-                      <span className="absolute -top-1.5 -right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
+                      <span className="rounded-pill bg-primary text-primary-foreground absolute -top-1.5 -right-2 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[10px] font-bold tabular-nums">
                         {unreadCount > 99 ? "99+" : unreadCount}
                       </span>
                     ) : null}
