@@ -70,7 +70,7 @@ export function QualificationsSection() {
   const [pctDraft, setPctDraft] = useState("");
   const [cgpaDraft, setCgpaDraft] = useState("");
   const [scaleDraft, setScaleDraft] = useState("");
-  const [docFile, setDocFile] = useState<File | null>(null);
+  const [docFile, setDocFile] = useState<File[]>([]);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const qualifications = qualsQuery.data ?? [];
@@ -88,7 +88,7 @@ export function QualificationsSection() {
     setPctDraft("");
     setCgpaDraft("");
     setScaleDraft("");
-    setDocFile(null);
+    setDocFile([]);
     setFormErrors({});
     setDialogOpen(true);
   };
@@ -104,7 +104,7 @@ export function QualificationsSection() {
     setPctDraft("");
     setCgpaDraft("");
     setScaleDraft("");
-    setDocFile(null);
+    setDocFile([]);
     setFormErrors({});
     setDialogOpen(true);
   };
@@ -114,7 +114,7 @@ export function QualificationsSection() {
     setFormErrors({});
 
     const isCreate = editingQual === null;
-    if (isCreate && capabilities.fileManager && !docFile) {
+    if (isCreate && capabilities.fileManager && !docFile.length) {
       setFormErrors({ fileIds: "Attach at least one supporting document" });
       return;
     }
@@ -164,14 +164,18 @@ export function QualificationsSection() {
     }
 
     try {
-      let uploadedFileId: number | undefined;
+      const uploadedIds: number[] = [];
       if (capabilities.fileManager && docFile) {
-        const uploaded = await uploadFile.mutateAsync(docFile);
-        uploadedFileId = uploaded.fileId;
+        for (const file of docFile) {
+          const uploaded = await uploadFile.mutateAsync(file);
+          uploadedIds.push(uploaded.fileId);
+        }
       }
 
       const payload = {
-        ...(editingQual ? { qualificationId: editingQual.qualificationId } : { qualificationType: qType }),
+        ...(editingQual
+          ? { qualificationId: editingQual.qualificationId }
+          : { qualificationType: qType }),
         ...(!isFieldPopulated(editingQual?.qualificationTitle) && titleDraft.trim()
           ? { qualificationTitle: titleDraft.trim() }
           : {}),
@@ -196,11 +200,10 @@ export function QualificationsSection() {
         ...(!isFieldPopulated(editingQual?.cgpaScale) && scaleDraft.trim()
           ? { cgpaScale: Number(scaleDraft.trim()) }
           : {}),
-        ...(uploadedFileId !== undefined ? { fileIds: [uploadedFileId] } : {}),
+        ...(uploadedIds.length ? { fileIds: uploadedIds } : {}),
       };
 
-      const hasAnyNewField =
-        Object.keys(payload).filter((k) => k !== "qualificationId").length > 0;
+      const hasAnyNewField = Object.keys(payload).filter((k) => k !== "qualificationId").length > 0;
       if (!isCreate && !hasAnyNewField) {
         toast.info("Nothing new to save");
         setDialogOpen(false);
@@ -286,7 +289,7 @@ export function QualificationsSection() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-sm">
+                      <span className="text-sm font-semibold">
                         {QUAL_TYPE_LABELS[q.qualificationType]}
                       </span>
                       {isVerified ? (
@@ -305,9 +308,7 @@ export function QualificationsSection() {
                     </p>
                     <p className="text-xs text-[var(--fg-muted)] tabular-nums">
                       {q.passingYear ? `Passing: ${q.passingYear}` : ""}
-                      {isFieldPopulated(q.percentage)
-                        ? ` · ${formatDecimal(q.percentage)}%`
-                        : ""}
+                      {isFieldPopulated(q.percentage) ? ` · ${formatDecimal(q.percentage)}%` : ""}
                       {isFieldPopulated(q.cgpa)
                         ? ` · CGPA ${formatDecimal(q.cgpa)}${
                             isFieldPopulated(q.cgpaScale) ? ` / ${formatDecimal(q.cgpaScale)}` : ""
@@ -563,16 +564,30 @@ export function QualificationsSection() {
           <div className="space-y-1">
             <Label>Supporting document {editingQual ? "(optional)" : "*"}</Label>
             {capabilities.fileManager ? (
-              <FileDropzone
-                file={docFile}
-                onFileChange={setDocFile}
-                maxBytes={MAX_RESUME_BYTES}
-                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                allowedExtensions={[".pdf", ".png", ".jpg", ".jpeg"]}
-                invalidTypeMessage="Upload a PDF, PNG, or JPG file."
-                label="Upload marksheet or certificate (max 2 MB)"
-                disabled={busy}
-              />
+              <div>
+                <FileDropzone
+                  file={null}
+                  onFileChange={(f) => {
+                    if (f) setDocFile((prev) => [...prev, f]);
+                  }}
+                  maxBytes={MAX_RESUME_BYTES}
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                  allowedExtensions={[".pdf", ".png", ".jpg", ".jpeg"]}
+                  invalidTypeMessage="Upload a PDF, PNG, or JPG file."
+                  label="Upload marksheet or certificate (max 2 MB)"
+                  disabled={busy}
+                />
+                {docFile.map((f, i) => (
+                  <button
+                    className="text-primary block py-2 text-sm"
+                    type="button"
+                    key={i}
+                    onClick={() => setDocFile(docFile.filter((_, j) => i !== j))}
+                  >
+                    {f.name} ×
+                  </button>
+                ))}
+              </div>
             ) : (
               <p className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/50 px-3 py-2 text-xs text-[var(--fg-muted)]">
                 Document upload is coming soon.

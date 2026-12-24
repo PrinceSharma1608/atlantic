@@ -45,12 +45,12 @@ export function buildCorrectionPayload(input: {
   };
 }
 
-export function useStudentCorrectionRequestsQuery(status?: string) {
+export function useStudentCorrectionRequestsQuery(status?: string, offset = 0) {
   return useQuery({
-    queryKey: qk.biodata.correctionRequests({ status: status ?? "ALL" }),
+    queryKey: qk.biodata.correctionRequests({ status: status ?? "ALL", offset }),
     queryFn: () =>
       apiFetch<CorrectionRequestsListResponse>(API_ROUTES.biodata.correctionRequests, {
-        params: status ? { status } : undefined,
+        params: { status, offset },
       }),
     staleTime: 30_000,
   });

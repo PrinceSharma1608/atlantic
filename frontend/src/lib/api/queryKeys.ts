@@ -7,6 +7,7 @@ export const qk = {
     tpo: (filters: object = {}) => ["dash", "tpo", filters] as const,
   },
   biodata: {
+    options: (filters: object = {}) => ["biodata", "options", filters] as const,
     personal: ["biodata", "personal"] as const,
     academic: ["biodata", "academic"] as const,
     qualifications: ["biodata", "qualifications"] as const,
@@ -37,6 +38,14 @@ export const qk = {
     correctionRequests: (filters: object = {}) => ["tpo", "correctionRequests", filters] as const,
     studentProfile: (regNo: string) => ["tpo", "studentProfile", regNo] as const,
     reports: ["tpo", "reports"] as const,
+    options: ["tpo", "options"] as const,
+    programOptions: (filters: object = {}) => ["tpo", "programOptions", filters] as const,
+    semesterOptions: (filters: object = {}) => ["tpo", "semesterOptions", filters] as const,
+    formOptions: (jobId?: number | null) => ["tpo", "formOptions", jobId ?? "new"] as const,
+    reportOptions: ["tpo", "reportOptions"] as const,
+    jobOptions: (jobId: number) => ["tpo", "jobOptions", jobId] as const,
+    studentOptions: (search: string, offset = 0) =>
+      ["tpo", "studentOptions", search, offset] as const,
   },
   appAdmin: {
     dashboard: ["appAdmin", "dashboard"] as const,

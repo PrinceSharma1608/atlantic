@@ -9,6 +9,7 @@ import type {
   AcademicDetails,
   AcademicSemesterResult,
   BiodataAcademicSaveResponse,
+  BiodataOptionsResponse,
   BiodataPersonalSaveResponse,
   BiodataQualification,
   BiodataQualificationSaveResponse,
@@ -63,6 +64,21 @@ export type QualificationSavePayload = {
   fileIds?: number[];
 };
 
+export function useBiodataOptionsQuery(
+  filters: { degree_id?: number; search?: string; mode?: string } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.biodata.options(filters),
+    queryFn: () =>
+      apiFetch<BiodataOptionsResponse>(API_ROUTES.biodata.options, {
+        params: filters,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
+
 export function usePersonalDetailsQuery(enabled = true) {
   return useQuery({
     queryKey: qk.biodata.personal,
@@ -98,7 +114,8 @@ export function useProgramsQuery(degreeId?: number | null, enabled = true) {
         params: degreeId ? { degree_id: degreeId } : undefined,
       }),
     staleTime: 300_000,
-    enabled: enabled && capabilities.biodataPrograms && (degreeId === undefined || degreeId !== null),
+    enabled:
+      enabled && capabilities.biodataPrograms && (degreeId === undefined || degreeId !== null),
   });
 }
 

@@ -58,29 +58,29 @@ export function AppAdminDashboardView() {
           <Button asChild>
             <Link href="/app-admin/feedback?type=ISSUE">
               <AlertCircle className="size-4" aria-hidden="true" />
-              View Issues ({d.feedbackSummary.issues})
+              View Issues ({d.feedback.issues})
             </Link>
           </Button>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total registrations" value={String(d.registrations.total)} icon={Users} />
+        <StatCard label="Total registrations" value={String(d.totalRegistered)} icon={Users} />
         <StatCard
           label="Active students"
-          value={String(d.registrations.students.active)}
+          value={String(d.students.active)}
           icon={CheckCircle2}
           tone="success"
         />
         <StatCard
           label="Placed students"
-          value={`${d.recruitment.placedStudents} (${d.recruitment.placementRate}%)`}
+          value={`${d.placements.placedStudents} (${d.placements.placementPercentage}%)`}
           icon={Briefcase}
           tone="primary"
         />
         <StatCard
           label="Feedback & Issues"
-          value={`${d.feedbackSummary.total} (${d.feedbackSummary.issues} issues)`}
+          value={`${d.feedback.total} (${d.feedback.issues} issues)`}
           icon={MessageSquare}
           tone="warning"
         />
@@ -93,29 +93,24 @@ export function AppAdminDashboardView() {
             <CardDescription>Verified active students and staff role counts</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Students (Active / Inactive)</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Students (Active / Inactive)</p>
               <p className="mt-1 font-semibold tabular-nums">
-                {d.registrations.students.active} / {d.registrations.students.inactive}
+                {d.students.active} / {d.students.inactive}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Verified active w/ CGPA</p>
-              <p className="mt-1 font-semibold tabular-nums">
-                {d.registrations.students.verifiedActiveWithCgpa}
-              </p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Verified active w/ CGPA</p>
+              <p className="mt-1 font-semibold tabular-nums">{d.students.verifiedActive}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">New students (7d)</p>
-              <p className="mt-1 font-semibold tabular-nums">
-                {d.registrations.students.newLast7Days}
-              </p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">New students (7d)</p>
+              <p className="mt-1 font-semibold tabular-nums">{d.students.registeredLast7Days}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Staff (TPO / HOD / Admin / Pending)</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Staff (TPO / HOD / Admin / Pending)</p>
               <p className="mt-1 font-semibold tabular-nums">
-                {d.registrations.staff.tpo} / {d.registrations.staff.hod} /{" "}
-                {d.registrations.staff.admin} / {d.registrations.staff.pendingRoleSelection}
+                {d.staff.tpo} / {d.staff.hod} / {d.staff.admin} / {d.staff.pendingRole}
               </p>
             </div>
           </CardContent>
@@ -127,27 +122,25 @@ export function AppAdminDashboardView() {
             <CardDescription>Live platform totals across drives</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Total / Open Jobs</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Total / Open Jobs</p>
               <p className="mt-1 font-semibold tabular-nums">
-                {d.recruitment.totalJobs} / {d.recruitment.openJobs}
+                {d.jobs.total} / {d.jobs.openNow}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Total Applications</p>
-              <p className="mt-1 font-semibold tabular-nums">{d.recruitment.totalApplications}</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Total Applications</p>
+              <p className="mt-1 font-semibold tabular-nums">{d.applications.total}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Selections Awaiting Confirm</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Selections Awaiting Confirm</p>
               <p className="mt-1 font-semibold tabular-nums">
-                {d.recruitment.selectionsAwaitingConfirmation}
+                {d.applications.awaitingConfirmation}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Pending Corrections</p>
-              <p className="mt-1 font-semibold tabular-nums">
-                {d.recruitment.pendingProfileCorrections}
-              </p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Pending Corrections</p>
+              <p className="mt-1 font-semibold tabular-nums">{d.pendingCorrections}</p>
             </div>
           </CardContent>
         </Card>

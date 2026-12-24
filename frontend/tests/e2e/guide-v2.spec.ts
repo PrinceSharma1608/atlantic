@@ -37,7 +37,9 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
     await expect(page).toHaveURL(/\/home$/);
 
     await page.goto("/corrections");
-    await page.locator("#cr-value").fill("9.10");
+    await page.getByLabel("Record", { exact: true }).selectOption("s-4");
+    await page.getByLabel("New value", { exact: true }).fill("9.10");
+    await page.getByRole("button", { name: "Add change" }).click();
     await page.locator("#cr-reason").fill("Re-evaluation score updated for Sem 4");
     await page.getByRole("button", { name: "Submit correction request" }).click();
     await expect(page.getByText("Correction request submitted")).toBeVisible();
@@ -54,11 +56,14 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
 
     await page.goto("/admin/corrections");
     await expect(page.getByText("2400000001").first()).toBeVisible();
-    await page.getByRole("link", { name: /Review & resolve/i }).first().click();
+    await page
+      .getByRole("link", { name: /Review & resolve/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/admin\/students\/2400000001/);
 
     await page.locator("#tpo-prof-remark").fill("Verified against official grade sheet");
-    await page.getByRole("button", { name: /Save & mark RESOLVED/i }).click();
+    await page.getByRole("button", { name: /Apply changes and resolve/i }).click();
     await expect(page.getByText("Student profile updated")).toBeVisible();
   });
 
@@ -111,33 +116,42 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
     await page.locator("#ob-sem-1").fill("8.90");
     await page.getByRole("button", { name: "Save and continue" }).click();
 
-    await page.locator("#CLASS_10-board").fill("CBSE");
+    await page.locator("#CLASS_10-board").selectOption("CBSE");
     await page.locator("#CLASS_10-year").fill("2022");
     await page.locator("#CLASS_10-pct").fill("91.00");
-    await page.locator('input[type="file"]').nth(0).setInputFiles({
-      name: "Class10.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\n%10"),
-    });
+    await page
+      .locator('input[type="file"]')
+      .nth(0)
+      .setInputFiles({
+        name: "Class10.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n%10"),
+      });
     await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
     await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
 
-    await page.locator("#CLASS_12-board").fill("CBSE");
+    await page.locator("#CLASS_12-board").selectOption("CBSE");
     await page.locator("#CLASS_12-year").fill("2024");
     await page.locator("#CLASS_12-pct").fill("88.00");
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: "Class12.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\n%12"),
-    });
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: "Class12.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n%12"),
+      });
     await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
     await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
 
-    await page.locator('input[type="file"]').last().setInputFiles({
-      name: "Resume.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\n%res"),
-    });
+    await page
+      .locator('input[type="file"]')
+      .last()
+      .setInputFiles({
+        name: "Resume.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n%res"),
+      });
     await page.getByRole("button", { name: "Upload resume" }).click();
     await expect(page.getByText(/Latest: Resume\.pdf/i)).toBeVisible();
     await page.getByRole("button", { name: "Complete onboarding" }).click();
@@ -156,9 +170,10 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
     await expect(page).toHaveURL(/\/admin\/dashboard$/);
 
     await page.goto(`/admin/students/${regNo}`);
-    await page.locator("#tpo-prof-sem").fill("1");
-    await page.locator("#tpo-prof-sgpa").fill("8.90");
-    await page.getByRole("checkbox", { name: /Mark official CGPA/i }).check();
+    await page.getByLabel("Record", { exact: true }).selectOption("s-1");
+    await page.getByLabel("New value", { exact: true }).fill("8.90");
+    await page.getByRole("button", { name: "Add change" }).click();
+    await page.getByLabel("Academic verification").selectOption("yes");
     await page.getByRole("button", { name: /Save profile/i }).click();
     await expect(page.getByText("Student profile updated")).toBeVisible();
 
@@ -167,9 +182,10 @@ test.describe("Guide v2 student & TPO end-to-end flows", () => {
     await page.getByRole("button", { name: "Save edit window" }).click();
     await expect(page.getByText("Edit window updated")).toBeVisible();
 
-    await page.locator("#tpo-upd-label").fill("GitHub Profile URL");
+    await page.getByRole("button", { name: "Add question" }).click();
+    await page.getByLabel("Question", { exact: true }).fill("GitHub Profile URL");
     await page.getByRole("button", { name: "Send update request" }).click();
-    await expect(page.getByText("Info update requested for applicants")).toBeVisible();
+    await expect(page.getByText("Request sent")).toBeVisible();
 
     // Student applies to Job 3, answers the update on /applications/3, and withdraws
     await page.evaluate(async () => {

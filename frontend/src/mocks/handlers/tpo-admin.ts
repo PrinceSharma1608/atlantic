@@ -119,7 +119,10 @@ export function createTpoAdminHandlers(baseUrl: string) {
 
       if (raw.status === "REJECTED") {
         if (!raw.remark || !raw.remark.trim()) {
-          return HttpResponse.json({ remark: "Remark is required when rejecting" }, { status: 400 });
+          return HttpResponse.json(
+            { remark: "Remark is required when rejecting" },
+            { status: 400 },
+          );
         }
         if (raw.changes || raw.cgpa_verified !== undefined) {
           return HttpResponse.json(
@@ -195,7 +198,8 @@ export function createTpoAdminHandlers(baseUrl: string) {
       }
 
       return HttpResponse.json({
-        message: raw.status === "REJECTED" ? "Correction request rejected" : "Student profile updated",
+        message:
+          raw.status === "REJECTED" ? "Correction request rejected" : "Student profile updated",
         reg_no: regNo,
         request_id: raw.request_id ?? null,
         status: raw.status ?? "RESOLVED",
@@ -251,10 +255,7 @@ export function createTpoAdminHandlers(baseUrl: string) {
         if (typeof filters.max_cgpa === "number" && (row.cgpa ?? 10) > filters.max_cgpa) {
           return false;
         }
-        if (
-          typeof filters.placed === "boolean" &&
-          row.is_placed !== filters.placed
-        ) {
+        if (typeof filters.placed === "boolean" && row.is_placed !== filters.placed) {
           return false;
         }
         return true;
@@ -289,10 +290,7 @@ export function createTpoAdminHandlers(baseUrl: string) {
       } | null;
 
       if (!raw?.title?.trim() || !raw?.message?.trim()) {
-        return HttpResponse.json(
-          { message: "Title and message are required" },
-          { status: 400 },
-        );
+        return HttpResponse.json({ message: "Title and message are required" }, { status: 400 });
       }
 
       const db = getMockDb();
@@ -373,17 +371,14 @@ export function createTpoAdminHandlers(baseUrl: string) {
           semester_results: scoped.academic.semester_results,
           trend: "steady",
         },
-        recommended_jobs: {
-          count: publishedJobs.length,
-          jobs: publishedJobs.slice(0, 4).map((j) => ({
-            job_id: j.job_id,
-            company_name: j.company_name,
-            job_title: j.job_title,
-            ctc: j.ctc,
-            closes_at: j.closes_at,
-            already_applied: myApps.some((a) => a.job_id === j.job_id),
-          })),
-        },
+        recommended_jobs: publishedJobs.slice(0, 4).map((j) => ({
+          job_id: j.job_id,
+          company_name: j.company_name,
+          job_title: j.job_title,
+          ctc: j.ctc,
+          closes_at: j.closes_at,
+          already_applied: myApps.some((a) => a.job_id === j.job_id),
+        })),
         upcoming_rounds: [],
         upcoming_deadlines: publishedJobs
           .filter((j) => j.closes_at)
@@ -394,6 +389,10 @@ export function createTpoAdminHandlers(baseUrl: string) {
             job_title: j.job_title,
             closes_at: j.closes_at!,
           })),
+        pending_updates_count: 0,
+        pending_updates: [],
+        editable_applications: [],
+        pending_actions_count: 0,
         pending_actions: [],
         recent_activity: myApps.slice(0, 5).map((a) => ({
           type: "application",
@@ -401,11 +400,11 @@ export function createTpoAdminHandlers(baseUrl: string) {
           at: a.updated_at,
           job_id: a.job_id,
         })),
-        placement_offers: {
-          is_placed: myPlacements.length > 0,
-          total_placements: myPlacements.length,
+        placement_offers: myPlacements,
+        placement_statistics: {
+          placement_status: myPlacements.length > 0 ? "PLACED" : "UNPLACED",
+          confirmed_offers: myPlacements.length,
           highest_ctc: highestCtc,
-          offers: myPlacements,
         },
       });
     }),
@@ -424,42 +423,79 @@ export function createTpoAdminHandlers(baseUrl: string) {
       const totalStudents = db.adminStudents.length;
 
       return HttpResponse.json({
+        generated_at: new Date().toISOString(),
         filters,
-        kpis: {
-          total_students: totalStudents,
-          verified_profiles: db.adminStudents.filter((s) => s.profile_verified).length,
-          placed_students: placedUnique,
-          placement_rate: totalStudents > 0 ? Number(((placedUnique / totalStudents) * 100).toFixed(1)) : 0,
-          active_drives: activeDrives,
-          total_applications: db.placementApplications.length,
+        students: {
+          total_registered: totalStudents,
+          total_active_accounts: totalStudents,
+          total_verified: db.adminStudents.filter((s) => s.profile_verified).length,
+          total_unverified: db.adminStudents.filter((s) => !s.profile_verified).length,
+          total_placed: placedUnique,
+          total_unplaced: Math.max(0, totalStudents - placedUnique),
+          placement_percentage:
+            totalStudents > 0 ? Number(((placedUnique / totalStudents) * 100).toFixed(1)) : 0,
+          students_with_applications: new Set(db.placementApplications.map((a) => a.reg_no)).size,
+          students_placed_in_period: placedUnique,
+        },
+        recruitment: {
+          total_jobs: db.placementJobs.length,
+          draft_jobs: db.placementJobs.filter((j) => j.status === "DRAFT").length,
+          published_jobs: activeDrives,
+          active_jobs: activeDrives,
+          scheduled_jobs: 0,
+        },
+        applications: {
+          total: db.placementApplications.length,
+        },
+        packages: {
           highest_ctc: 2400000,
+          lowest_ctc: 600000,
           average_ctc: 1450000,
           median_ctc: 1400000,
+          total_packages: placedUnique,
+        },
+        verification: {
+          approved: db.adminStudents.filter((s) => s.profile_verified).length,
+          unverified: db.adminStudents.filter((s) => !s.profile_verified).length,
+          pending: null,
+          rejected: null,
+          verification_percentage: 80,
         },
         package_distribution: [
-          { bucket: "5-10 LPA", count: 4 },
-          { bucket: "10-15 LPA", count: 8 },
-          { bucket: "15+ LPA", count: 5 },
+          { range: "5 - 8 LPA", count: 4 },
+          { range: "8 - 12 LPA", count: 8 },
+          { range: "12 - 20 LPA", count: 5 },
         ],
         department_wise: [
           {
-            degree_code: "BTECH",
+            program_id: 1,
+            degree_id: 1,
+            degree_name: "Bachelor of Technology",
             specialization: "Computer Science and Engineering",
             total_students: totalStudents,
             placed_students: placedUnique,
-            placement_rate: totalStudents > 0 ? Number(((placedUnique / totalStudents) * 100).toFixed(1)) : 0,
+            unplaced_students: Math.max(0, totalStudents - placedUnique),
+            placement_percentage:
+              totalStudents > 0 ? Number(((placedUnique / totalStudents) * 100).toFixed(1)) : 0,
             average_ctc: 1450000,
             highest_ctc: 2400000,
           },
         ],
         monthly_placements: [
-          { month: "2026-12", count: db.jobPlacements.length },
+          {
+            month: "2026-12",
+            placed_students: placedUnique,
+            confirmed_offers: db.jobPlacements.length,
+          },
         ],
-        multi_offer_stats: {
-          single_offer: placedUnique,
-          two_offers: 0,
-          three_or_more_offers: 0,
+        multiple_offer_statistics: {
+          total_confirmed_offers: db.jobPlacements.length,
+          students_with_single_offer: placedUnique,
+          students_with_multiple_offers: 0,
+          maximum_offers_per_student: 1,
+          offer_distribution: [{ number_of_offers: 1, student_count: placedUnique }],
         },
+        recent_recruitment_activity: [],
       });
     }),
 
@@ -594,21 +630,23 @@ export function createTpoAdminHandlers(baseUrl: string) {
         return HttpResponse.json({ message: "Unauthorized" }, { status: 401 });
       }
       return HttpResponse.json({
-        total: 1,
-        feedback_count: 0,
-        issue_count: 1,
-        has_more: false,
+        counts: {
+          total: 1,
+          feedback: 0,
+          issues: 1,
+        },
         limit: 25,
         offset: 0,
-        items: [
+        has_more: false,
+        results: [
           {
             feedback_id: 1,
             type: "ISSUE",
             title: "Sample issue",
             message: "Sample diagnostic report",
-            page_path: "/profile",
-            sender_role: "student",
-            sender_id: "2400000001",
+            page: "/profile",
+            reporter_role: "student",
+            reporter_id: "2400000001",
             created_at: new Date().toISOString(),
           },
         ],
@@ -623,39 +661,272 @@ export function createTpoAdminHandlers(baseUrl: string) {
       }
       return HttpResponse.json({
         generated_at: new Date().toISOString(),
-        registrations: {
-          total: 50,
-          students: {
-            total: 45,
-            active: 44,
-            inactive: 1,
-            verified_active_with_cgpa: 38,
-            new_last_7_days: 5,
-          },
-          staff: {
-            total: 5,
-            tpo: 3,
-            hod: 1,
-            admin: 1,
-            pending_role_selection: 0,
-          },
+        total_registered: 50,
+        students: {
+          registered: 45,
+          active: 44,
+          inactive: 1,
+          registered_last_7_days: 5,
+          verified_active: 38,
         },
-        recruitment: {
-          total_jobs: 4,
-          jobs_by_status: { PUBLISHED: 3, DRAFT: 1 },
-          open_jobs: 3,
-          total_applications: 12,
-          selections_awaiting_confirmation: 1,
-          pending_profile_corrections: 1,
-          placed_students: 2,
+        staff: {
+          registered: 5,
+          pending_role: 0,
+          tpo: 3,
+          hod: 1,
+          admin: 1,
+        },
+        jobs: {
+          total: 4,
+          open_now: 3,
+          draft: 1,
+          published: 3,
+          closed: 0,
+          completed: 0,
+        },
+        applications: {
+          total: 12,
+          awaiting_confirmation: 1,
+        },
+        placements: {
           confirmed_offers: 2,
-          placement_rate: 4.5,
+          placed_students: 2,
+          placement_percentage: 4.5,
         },
-        feedback_summary: {
+        pending_corrections: 1,
+        feedback: {
           total: 1,
           feedback: 0,
           issues: 1,
         },
+      });
+    }),
+
+    // TPO Options endpoints (Hey disha read this.txt)
+    http.get(`${baseUrl}/api/tpo/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const db = getMockDb();
+      return HttpResponse.json({
+        companies: Array.from(new Set(db.placementJobs.map((j) => j.company_name))),
+        jobs: db.placementJobs.map((j) => ({
+          job_id: j.job_id,
+          company_name: j.company_name,
+          company: j.company_name,
+          job_title: j.job_title,
+          job_type: "full_time",
+          status: j.status,
+          opens_at: j.opens_at,
+          closes_at: j.closes_at,
+          posted: j.status !== "DRAFT",
+          can_update_results: j.status === "PUBLISHED" || j.status === "CLOSED",
+          label: `${j.company_name} — ${j.job_title} (${j.status}, #${j.job_id})`,
+        })),
+        job_types: ["full_time", "internship", "intern_plus_fte"],
+        degrees: db.degrees,
+        programs: db.programs.map((p) => ({
+          program_id: p.program_id,
+          degree_id: p.degree_id,
+          degree_code: p.degree_code ?? "BTECH",
+          degree_name: p.degree_name ?? "Bachelor of Technology",
+          course_name: p.specialization,
+          specialization: p.specialization,
+          mode: p.mode,
+          max_semesters: 8,
+          is_active: true,
+          label: `${p.degree_code ?? "BTECH"} — ${p.specialization ?? "General"} — ${p.mode}`,
+        })),
+        modes: ["Regular"],
+        batches: [2024, 2025],
+        graduation_years: [2027, 2028],
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/programs/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const db = getMockDb();
+      return HttpResponse.json({
+        degrees: db.degrees,
+        modes: ["Regular"],
+        programs: db.programs.map((p) => ({
+          program_id: p.program_id,
+          degree_id: p.degree_id,
+          degree_code: p.degree_code ?? "BTECH",
+          degree_name: p.degree_name ?? "Bachelor of Technology",
+          course_name: p.specialization,
+          specialization: p.specialization,
+          mode: p.mode,
+          max_semesters: 8,
+          is_active: true,
+          label: `${p.degree_code ?? "BTECH"} — ${p.specialization ?? "General"} — ${p.mode}`,
+        })),
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/semesters/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const url = new URL(request.url);
+      const programId = Number(url.searchParams.get("program_id") ?? 1);
+      const batchYear = url.searchParams.get("batch_year")
+        ? Number(url.searchParams.get("batch_year"))
+        : 2024;
+      return HttpResponse.json({
+        program_id: programId,
+        max_semesters: 8,
+        batches: [2024, 2025],
+        batch_year: batchYear,
+        semesters: [1, 2, 3, 4, 5, 6, 7, 8].map((s) => ({
+          semester: s,
+          label: `Semester ${s}`,
+          configured: s <= 5,
+          enabled: s <= 5,
+          credits: s <= 5 ? 20 : null,
+        })),
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/forms/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({
+        biodata_fields: [
+          {
+            id: "reg_no",
+            label: "Registration Number",
+            source: "biodata",
+            field: "reg_no",
+            type: "text",
+          },
+          { id: "name", label: "Full Name", source: "biodata", field: "name", type: "text" },
+          { id: "cgpa", label: "CGPA", source: "biodata", field: "cgpa", type: "number" },
+          {
+            id: "program_id",
+            label: "Program",
+            source: "biodata",
+            field: "program_id",
+            type: "number",
+          },
+        ],
+        custom_types: [
+          "text",
+          "textarea",
+          "number",
+          "email",
+          "tel",
+          "url",
+          "date",
+          "select",
+          "multiselect",
+          "radio",
+          "checkbox",
+          "boolean",
+        ],
+        placement_rules: [
+          "ALLOW_ALL",
+          "UNPLACED_ONLY",
+          "PACKAGE_MULTIPLIER",
+          "PACKAGE_INCREMENT",
+          "MINIMUM_PACKAGE",
+        ],
+        application_statuses: [
+          "APPLIED",
+          "SHORTLISTED",
+          "REJECTED",
+          "SELECTED",
+          "WITHDRAWN",
+          "PLACED",
+          "OFFER_DECLINED",
+        ],
+        used_field_ids: [],
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/reports/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      return HttpResponse.json({
+        columns: [
+          "reg_no",
+          "name",
+          "email",
+          "batch",
+          "graduation_year",
+          "degree",
+          "program",
+          "specialization",
+          "cgpa",
+          "active_backlogs",
+          "total_backlogs",
+          "placement_status",
+          "company_name",
+          "job_title",
+          "job_type",
+          "ctc",
+          "placed_at",
+        ],
+        student: {
+          group_by: ["none", "degree", "program", "batch"],
+          placement_status: ["ALL", "PLACED", "UNPLACED"],
+        },
+        company: { group_by: ["company_name"], placement_status: ["ALL", "PLACED"] },
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/students/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const url = new URL(request.url);
+      const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const db = getMockDb();
+      const filtered = db.adminStudents
+        .filter(
+          (s) =>
+            !search ||
+            s.reg_no.includes(search) ||
+            (s.full_name ?? "").toLowerCase().includes(search),
+        )
+        .map((s) => ({ reg_no: s.reg_no, name: s.full_name ?? null }));
+      return HttpResponse.json({
+        results: filtered.slice(offset, offset + 25),
+        has_more: offset + 25 < filtered.length,
+        offset,
+      });
+    }),
+
+    http.get(`${baseUrl}/api/tpo/jobs/:jobId/options/`, async ({ params, request }) => {
+      await mockDelay();
+      const auth = requireTpo(request);
+      if (auth.error) return auth.error;
+      const jobId = Number(params.jobId);
+      const db = getMockDb();
+      const job = db.placementJobs.find((j) => j.job_id === jobId);
+      if (!job) {
+        return HttpResponse.json({ detail: "Job not found" }, { status: 404 });
+      }
+      const apps = db.placementApplications.filter((a) => a.job_id === jobId);
+      return HttpResponse.json({
+        job_id: job.job_id,
+        company_name: job.company_name,
+        job_title: job.job_title,
+        status: job.status,
+        rounds: job.recruitment_timeline ?? [],
+        actions: [],
+        candidates: apps.map((a) => ({
+          reg_no: a.reg_no,
+          name: a.student_name ?? null,
+          status: a.status,
+          current_round: a.current_round,
+          blocked_reasons: [],
+        })),
       });
     }),
   ];

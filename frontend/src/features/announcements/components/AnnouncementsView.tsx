@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Megaphone, Paperclip, Pin } from "lucide-react";
 import { motion } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
-import { ComingSoonState } from "@/components/feedback/ComingSoonState";
+import { useStudentNotificationsFeedQuery } from "@/features/notifications/hooks/use-notifications";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -40,14 +40,35 @@ export function AnnouncementsView() {
 
   const announcements = useAnnouncementsQuery(activeCycleId, page);
 
+  const feed = useStudentNotificationsFeedQuery(50, (page - 1) * 50, !capabilities.mockModules);
   if (!capabilities.mockModules) {
+    const notices = feed.data?.notifications.filter((n) => n.type === "ANNOUNCEMENT") ?? [];
     return (
-      <div className="space-y-6">
-        <PageHeader title="Announcements" description="Placement cell notices" />
-        <ComingSoonState
-          title="Announcements are coming soon"
-          description="Official placement cell notices will appear here once announcements are live."
-        />
+      <div className="space-y-4">
+        <PageHeader title="Announcements" description="Official notices from the placement cell" />
+        {feed.isPending ? (
+          <CardListSkeleton rows={2} />
+        ) : feed.isError ? (
+          <ErrorState message="Unable to load notices" onRetry={() => void feed.refetch()} />
+        ) : !notices.length ? (
+          <p>No announcements in this group of notifications.</p>
+        ) : (
+          notices.map((n) => (
+            <Card className="p-5" key={n.notificationId}>
+              <small>{formatDate(n.createdAt, true)}</small>
+              <h2 className="font-semibold">{n.title}</h2>
+              <p className="whitespace-pre-wrap">{n.message}</p>
+            </Card>
+          ))
+        )}
+        <div className="flex justify-between">
+          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+            Newer
+          </button>
+          <button disabled={!feed.data?.hasMore} onClick={() => setPage(page + 1)}>
+            Older
+          </button>
+        </div>
       </div>
     );
   }
@@ -64,7 +85,9 @@ export function AnnouncementsView() {
       <PageHeader
         title="Announcements"
         description={
-          defaultCycle ? `Updates for ${defaultCycle.name}.` : "Placement Cell notices and schedules."
+          defaultCycle
+            ? `Updates for ${defaultCycle.name}.`
+            : "Placement Cell notices and schedules."
         }
         actions={
           cycleList.length > 1 ? (
@@ -75,7 +98,7 @@ export function AnnouncementsView() {
                 setSelectedCycleId(Number(e.target.value));
                 setPage(1);
               }}
-              className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground"
+              className="border-border bg-surface text-foreground min-h-11 rounded-sm border px-3 text-sm"
             >
               {cycleList.map((cycle) => (
                 <option key={cycle.id} value={cycle.id}>
@@ -96,9 +119,7 @@ export function AnnouncementsView() {
               ? announcements.error.message
               : "Could not load announcements."
           }
-          requestId={
-            isApiError(announcements.error) ? announcements.error.requestId : undefined
-          }
+          requestId={isApiError(announcements.error) ? announcements.error.requestId : undefined}
           onRetry={() => void announcements.refetch()}
         />
       ) : sortedItems.length === 0 ? (
@@ -123,7 +144,9 @@ export function AnnouncementsView() {
                 .filter((att): att is typeof att & { safeUrl: string } => Boolean(att.safeUrl));
               return (
                 <motion.div key={item.id} variants={fadeUp}>
-                  <Card className={item.pinned ? "border-primary/40 bg-primary-soft/15" : undefined}>
+                  <Card
+                    className={item.pinned ? "border-primary/40 bg-primary-soft/15" : undefined}
+                  >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.pinned ? (
@@ -132,27 +155,27 @@ export function AnnouncementsView() {
                             <span>Pinned</span>
                           </Badge>
                         ) : null}
-                        <h2 className="text-lg font-bold text-foreground">{item.title}</h2>
+                        <h2 className="text-foreground text-lg font-bold">{item.title}</h2>
                       </div>
-                      <span className="text-xs text-muted-foreground tabular-nums">
+                      <span className="text-muted-foreground text-xs tabular-nums">
                         {formatDate(item.postedAt, true)}
                       </span>
                     </div>
 
                     <div
-                      className="space-y-2 text-sm leading-6 text-foreground [&_a]:font-semibold [&_a]:text-primary [&_a]:underline [&_li]:ml-5 [&_ul]:list-disc"
+                      className="text-foreground [&_a]:text-primary space-y-2 text-sm leading-6 [&_a]:font-semibold [&_a]:underline [&_li]:ml-5 [&_ul]:list-disc"
                       dangerouslySetInnerHTML={{ __html: safeHtml }}
                     />
 
                     {safeAttachments.length > 0 ? (
-                      <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                      <div className="border-border mt-4 flex flex-wrap gap-2 border-t pt-3">
                         {safeAttachments.map((att) => (
                           <a
                             key={att.name}
                             href={att.safeUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-border bg-surface-muted/50 px-3 py-1 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary"
+                            className="border-border bg-surface-muted/50 text-foreground hover:border-primary/40 hover:text-primary inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-3 py-1 text-xs font-semibold"
                           >
                             <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{att.name}</span>

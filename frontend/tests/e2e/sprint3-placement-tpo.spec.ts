@@ -43,33 +43,42 @@ async function createOnboardedStudent(
   await page.locator("#ob-sem-1").fill("8.90");
   await page.getByRole("button", { name: "Save and continue" }).click();
 
-  await page.locator("#CLASS_10-board").fill("CBSE");
+  await page.locator("#CLASS_10-board").selectOption("CBSE");
   await page.locator("#CLASS_10-year").fill("2022");
   await page.locator("#CLASS_10-pct").fill("91.00");
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
-    name: "Class10.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%10"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .nth(0)
+    .setInputFiles({
+      name: "Class10.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%10"),
+    });
   await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
   await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
 
-  await page.locator("#CLASS_12-board").fill("CBSE");
+  await page.locator("#CLASS_12-board").selectOption("CBSE");
   await page.locator("#CLASS_12-year").fill("2024");
   await page.locator("#CLASS_12-pct").fill("88.00");
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
-    name: "Class12.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%12"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .nth(0)
+    .setInputFiles({
+      name: "Class12.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%12"),
+    });
   await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
   await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
 
-  await page.locator('input[type="file"]').last().setInputFiles({
-    name: "Ananya_CV.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%CV"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .last()
+    .setInputFiles({
+      name: "Ananya_CV.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%CV"),
+    });
   await page.getByRole("button", { name: "Upload resume" }).click();
   await expect(page.getByText(/Latest: Ananya_CV\.pdf/i)).toBeVisible();
   await page.getByRole("button", { name: "Complete onboarding" }).click();
@@ -115,6 +124,16 @@ test.describe("Sprint 03 Placement & TPO Flows", () => {
     // Publish the created draft
     await page.getByRole("button", { name: "Publish" }).first().click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await page
+      .getByRole("dialog")
+      .locator('input[type="datetime-local"]')
+      .first()
+      .fill("2025-01-01T09:00");
+    await page
+      .getByRole("dialog")
+      .locator('input[type="datetime-local"]')
+      .last()
+      .fill("2090-01-01T09:00");
     await page.getByRole("button", { name: "Confirm publish" }).click();
     await expect(page.getByText("Job published")).toBeVisible();
 
@@ -126,7 +145,9 @@ test.describe("Sprint 03 Placement & TPO Flows", () => {
 
     // Eligible apply on the newly published job
     await page.goto(`/jobs/${createdJobId}/apply`);
-    await expect(page.getByRole("heading", { name: /Vertex Cloud · Platform Intern/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Vertex Cloud · Platform Intern/i }),
+    ).toBeVisible();
     await expect(page.locator("#apply-field-name")).toBeDisabled();
     await page.locator("#apply-field-cgpa").fill("8.90");
     await page.getByRole("button", { name: "Submit application" }).click();

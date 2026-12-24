@@ -24,6 +24,7 @@ import {
   useSaveAcademicDetailsMutation,
   useSavePersonalDetailsMutation,
 } from "@/features/profile/hooks/use-profile";
+import { Uploads } from "./Uploads";
 import { ResumeSection } from "@/features/resumes/components/ResumeSection";
 import { isApiError } from "@/lib/api/errors";
 import { computeProfileCompleteness } from "@/lib/biodata/completeness";
@@ -31,7 +32,11 @@ import { capabilities } from "@/lib/config/capabilities";
 import { getSemesterCountForDegree } from "@/lib/config/semester-slots";
 import { formatDate } from "@/lib/utils/date";
 import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
-import { isFieldPopulated, isMaskedIdentityValue, pickNullOnlyPayload } from "@/lib/utils/null-only";
+import {
+  isFieldPopulated,
+  isMaskedIdentityValue,
+  pickNullOnlyPayload,
+} from "@/lib/utils/null-only";
 import {
   aadhaarValidator,
   dobValidator,
@@ -44,7 +49,7 @@ import {
   yearValidator,
 } from "@/lib/validation/schemas";
 import { deriveProfileStatus } from "@/types/domain";
-import { CorrectionRequestDialog } from "./CorrectionRequestDialog";
+import { useRouter } from "next/navigation";
 import { QualificationsSection } from "./QualificationsSection";
 
 const LOCK_TOOLTIP = "Set already. Contact the placement cell to correct.";
@@ -107,8 +112,7 @@ export function ProfileView() {
   const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
   const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
-  const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [correctionField, setCorrectionField] = useState("Academic performance");
+  const router = useRouter();
 
   const completeness = computeProfileCompleteness({
     personal,
@@ -119,9 +123,7 @@ export function ProfileView() {
   });
 
   const activeDegreeCode =
-    academic?.degreeCode ??
-    degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ??
-    null;
+    academic?.degreeCode ?? degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ?? null;
   const semesterCount = getSemesterCountForDegree(activeDegreeCode);
 
   const savedSemesterMap = new Map<number, number | string | null>();
@@ -138,8 +140,7 @@ export function ProfileView() {
     const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
     const aadhaarLocked =
       isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
-    const panLocked =
-      isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+    const panLocked = isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
     const emailVal = (personalEmailDraft ?? personal?.personalEmail ?? "").trim();
     const phoneVal = (phoneDraft ?? personal?.phoneNo ?? "").trim();
@@ -298,7 +299,12 @@ export function ProfileView() {
     }
 
     const newSemesters: Array<{ semester: number; sgpa: number }> = [];
-    for (let sem = 1; sem <= semesterCount; sem += 1) {
+    for (
+      let sem = 1;
+      sem <=
+      Math.max(semesterCount, ...(academic?.availableSemesters ?? []).map((x) => x.semester));
+      sem++
+    ) {
       if (toFiniteNumber(savedSemesterMap.get(sem)) !== null) continue;
       const raw = (sgpaDrafts[sem] ?? "").trim();
       if (!raw) continue;
@@ -359,9 +365,7 @@ export function ProfileView() {
       ...(gradLocked || !gradYearDraft.trim()
         ? {}
         : { graduationYear: Number(gradYearDraft.trim()) }),
-      ...(lateralLocked || !lateralEntryDraft
-        ? {}
-        : { lateralEntry: lateralEntryDraft === "yes" }),
+      ...(lateralLocked || !lateralEntryDraft ? {} : { lateralEntry: lateralEntryDraft === "yes" }),
       ...(gapLocked || !gapYearsDraft.trim()
         ? {}
         : { educationGapYears: Number(gapYearsDraft.trim()) }),
@@ -496,8 +500,7 @@ export function ProfileView() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setCorrectionField("Student profile");
-              setCorrectionOpen(true);
+              router.push("/corrections");
             }}
           >
             Request correction
@@ -767,8 +770,7 @@ export function ProfileView() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setCorrectionField("Academic performance");
-              setCorrectionOpen(true);
+              router.push("/corrections");
             }}
           >
             Request correction
@@ -780,6 +782,10 @@ export function ProfileView() {
             <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
               <p className="text-xs text-[var(--fg-muted)]">Official CGPA</p>
               <p className="mt-1 text-lg font-bold tabular-nums">
+                <span className="block text-xs">
+                  Calculated {academic?.calculatedCgpa ?? "—"} · Official{" "}
+                  {academic?.officialCgpa ?? "—"} · Effective
+                </span>
                 {toFiniteNumber(academic?.cgpa) !== null
                   ? formatDecimal(academic?.cgpa)
                   : "Awaiting official calculation"}
@@ -921,11 +927,7 @@ export function ProfileView() {
                 <select
                   id="pf-lateral"
                   value={
-                    lateralLocked
-                      ? academic?.lateralEntry
-                        ? "yes"
-                        : "no"
-                      : lateralEntryDraft
+                    lateralLocked ? (academic?.lateralEntry ? "yes" : "no") : lateralEntryDraft
                   }
                   disabled={lateralLocked}
                   title={lateralLocked ? LOCK_TOOLTIP : undefined}
@@ -965,7 +967,9 @@ export function ProfileView() {
                 <Input
                   id="pf-active-bl"
                   inputMode="numeric"
-                  value={activeBlLocked ? String(academic?.activeBacklogs ?? 0) : activeBacklogsDraft}
+                  value={
+                    activeBlLocked ? String(academic?.activeBacklogs ?? 0) : activeBacklogsDraft
+                  }
                   disabled={activeBlLocked}
                   title={activeBlLocked ? LOCK_TOOLTIP : undefined}
                   placeholder="0"
@@ -1003,15 +1007,14 @@ export function ProfileView() {
                   Saved semesters lock automatically
                 </span>
               </div>
-              <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(academic?.availableSemesters
                   ? Array.from(
                       new Set([
                         ...Array.from(savedSemesterMap.keys()),
                         ...academic.availableSemesters.map((s) => s.semester),
                       ]),
-                    )
-                      .sort((a, b) => a - b)
+                    ).sort((a, b) => a - b)
                   : Array.from({ length: semesterCount }, (_, i) => i + 1)
                 ).map((sem) => {
                   const saved = savedSemesterMap.get(sem);
@@ -1026,7 +1029,10 @@ export function ProfileView() {
                         </Label>
                         {locked ? (
                           <span title={LOCK_TOOLTIP}>
-                            <Lock className="size-3 text-[var(--fg-muted)]" aria-label={LOCK_TOOLTIP} />
+                            <Lock
+                              className="size-3 text-[var(--fg-muted)]"
+                              aria-label={LOCK_TOOLTIP}
+                            />
                           </span>
                         ) : null}
                       </div>
@@ -1091,6 +1097,7 @@ export function ProfileView() {
         </CardHeader>
         <CardContent>
           <ResumeSection />
+          <Uploads />
         </CardContent>
       </Card>
 
@@ -1135,12 +1142,6 @@ export function ProfileView() {
           </CardContent>
         </Card>
       ) : null}
-
-      <CorrectionRequestDialog
-        open={correctionOpen}
-        onOpenChange={setCorrectionOpen}
-        fieldLabel={correctionField}
-      />
     </div>
   );
 }

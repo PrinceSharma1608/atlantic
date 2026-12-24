@@ -2,6 +2,7 @@
 
 export {
   useAcademicDetailsQuery,
+  useBiodataOptionsQuery,
   useDegreesQuery,
   usePersonalDetailsQuery,
   useProgramsQuery,
@@ -10,6 +11,6 @@ export {
   useSaveAcademicDetailsMutation,
   useSavePersonalDetailsMutation,
   useSaveQualificationMutation,
-  useSaveResumeMutation,
+  useUploadResumesMutation,
   useUploadFileMutation,
 } from "@/features/profile/hooks/use-profile";

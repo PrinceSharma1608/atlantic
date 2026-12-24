@@ -1,4 +1,6 @@
 "use client";
+import { Pick, Choices } from "./Controls";
+import { useTpoPlacementOptionsQuery, useTpoReportOptionsQuery } from "../hooks/use-tpo-admin";
 
 import { useState } from "react";
 import { BarChart3, Download, FileSpreadsheet } from "lucide-react";
@@ -16,10 +18,23 @@ import { buildApplicantsCsv, buildApplicantsXlsxBytes } from "@/lib/utils/csv";
 import type { TpoApplicantRow, TpoReportFilters, TpoReportResponse } from "@/types/domain";
 
 export function TpoReportsView() {
-  const [placedFilter, setPlacedFilter] = useState<"all" | "true" | "false">("all");
-  const [minCgpa, setMinCgpa] = useState("");
-  const [maxCgpa, setMaxCgpa] = useState("");
-  const [batch, setBatch] = useState("");
+  const [kind, setKind] = useState<"student" | "company">("student");
+  const [placed, setPlaced] = useState("");
+  const [selected, select] = useState<Record<string, (number | string)[]>>({});
+  const options = useTpoPlacementOptionsQuery().data;
+  const spec = useTpoReportOptionsQuery().data;
+  const catalogs: Record<string, import("./Controls").Choice[]> = {
+    batches: options?.batches.map((y) => [y, String(y)]) ?? [],
+    graduation_years: options?.graduationYears.map((y) => [y, String(y)]) ?? [],
+    degree_ids: options?.degrees.map((d) => [d.degreeId, d.degreeName]) ?? [],
+    program_ids: options?.programs.map((p) => [p.programId, p.label]) ?? [],
+    companies: options?.companies.map((x) => [x, x]) ?? [],
+    job_ids: options?.jobs.map((j) => [j.jobId, j.label]) ?? [],
+    job_types: options?.jobTypes.map((x) => [x, x]) ?? [],
+    columns: spec?.columns.map((x) => [x, x.replaceAll("_", " ")]) ?? [],
+  };
+  const [minimum, min] = useState(""),
+    [maximum, max] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [groupBy, setGroupBy] = useState("");
@@ -30,16 +45,19 @@ export function TpoReportsView() {
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     const filters: TpoReportFilters = {};
-    if (placedFilter !== "all") filters.placed = placedFilter === "true";
-    if (minCgpa.trim()) filters.min_cgpa = Number(minCgpa);
-    if (maxCgpa.trim()) filters.max_cgpa = Number(maxCgpa);
-    if (batch.trim()) filters.batch = Number(batch);
+    for (const [key, values] of Object.entries(selected))
+      if (key !== "columns" && values.length) Object.assign(filters, { [key]: values });
+    if (placed) filters.placement_status = placed;
+    if (minimum) filters.min_ctc = Number(minimum);
+    if (maximum) filters.max_ctc = Number(maximum);
     if (dateFrom) filters.date_from = dateFrom;
     if (dateTo) filters.date_to = dateTo;
 
     try {
       const res = await reportMutation.mutateAsync({
         filters,
+        reportType: kind,
+        columns: selected.columns?.map(String),
         groupBy: groupBy || null,
       });
       setReport(res);
@@ -51,7 +69,11 @@ export function TpoReportsView() {
     }
   };
 
-  if (reportMutation.isError && isApiError(reportMutation.error) && reportMutation.error.status === 403) {
+  if (
+    reportMutation.isError &&
+    isApiError(reportMutation.error) &&
+    reportMutation.error.status === 403
+  ) {
     return (
       <div className="space-y-6">
         <PageHeader title="Placement Reports" />
@@ -101,71 +123,78 @@ export function TpoReportsView() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <BarChart3 className="size-4 text-primary" aria-hidden="true" />
+            <BarChart3 className="text-primary size-4" aria-hidden="true" />
             Report builder
           </CardTitle>
-          <CardDescription>Filter by placement status, CGPA, and graduation batch.</CardDescription>
+          <CardDescription>
+            Choose a cohort, then narrow the results by placement or compensation.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleGenerate} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="space-y-1.5">
-                <Label htmlFor="rep-placed">Placement status</Label>
-                <select
-                  id="rep-placed"
-                  value={placedFilter}
-                  onChange={(e) => setPlacedFilter(e.target.value as "all" | "true" | "false")}
-                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
-                >
-                  <option value="all">All students</option>
-                  <option value="true">Placed only</option>
-                  <option value="false">Unplaced only</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rep-min-cgpa">Min CGPA</Label>
-                <Input
-                  id="rep-min-cgpa"
-                  inputMode="decimal"
-                  placeholder="e.g. 7.0"
-                  value={minCgpa}
-                  onChange={(e) => setMinCgpa(e.target.value)}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Pick
+                label="Report"
+                value={kind === "company" ? kind : ""}
+                empty="Student"
+                items={[["company", "Company"]]}
+                onChange={(v) => {
+                  setKind(v ? "company" : "student");
+                  setPlaced("");
+                  setGroupBy("");
+                  setReport(null);
+                }}
+              />
+              <Pick
+                label="Placement status"
+                value={placed}
+                empty="All"
+                items={
+                  spec?.[kind].placementStatus.filter((x) => x !== "ALL").map((x) => [x, x]) ?? []
+                }
+                onChange={setPlaced}
+              />
+              <Pick
+                label="Group by"
+                value={groupBy}
+                empty={kind === "company" ? "Company" : "None"}
+                items={spec?.[kind].groupBy.map((x) => [x, x.replaceAll("_", " ")]) ?? []}
+                onChange={setGroupBy}
+              />
+            </div>
+            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.entries(catalogs).map(([k, items]) => (
+                <Choices
+                  key={k}
+                  label={k
+                    .replace("_ids", "s")
+                    .replaceAll("_", " ")
+                    .replace(/^./, (c) => c.toUpperCase())}
+                  items={items}
+                  value={selected[k] ?? []}
+                  onChange={(v) => select({ ...selected, [k]: v })}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rep-max-cgpa">Max CGPA</Label>
+              ))}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label>
+                Minimum CTC (INR)
                 <Input
-                  id="rep-max-cgpa"
-                  inputMode="decimal"
-                  placeholder="e.g. 10.0"
-                  value={maxCgpa}
-                  onChange={(e) => setMaxCgpa(e.target.value)}
+                  type="number"
+                  min={0}
+                  value={minimum}
+                  onChange={(e) => min(e.target.value)}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rep-batch">Batch (Grad year)</Label>
+              </label>
+              <label>
+                Maximum CTC (INR)
                 <Input
-                  id="rep-batch"
-                  inputMode="numeric"
-                  placeholder="e.g. 2028"
-                  value={batch}
-                  onChange={(e) => setBatch(e.target.value)}
+                  type="number"
+                  min={minimum || 0}
+                  value={maximum}
+                  onChange={(e) => max(e.target.value)}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rep-group">Group by</Label>
-                <select
-                  id="rep-group"
-                  value={groupBy}
-                  onChange={(e) => setGroupBy(e.target.value)}
-                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
-                >
-                  <option value="">None</option>
-                  <option value="degree">Degree</option>
-                  <option value="program">Program</option>
-                  <option value="batch">Batch</option>
-                </select>
-              </div>
+              </label>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -205,6 +234,23 @@ export function TpoReportsView() {
         />
       ) : null}
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        {report &&
+          [report.overallSummary, report.filteredSummary, ...report.groupedStatistics].map(
+            (row, i) =>
+              row && (
+                <Card key={i} className="p-4">
+                  <strong>{i === 0 ? "Overall" : i === 1 ? "Filtered" : "Group " + (i - 1)}</strong>
+                  {Object.entries(row).map(([k, v]) => (
+                    <div className="flex justify-between gap-2 text-sm" key={k}>
+                      <span>{k.replaceAll("_", " ")}</span>
+                      <b>{String(v ?? "—")}</b>
+                    </div>
+                  ))}
+                </Card>
+              ),
+          )}
+      </div>
       {report ? (
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -241,11 +287,11 @@ export function TpoReportsView() {
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {report.rows.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No rows matched the selected filters.</p>
+              <p className="text-muted-foreground text-sm">No rows matched the selected filters.</p>
             ) : (
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-xs text-muted-foreground">
+                  <tr className="border-border text-muted-foreground border-b text-xs">
                     {columns.map((c) => (
                       <th key={c.key} className="py-2 pr-4 whitespace-nowrap">
                         {c.label}
@@ -255,10 +301,12 @@ export function TpoReportsView() {
                 </thead>
                 <tbody>
                   {report.rows.map((row, idx) => (
-                    <tr key={idx} className="border-b border-border/60">
+                    <tr key={idx} className="border-border/60 border-b">
                       {columns.map((c) => (
                         <td key={c.key} className="py-2 pr-4 whitespace-nowrap">
-                          {row[c.key] === null || row[c.key] === undefined ? "—" : String(row[c.key])}
+                          {row[c.key] === null || row[c.key] === undefined
+                            ? "—"
+                            : String(row[c.key])}
                         </td>
                       ))}
                     </tr>

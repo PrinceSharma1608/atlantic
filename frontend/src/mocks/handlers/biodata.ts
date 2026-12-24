@@ -33,18 +33,60 @@ function maskTail(val: string, visibleTail = 4): string {
   return `${"X".repeat(maskedLen)}${val.slice(maskedLen)}`;
 }
 
-const QUAL_TYPES = new Set([
-  "CLASS_10",
-  "CLASS_12",
-  "DIPLOMA",
-  "UG",
-  "PG",
-  "PHD",
-  "OTHER",
-]);
+const QUAL_TYPES = new Set(["CLASS_10", "CLASS_12", "DIPLOMA", "UG", "PG", "PHD", "OTHER"]);
 
 export function createBiodataHandlers(baseUrl: string) {
   return [
+    http.get(`${baseUrl}/api/biodata/options/`, async ({ request }) => {
+      await mockDelay();
+      const auth = requireStudent(request);
+      if (auth.error) return auth.error;
+      const db = getMockDb();
+      const scoped = getScopedStudentState(db, auth.account);
+      const url = new URL(request.url);
+      const degreeId = url.searchParams.get("degree_id");
+      const mode = url.searchParams.get("mode");
+      const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
+
+      let programs = [...db.programs];
+      if (degreeId) programs = programs.filter((p) => p.degree_id === Number(degreeId));
+      if (mode) programs = programs.filter((p) => p.mode.toLowerCase() === mode.toLowerCase());
+      if (search) {
+        programs = programs.filter((p) =>
+          `${p.degree_code ?? ""} ${p.specialization ?? ""}`.toLowerCase().includes(search),
+        );
+      }
+
+      const filledSems = new Set(
+        scoped.academic.semester_results
+          .filter((r) => r.sgpa !== null && r.sgpa !== undefined)
+          .map((r) => r.semester),
+      );
+      const availableSemesters = [1, 2, 3, 4, 5, 6, 7, 8]
+        .filter((s) => !filledSems.has(s))
+        .map((s) => ({ semester: s, credits: 20 }));
+
+      return HttpResponse.json({
+        degrees: db.degrees,
+        modes: Array.from(new Set(programs.map((p) => p.mode))),
+        programs: programs.map((p) => ({
+          program_id: p.program_id,
+          degree_id: p.degree_id,
+          degree_code: p.degree_code ?? "BTECH",
+          degree_name: p.degree_name ?? "Bachelor of Technology",
+          course_name: p.specialization,
+          specialization: p.specialization,
+          mode: p.mode,
+          max_semesters: 8,
+          is_active: true,
+          label: `${p.degree_code ?? "BTECH"} — ${p.specialization ?? "General"} — ${p.mode}`,
+        })),
+        qualification_types: Array.from(QUAL_TYPES).sort(),
+        current_program_id: scoped.academic.program_id,
+        available_semesters: availableSemesters,
+      });
+    }),
+
     http.get(`${baseUrl}/api/biodata/personal/`, async ({ request }) => {
       await mockDelay();
       const auth = requireStudent(request);
@@ -257,16 +299,16 @@ export function createBiodataHandlers(baseUrl: string) {
           updatedFields.push("graduation_year");
         }
 
-        if (
-          nextAdmission !== null &&
-          nextGraduation !== null &&
-          nextGraduation < nextAdmission
-        ) {
+        if (nextAdmission !== null && nextGraduation !== null && nextGraduation < nextAdmission) {
           throw { graduation_year: "Invalid graduation year" };
         }
 
         const pendingSemesters: Array<{ semester: number; sgpa: number }> = [];
-        if ("semester_results" in raw && raw.semester_results !== undefined && raw.semester_results !== null) {
+        if (
+          "semester_results" in raw &&
+          raw.semester_results !== undefined &&
+          raw.semester_results !== null
+        ) {
           if (!Array.isArray(raw.semester_results)) {
             throw { semester_results: "Must be an array" };
           }
@@ -610,7 +652,10 @@ export function createBiodataHandlers(baseUrl: string) {
       ].filter((f): f is File => f instanceof File);
 
       if (uploadedList.length === 0) {
-        return HttpResponse.json({ files: "Please attach at least one PDF resume" }, { status: 400 });
+        return HttpResponse.json(
+          { files: "Please attach at least one PDF resume" },
+          { status: 400 },
+        );
       }
       const scoped = getScopedStudentState(getMockDb(), auth.account);
       const attachedIds: number[] = [];
@@ -799,7 +844,10 @@ export function createBiodataHandlers(baseUrl: string) {
         return HttpResponse.json({ reason: "Reason is required" }, { status: 400 });
       }
       if (!isPlainObject(raw.changes) || Object.keys(raw.changes).length === 0) {
-        return HttpResponse.json({ changes: "At least one proposed change is required" }, { status: 400 });
+        return HttpResponse.json(
+          { changes: "At least one proposed change is required" },
+          { status: 400 },
+        );
       }
 
       const db = getMockDb();

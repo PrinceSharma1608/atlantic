@@ -15,6 +15,7 @@ export const API_ROUTES = {
     logout: "/api/accounts/logout/",
   },
   biodata: {
+    options: "/api/biodata/options/",
     personal: "/api/biodata/personal/",
     academic: "/api/biodata/academic/",
     qualifications: "/api/biodata/qualifications/",
@@ -50,6 +51,13 @@ export const API_ROUTES = {
     myPlacements: "/api/placement/my-placements/",
   },
   tpo: {
+    options: "/api/tpo/options/",
+    programOptions: "/api/tpo/programs/options/",
+    semesterOptions: "/api/tpo/semesters/options/",
+    formOptions: "/api/tpo/forms/options/",
+    reportOptions: "/api/tpo/reports/options/",
+    jobOptions: (jobId: number | string) => `/api/tpo/jobs/${jobId}/options/`,
+    studentOptions: "/api/tpo/students/options/",
     registrationBatches: "/api/tpo/registration-batches/",
     semesters: "/api/tpo/semesters/",
     createJob: "/api/tpo/jobs/create/",

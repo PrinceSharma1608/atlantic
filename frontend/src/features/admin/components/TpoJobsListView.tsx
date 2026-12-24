@@ -1,4 +1,6 @@
 "use client";
+import { useTpoManageJobDetailQuery } from "@/features/tpo/hooks/use-tpo-admin";
+import { localDate } from "@/features/tpo/components/Controls";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -36,8 +38,11 @@ function QuickJobActions({ job }: { job: TpoJobSummary }) {
   const deleteMutation = useDeleteTpoDraftMutation();
   const [publishOpen, setPublishOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [opensAt, setOpensAt] = useState("2026-12-18T09:00");
-  const [closesAt, setClosesAt] = useState("2027-12-25T23:59");
+  const detail = useTpoManageJobDetailQuery(job.jobId, publishOpen);
+  const [openValue, setOpensAt] = useState<string>();
+  const opensAt = openValue ?? localDate(detail.data?.opensAt);
+  const [closeValue, setClosesAt] = useState<string>();
+  const closesAt = closeValue ?? localDate(detail.data?.closesAt);
 
   const handleTransition = async (status: JobPostingStatus, withDates = false) => {
     try {
@@ -98,13 +103,6 @@ function QuickJobActions({ job }: { job: TpoJobSummary }) {
           <Button size="sm" variant="outline" onClick={() => setPublishOpen(true)}>
             Reopen
           </Button>
-          <Button
-            size="sm"
-            onClick={() => void handleTransition("COMPLETED")}
-            loading={manageMutation.isPending}
-          >
-            Complete
-          </Button>
         </>
       ) : null}
 
@@ -152,6 +150,7 @@ function QuickJobActions({ job }: { job: TpoJobSummary }) {
             <Button
               type="button"
               loading={manageMutation.isPending}
+              disabled={!opensAt || !closesAt || opensAt >= closesAt}
               onClick={() => void handleTransition("PUBLISHED", true)}
             >
               Confirm publish
@@ -197,7 +196,9 @@ export function TpoJobsListView() {
         <CardListSkeleton rows={3} />
       ) : jobsQuery.isError ? (
         <ErrorState
-          message={isApiError(jobsQuery.error) ? jobsQuery.error.message : "Could not load TPO jobs."}
+          message={
+            isApiError(jobsQuery.error) ? jobsQuery.error.message : "Could not load TPO jobs."
+          }
           requestId={isApiError(jobsQuery.error) ? jobsQuery.error.requestId : undefined}
           onRetry={() => void jobsQuery.refetch()}
         />
@@ -215,12 +216,12 @@ export function TpoJobsListView() {
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-foreground">
+                    <h2 className="text-foreground text-base font-semibold">
                       {job.companyName} · {job.jobTitle}
                     </h2>
                     <Badge variant={STATUS_BADGE_VARIANT[job.status]}>{job.status}</Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground tabular-nums">
+                  <p className="text-muted-foreground text-xs tabular-nums">
                     Created by {job.createdBy} · {formatDate(job.createdAt)} ·{" "}
                     <strong>{job.totalApplications}</strong> total applications
                   </p>

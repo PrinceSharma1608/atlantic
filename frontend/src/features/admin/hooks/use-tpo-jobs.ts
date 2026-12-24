@@ -40,7 +40,7 @@ export function useCreateTpoJobMutation() {
         body: payload,
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.jobs });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -55,7 +55,7 @@ export function useManageTpoJobMutation(jobId: number) {
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.tpo.jobs }),
+        queryClient.invalidateQueries({ queryKey: qk.tpo.all }),
         queryClient.invalidateQueries({ queryKey: qk.placements.jobs }),
       ]);
     },
@@ -70,7 +70,7 @@ export function useDeleteTpoDraftMutation() {
         method: "DELETE",
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.jobs });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -118,10 +118,7 @@ export function useBulkApplicantActionMutation(jobId: number) {
         body: payload,
       }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: qk.tpo.all }),
-        queryClient.invalidateQueries({ queryKey: qk.tpo.jobs }),
-      ]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: qk.tpo.all })]);
     },
   });
 }

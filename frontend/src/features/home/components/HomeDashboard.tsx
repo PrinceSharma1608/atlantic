@@ -39,7 +39,11 @@ import { isApiError } from "@/lib/api/errors";
 import { computeProfileCompleteness } from "@/lib/biodata/completeness";
 import { capabilities } from "@/lib/config/capabilities";
 import { formatDate, formatRelativeDate } from "@/lib/utils/date";
-import { formatDecimal, formatInrToLpa as formatCtcAsLpa, toFiniteNumber } from "@/lib/utils/format";
+import {
+  formatDecimal,
+  formatInrToLpa as formatCtcAsLpa,
+  toFiniteNumber,
+} from "@/lib/utils/format";
 import { deriveProfileStatus } from "@/types/domain";
 
 export interface HomeDashboardProps {
@@ -139,13 +143,16 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   <li key={item.key}>
                     <Link
                       href={item.href}
-                      className="flex min-h-10 items-center gap-2 rounded-sm border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
+                      className="border-border bg-surface text-foreground hover:border-primary/40 flex min-h-10 items-center gap-2 rounded-sm border px-3 py-2 text-xs font-medium transition-colors"
                     >
                       {item.done ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                        <CheckCircle2
+                          className="text-success h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <Circle
-                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          className="text-muted-foreground h-4 w-4 shrink-0"
                           aria-hidden="true"
                         />
                       )}
@@ -159,9 +166,12 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   <li>
                     <Link
                       href="/profile#qualifications"
-                      className="flex min-h-10 items-center gap-2 rounded-sm border border-dashed border-border bg-surface/60 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40"
+                      className="border-border bg-surface/60 text-muted-foreground hover:border-primary/40 flex min-h-10 items-center gap-2 rounded-sm border border-dashed px-3 py-2 text-xs font-medium transition-colors"
                     >
-                      <Circle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <Circle
+                        className="text-muted-foreground h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
                       <span>Documents &amp; marksheets (pending · coming soon)</span>
                     </Link>
                   </li>
@@ -174,7 +184,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+                  <ShieldCheck className="text-primary h-5 w-5" aria-hidden="true" />
                   Verification status
                 </CardTitle>
                 <CardDescription>
@@ -183,11 +193,11 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Status</span>
+                  <span className="text-muted-foreground text-sm">Status</span>
                   <StatusBadge status={status} />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Official CGPA</span>
+                  <span className="text-muted-foreground text-sm">Official CGPA</span>
                   <span className="text-sm font-semibold tabular-nums">
                     {toFiniteNumber(academic?.cgpa) !== null
                       ? formatDecimal(academic?.cgpa)
@@ -196,8 +206,8 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 </div>
                 {academic?.verifiedAt ? (
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Verified at</span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground text-sm">Verified at</span>
+                    <span className="text-muted-foreground text-xs">
                       {formatDate(academic.verifiedAt)}
                     </span>
                   </div>
@@ -209,21 +219,21 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
               <CardHeader className="flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <GraduationCap className="h-5 w-5 text-primary" aria-hidden="true" />
+                    <GraduationCap className="text-primary h-5 w-5" aria-hidden="true" />
                     Semester SGPAs
                   </CardTitle>
                   <CardDescription>Recorded semester performance.</CardDescription>
                 </div>
                 <Link
                   href="/profile#semesters"
-                  className="text-xs font-semibold text-primary hover:underline"
+                  className="text-primary text-xs font-semibold hover:underline"
                 >
                   Manage
                 </Link>
               </CardHeader>
               <CardContent>
                 {semesters.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-muted-foreground text-sm">
                     No semester SGPAs recorded yet.{" "}
                     <Link href="/profile#semesters" className="text-primary hover:underline">
                       Add SGPAs
@@ -234,9 +244,9 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                     {semesters.map((s) => (
                       <div
                         key={s.semester}
-                        className="rounded-sm border border-border bg-surface-muted/40 px-3 py-2"
+                        className="border-border bg-surface-muted/40 rounded-sm border px-3 py-2"
                       >
-                        <p className="text-[11px] text-muted-foreground">Sem {s.semester}</p>
+                        <p className="text-muted-foreground text-[11px]">Sem {s.semester}</p>
                         <p className="text-sm font-semibold tabular-nums">
                           {toFiniteNumber(s.sgpa) !== null ? formatDecimal(s.sgpa) : "—"}
                         </p>
@@ -253,12 +263,51 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
           <CardListSkeleton rows={2} />
         ) : studentDashV2.data ? (
           <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="space-y-3 p-5">
+              <CardTitle>Next steps</CardTitle>
+              {!studentDashV2.data.pendingActions?.length &&
+                !studentDashV2.data.upcomingRounds?.length && (
+                  <p>No pending tasks or upcoming rounds.</p>
+                )}
+              {studentDashV2.data.pendingActions?.map((a, i) => (
+                <Link
+                  className="border-border text-primary block border-t pt-2 text-sm"
+                  key={i}
+                  href={a.jobId ? "/applications/" + a.jobId : "/profile"}
+                >
+                  {a.title} {a.companyName} →
+                </Link>
+              ))}
+              {studentDashV2.data.upcomingRounds?.map((r) => (
+                <Link className="block text-sm" key={r.jobId} href={"/applications/" + r.jobId}>
+                  {r.companyName} · {r.roundName} · {formatDate(r.date, true)}
+                </Link>
+              ))}
+            </Card>
+            <Card className="space-y-3 p-5">
+              <CardTitle>Academic overview</CardTitle>
+              <p>
+                CGPA {studentDashV2.data.academicPerformance.cgpa ?? "—"} ·{" "}
+                {studentDashV2.data.verification.profileVerified
+                  ? "Verified"
+                  : "Pending verification"}
+              </p>
+              <p>
+                Verified qualifications{" "}
+                {studentDashV2.data.verification.verifiedQualifications ?? 0} /{" "}
+                {studentDashV2.data.verification.totalQualifications ?? 0}
+              </p>
+              <p>
+                {studentDashV2.data.jobStatistics?.eligibleJobs ?? 0} eligible jobs ·{" "}
+                {studentDashV2.data.jobStatistics?.ineligibleJobs ?? 0} ineligible
+              </p>
+            </Card>
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />
-                    Recommended drives ({studentDashV2.data.recommendedJobs.count})
+                    <Briefcase className="text-primary h-4 w-4" aria-hidden="true" />
+                    Recommended drives ({studentDashV2.data.recommendedJobs.length})
                   </CardTitle>
                   <CardDescription>Open placement drives matched to your profile</CardDescription>
                 </div>
@@ -267,7 +316,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 </Button>
               </CardHeader>
               <CardContent>
-                {studentDashV2.data.recommendedJobs.jobs.length === 0 ? (
+                {studentDashV2.data.recommendedJobs.length === 0 ? (
                   <EmptyState
                     icon={Briefcase}
                     title="No open drives right now"
@@ -275,21 +324,21 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   />
                 ) : (
                   <div className="space-y-2.5">
-                    {studentDashV2.data.recommendedJobs.jobs.map((job) => (
+                    {studentDashV2.data.recommendedJobs.map((job) => (
                       <Link
                         key={job.jobId}
                         href={`/jobs/${job.jobId}`}
-                        className="flex items-center justify-between gap-3 rounded-md border border-border p-3 transition hover:bg-surface-muted"
+                        className="border-border hover:bg-surface-muted flex items-center justify-between gap-3 rounded-md border p-3 transition"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{job.jobTitle}</p>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="text-muted-foreground truncate text-xs">
                             {job.companyName}
                             {job.ctc !== null ? ` · ${formatCtcAsLpa(job.ctc)}` : ""}
                           </p>
                         </div>
                         {job.closesAt ? (
-                          <span className="shrink-0 text-xs text-muted-foreground">
+                          <span className="text-muted-foreground shrink-0 text-xs">
                             Closes {formatDate(job.closesAt)}
                           </span>
                         ) : null}
@@ -304,12 +353,16 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <CalendarClock className="text-primary h-4 w-4" aria-hidden="true" />
                     Deadlines &amp; placements
                   </CardTitle>
                   <CardDescription>
-                    {studentDashV2.data.placementOffers.isPlaced
-                      ? `${studentDashV2.data.placementOffers.totalPlacements} confirmed offer(s) · Highest ${formatCtcAsLpa(studentDashV2.data.placementOffers.highestCtc)}`
+                    {studentDashV2.data.placementOffers.length > 0
+                      ? `${studentDashV2.data.placementOffers.length} confirmed offer(s)${
+                          studentDashV2.data.studentOverview.highestCtc !== null
+                            ? ` · Highest ${formatCtcAsLpa(studentDashV2.data.studentOverview.highestCtc)}`
+                            : ""
+                        }`
                       : "Upcoming drive deadlines and recent activity"}
                   </CardDescription>
                 </div>
@@ -322,12 +375,12 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   <Link
                     key={d.jobId}
                     href={`/jobs/${d.jobId}`}
-                    className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm hover:bg-surface-muted"
+                    className="border-border hover:bg-surface-muted flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
                   >
                     <span className="truncate font-medium">
                       {d.companyName} · {d.jobTitle}
                     </span>
-                    <span className="shrink-0 text-xs text-warning-soft-foreground">
+                    <span className="text-warning-soft-foreground shrink-0 text-xs">
                       {formatRelativeDate(d.closesAt)}
                     </span>
                   </Link>
@@ -335,17 +388,17 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 {studentDashV2.data.recentActivity.slice(0, 3).map((act, idx) => (
                   <div
                     key={`${act.type}-${idx}`}
-                    className="flex items-center justify-between gap-3 rounded-md bg-surface-muted/60 px-3 py-2 text-xs"
+                    className="bg-surface-muted/60 flex items-center justify-between gap-3 rounded-md px-3 py-2 text-xs"
                   >
                     <span className="truncate">{act.title}</span>
-                    <span className="shrink-0 text-muted-foreground">
+                    <span className="text-muted-foreground shrink-0">
                       {formatRelativeDate(act.at)}
                     </span>
                   </div>
                 ))}
                 {studentDashV2.data.upcomingDeadlines.length === 0 &&
                 studentDashV2.data.recentActivity.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No upcoming deadlines right now.</p>
+                  <p className="text-muted-foreground text-sm">No upcoming deadlines right now.</p>
                 ) : null}
               </CardContent>
             </Card>
@@ -400,8 +453,8 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
           <div className="flex items-center gap-4">
             <CompletenessRing percent={pct} />
             <div>
-              <h2 className="text-base font-semibold text-foreground">Complete your profile</h2>
-              <p className="text-sm text-muted-foreground">
+              <h2 className="text-foreground text-base font-semibold">Complete your profile</h2>
+              <p className="text-muted-foreground text-sm">
                 Finish {missingItems.length}{" "}
                 {missingItems.length === 1 ? "remaining item" : "remaining items"} to stay ready for
                 shortlists.
@@ -421,12 +474,12 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
             <li key={item.key}>
               <Link
                 href={item.href}
-                className="flex min-h-10 items-center gap-2 rounded-sm border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40"
+                className="border-border bg-surface text-foreground hover:border-primary/40 flex min-h-10 items-center gap-2 rounded-sm border px-3 py-2 text-xs font-medium transition-colors"
               >
                 {item.done ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <CheckCircle2 className="text-success h-4 w-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <Circle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <Circle className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden="true" />
                 )}
                 <span className={item.done ? "text-muted-foreground line-through" : ""}>
                   {item.label}
@@ -489,16 +542,16 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
         <motion.div variants={fadeUp}>
           <Link
             href="/profile"
-            className="flex h-full items-center justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary/40 md:p-5"
+            className="border-border bg-surface shadow-card hover:border-primary/40 flex h-full items-center justify-between gap-3 rounded-md border p-4 transition-colors md:p-5"
           >
             <div className="min-w-0">
-              <span className="text-xs font-medium text-muted-foreground sm:text-sm">
+              <span className="text-muted-foreground text-xs font-medium sm:text-sm">
                 Profile Status
               </span>
               <div className="mt-2">
                 <StatusBadge status={data.profileStatus} />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">View checklist</p>
+              <p className="text-muted-foreground mt-1 text-xs">View checklist</p>
             </div>
             <CompletenessRing percent={pct} size={52} />
           </Link>
@@ -512,9 +565,11 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
           <CardHeader className="flex-row items-center justify-between gap-2">
             <div>
               <CardTitle>Up next</CardTitle>
-              <CardDescription>Deadlines, tests, and interviews in the next 7 days.</CardDescription>
+              <CardDescription>
+                Deadlines, tests, and interviews in the next 7 days.
+              </CardDescription>
             </div>
-            <Link href="/calendar" className="text-xs font-semibold text-primary hover:underline">
+            <Link href="/calendar" className="text-primary text-xs font-semibold hover:underline">
               Calendar
             </Link>
           </CardHeader>
@@ -527,20 +582,20 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                 action={{ label: "Browse drives", href: "/jobs" }}
               />
             ) : (
-              <ul className="divide-y divide-border">
+              <ul className="divide-border divide-y">
                 {data.upcoming.map((item, idx) => (
                   <li key={`${item.jobId}-${idx}`}>
                     <Link
                       href={`/jobs/${item.jobId}`}
-                      className="flex min-h-12 items-center justify-between gap-3 py-3 text-sm transition-colors hover:text-primary"
+                      className="hover:text-primary flex min-h-12 items-center justify-between gap-3 py-3 text-sm transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-foreground">{item.title}</p>
-                        <p className="text-xs text-muted-foreground capitalize">
+                        <p className="text-foreground truncate font-semibold">{item.title}</p>
+                        <p className="text-muted-foreground text-xs capitalize">
                           {item.type} · {formatDate(item.at, true)}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-pill bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                      <span className="rounded-pill bg-surface-muted text-muted-foreground shrink-0 px-2.5 py-1 text-xs font-medium tabular-nums">
                         {formatRelativeDate(item.at)}
                       </span>
                     </Link>
@@ -560,7 +615,7 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
               </div>
               <Link
                 href="/applications"
-                className="text-xs font-semibold text-primary hover:underline"
+                className="text-primary text-xs font-semibold hover:underline"
               >
                 View all
               </Link>
@@ -581,18 +636,18 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   action={{ label: "Browse drives", href: "/jobs" }}
                 />
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="divide-border divide-y">
                   {latestApplications.map((app) => (
                     <li key={app.id}>
                       <Link
                         href="/applications"
-                        className="flex min-h-12 items-center justify-between gap-3 py-3 transition-colors hover:bg-surface-muted/40"
+                        className="hover:bg-surface-muted/40 flex min-h-12 items-center justify-between gap-3 py-3 transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">
+                          <p className="text-foreground truncate text-sm font-semibold">
                             {app.job.company.name} · {app.job.title}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-muted-foreground text-xs">
                             {app.currentStage ?? "Application received"}
                           </p>
                         </div>
@@ -619,14 +674,14 @@ export function HomeDashboard({ firstName, todayLabel }: HomeDashboardProps) {
                   action={{ label: "Browse drives", href: "/jobs" }}
                 />
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="divide-border divide-y">
                   {data.recentActivity.map((act) => (
                     <li
                       key={act.id}
                       className="flex items-center justify-between gap-3 py-2.5 text-sm"
                     >
-                      <span className="min-w-0 truncate text-foreground">{act.text}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      <span className="text-foreground min-w-0 truncate">{act.text}</span>
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                         {formatRelativeDate(act.at)}
                       </span>
                     </li>

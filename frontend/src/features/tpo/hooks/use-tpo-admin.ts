@@ -13,17 +13,24 @@ import type {
   TpoAnnouncementResponse,
   TpoApplicantRow,
   TpoDashboardV2,
+  TpoFormOptionsResponse,
+  TpoJobOptionsResponse,
   TpoJobPlacementsResponse,
   TpoManageJobDetail,
+  TpoPlacementOptionsResponse,
+  TpoProgramOptionsResponse,
   TpoReportFilters,
+  TpoReportOptionsResponse,
   TpoReportResponse,
+  TpoSemesterOptionsResponse,
+  TpoStudentOptionsResponse,
   TpoStudentProfileResponse,
 } from "@/types/domain";
 
-/** Guard: a job cannot transition to COMPLETED while any applicant remains SELECTED. */
+/** Guard: a job cannot transition to COMPLETED while applications remain unresolved. */
 export function canCompleteJob(rows: TpoApplicantRow[] | undefined): boolean {
   if (!rows) return true;
-  return !rows.some((row) => String(row.status ?? "") === "SELECTED");
+  return !rows.some((row) => ["SELECTED", "APPLIED", "SHORTLISTED"].includes(String(row.status)));
 }
 
 export function buildOfferDeclinedPayload(regNos: string[]) {
@@ -75,11 +82,13 @@ export function buildTpoProfilePatchPayload(input: {
 }
 
 export function buildTpoReportPayload(input: {
+  reportType?: "student" | "company";
   filters?: TpoReportFilters;
   groupBy?: string | null;
   columns?: string[];
 }) {
   return {
+    ...(input.reportType ? { report_type: input.reportType } : {}),
     ...(input.filters ? { filters: input.filters } : {}),
     ...(input.groupBy ? { group_by: input.groupBy } : {}),
     ...(input.columns && input.columns.length > 0 ? { columns: input.columns } : {}),
@@ -138,7 +147,7 @@ export function useTpoRequestJobUpdateMutation(jobId: number) {
         },
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.manageJob(jobId) });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -200,10 +209,14 @@ export function useTpoOfferDeclinedMutation(jobId: number) {
   });
 }
 
-export function useTpoCorrectionRequestsQuery(filters: {
-  status?: string;
-  reg_no?: string;
-} = {}) {
+export function useTpoCorrectionRequestsQuery(
+  filters: {
+    status?: string;
+    reg_no?: string;
+    request_id?: number;
+    offset?: number;
+  } = {},
+) {
   return useQuery({
     queryKey: qk.tpo.correctionRequests(filters),
     queryFn: () =>
@@ -252,11 +265,14 @@ export function useTpoUpdateStudentProfileMutation(regNo: string) {
 export function useTpoGenerateReportMutation() {
   return useMutation({
     mutationFn: async (input: {
+      reportType?: "student" | "company";
       filters?: TpoReportFilters;
       groupBy?: string | null;
       columns?: string[];
     }): Promise<TpoReportResponse> => {
       const rawRes = await apiFetch<{
+        overall_summary?: Record<string, unknown>;
+        filtered_summary?: Record<string, unknown>;
         generated_at: string;
         filters: Record<string, unknown>;
         group_by: string | null;
@@ -270,6 +286,8 @@ export function useTpoGenerateReportMutation() {
         raw: true,
       });
       return {
+        overallSummary: rawRes.overall_summary,
+        filteredSummary: rawRes.filtered_summary,
         generatedAt: rawRes.generated_at,
         filters: rawRes.filters ?? {},
         groupBy: rawRes.group_by ?? null,
@@ -284,11 +302,7 @@ export function useTpoGenerateReportMutation() {
 
 export function useTpoCreateAnnouncementMutation() {
   return useMutation({
-    mutationFn: (input: {
-      title: string;
-      message: string;
-      recipients: Record<string, unknown>;
-    }) =>
+    mutationFn: (input: { title: string; message: string; recipients: Record<string, unknown> }) =>
       apiFetch<TpoAnnouncementResponse>(API_ROUTES.tpo.announcements, {
         method: "POST",
         body: buildTpoAnnouncementPayload(input),
@@ -320,7 +334,7 @@ export function useTpoToggleRegistrationBatchMutation() {
         },
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.registrationBatches });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -332,9 +346,10 @@ export function useTpoSemestersQuery(
   return useQuery({
     queryKey: qk.tpo.semesters(filters),
     queryFn: () =>
-      apiFetch<SemesterSettingsResponse>(API_ROUTES.tpo.semesters, {
-        params: filters,
-      }),
+      apiFetch<SemesterSettingsResponse | SemesterSettingsResponse["settings"]>(
+        API_ROUTES.tpo.semesters,
+        { params: filters },
+      ).then((data) => (Array.isArray(data) ? { settings: data } : data)),
     staleTime: 30_000,
     enabled,
   });
@@ -414,5 +429,90 @@ export function useTpoJobExcelImportMutation(jobId: number, kind: "applicants" |
         ]);
       }
     },
+  });
+}
+
+export function useTpoPlacementOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.options,
+    queryFn: () => apiFetch<TpoPlacementOptionsResponse>(API_ROUTES.tpo.options),
+    staleTime: 120_000,
+    enabled,
+  });
+}
+
+export function useTpoJobOptionsQuery(jobId: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.jobOptions(jobId),
+    queryFn: () => apiFetch<TpoJobOptionsResponse>(API_ROUTES.tpo.jobOptions(jobId)),
+    staleTime: 30_000,
+    enabled: enabled && Number.isFinite(jobId) && jobId > 0,
+  });
+}
+
+export function useTpoStudentOptionsQuery(search: string, offset = 0, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.studentOptions(search, offset),
+    queryFn: () =>
+      apiFetch<TpoStudentOptionsResponse>(API_ROUTES.tpo.studentOptions, {
+        params: { search: search.trim(), offset },
+      }),
+    staleTime: 60_000,
+    enabled: enabled && search.trim().length >= 2,
+  });
+}
+
+export function useTpoProgramOptionsQuery(
+  filters: { degree_id?: number; search?: string; mode?: string; include_inactive?: boolean } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.tpo.programOptions(filters),
+    queryFn: () =>
+      apiFetch<TpoProgramOptionsResponse>(API_ROUTES.tpo.programOptions, {
+        params: filters,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
+
+export function useTpoSemesterOptionsQuery(
+  programId?: number | null,
+  batchYear?: number | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.tpo.semesterOptions({ programId, batchYear }),
+    queryFn: () =>
+      apiFetch<TpoSemesterOptionsResponse>(API_ROUTES.tpo.semesterOptions, {
+        params: {
+          program_id: programId!,
+          ...(batchYear ? { batch_year: batchYear } : {}),
+        },
+      }),
+    staleTime: 60_000,
+    enabled: enabled && Boolean(programId && programId > 0),
+  });
+}
+
+export function useTpoFormOptionsQuery(jobId?: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.formOptions(jobId),
+    queryFn: () =>
+      apiFetch<TpoFormOptionsResponse>(API_ROUTES.tpo.formOptions, {
+        params: jobId ? { job_id: jobId } : undefined,
+      }),
+    staleTime: 300_000,
+    enabled,
+  });
+}
+
+export function useTpoReportOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.tpo.reportOptions,
+    queryFn: () => apiFetch<TpoReportOptionsResponse>(API_ROUTES.tpo.reportOptions),
+    staleTime: 300_000,
+    enabled,
   });
 }
