@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_ROUTES } from "@/lib/api/routes";
 import { resolveUserFromToken } from "@/lib/auth/session";
+import { setProfileMetaCookie } from "@/lib/auth/session-meta";
 import {
   errorJsonResponse,
   forwardToBackend,
@@ -11,6 +12,7 @@ import {
   setSessionCookie,
   validateBffMutation,
 } from "@/lib/bff/proxy-utils";
+import { applyServerTiming, type ServerTimingEntry } from "@/lib/bff/server-timing";
 
 interface LoginBackendResponse {
   token?: string;
@@ -26,6 +28,8 @@ interface LoginBackendResponse {
 }
 
 export async function POST(request: NextRequest) {
+  const totalStart = performance.now();
+  const timings: ServerTimingEntry[] = [];
   const requestId = generateRequestId();
   const csrfError = validateBffMutation(request, requestId);
   if (csrfError) return csrfError;
@@ -34,6 +38,7 @@ export async function POST(request: NextRequest) {
   if (bounded.error) return bounded.error;
 
   try {
+    const backendStart = performance.now();
     const loginRes = await forwardToBackend({
       request,
       targetPath: API_ROUTES.accounts.login,
@@ -41,19 +46,28 @@ export async function POST(request: NextRequest) {
       body: bounded.body,
       contentType: "application/json",
     });
+    timings.push({ name: "backend", dur: performance.now() - backendStart, desc: "Django login" });
 
     if (!loginRes.ok) {
       if (loginRes.status === 400 || loginRes.status === 401) {
-        return errorJsonResponse(401, {
+        const res = errorJsonResponse(401, {
           message: "Invalid email or password",
           code: "invalid_credentials",
           requestId,
         });
+        timings.push({ name: "total", dur: performance.now() - totalStart, desc: "Login total" });
+        applyServerTiming(res.headers, timings);
+        return res;
       }
-      return normalizeBackendFailure(loginRes, requestId);
+      const res = await normalizeBackendFailure(loginRes, requestId);
+      timings.push({ name: "total", dur: performance.now() - totalStart, desc: "Login total" });
+      applyServerTiming(res.headers, timings);
+      return res;
     }
 
+    const parseStart = performance.now();
     const logonData = (await loginRes.json()) as LoginBackendResponse;
+    timings.push({ name: "parse", dur: performance.now() - parseStart, desc: "JSON parse" });
 
     if (logonData.password_change_required && logonData.password_change_token) {
       const challengeResponse = NextResponse.json(
@@ -93,7 +107,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const { user } = await resolveUserFromToken(token, requestId);
+    const sessionStart = performance.now();
+    const { user, completedKeys } = await resolveUserFromToken(token, requestId);
+    timings.push({ name: "session", dur: performance.now() - sessionStart, desc: "Session resolve" });
 
     const response = NextResponse.json(
       {
@@ -112,7 +128,19 @@ export async function POST(request: NextRequest) {
       { status: 200 },
     );
     response.headers.set("X-Request-Id", requestId);
+    timings.push({ name: "total", dur: performance.now() - totalStart, desc: "Login total" });
+    applyServerTiming(response.headers, timings);
     setSessionCookie(request, response, token);
+    if (user.role === "student") {
+      setProfileMetaCookie(request, response, {
+        sub: String(user.id),
+        email: user.email,
+        fullName: user.fullName,
+        onboardingStep: user.onboardingStep,
+        onboardingComplete: user.onboardingComplete,
+        completedKeys,
+      });
+    }
     return response;
   } catch (error) {
     return handleBackendNetworkError(error, requestId);
