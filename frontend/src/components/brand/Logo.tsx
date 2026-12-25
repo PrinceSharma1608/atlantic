@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils/cn";
 
 export interface LogoProps {
@@ -15,6 +16,12 @@ const SIZE_CLASSES: Record<NonNullable<LogoProps["size"]>, string> = {
   lg: "h-14 w-14",
 };
 
+const SIZE_PX: Record<NonNullable<LogoProps["size"]>, number> = {
+  sm: 36,
+  md: 44,
+  lg: 56,
+};
+
 /** Single-source-of-truth MUJ ATLANTIC brand mark and wordmark. */
 export function Logo({
   showWordmark = true,
@@ -24,13 +31,15 @@ export function Logo({
   subtitleClassName,
   className,
 }: LogoProps) {
+  const px = SIZE_PX[size];
   return (
     <span className={cn("inline-flex items-center gap-3", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/atlantic-icon.png"
+      <Image
+        src="/atlantic-icon.webp"
         alt=""
         aria-hidden="true"
+        width={px}
+        height={px}
         className={cn("shrink-0 object-contain drop-shadow-sm", SIZE_CLASSES[size])}
       />
 

@@ -6,6 +6,7 @@ import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-plus-jakarta",
   display: "swap",
 });
@@ -17,9 +18,12 @@ export const metadata: Metadata = {
   },
   description: "Manipal University Jaipur Training & Placement Portal",
   icons: {
-    icon: "/atlantic-icon.png",
-    shortcut: "/atlantic-icon.png",
-    apple: "/atlantic-icon.png",
+    icon: [
+      { url: "/icon.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icon.png",
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

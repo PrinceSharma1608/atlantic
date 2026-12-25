@@ -72,7 +72,7 @@ export function AuthShell({
           <Image
             src="/images/muj-dome.webp"
             alt=""
-            loading="eager"
+            loading="lazy"
             fill
             sizes="(min-width: 1024px) 50vw, 1px"
             className="scale-x-[-1] object-cover"
@@ -85,7 +85,7 @@ export function AuthShell({
           src="/images/muj-dome.webp"
           alt="Manipal University Jaipur central dome building at dusk"
           fill
-          priority
+          loading="lazy"
           sizes="(min-width: 1024px) 50vw, 1px"
           className="object-cover object-center"
         />
@@ -117,7 +117,7 @@ export function AuthShell({
           alt=""
           fill
           priority
-          sizes="(max-width: 1023px) 100vw, 1px"
+          sizes="100vw"
           className="scale-105 object-cover blur-[6px]"
         />
         <div className="absolute inset-0 bg-black/65" />
