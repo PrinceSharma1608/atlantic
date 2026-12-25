@@ -26,19 +26,6 @@ export function useApplyJobQuery(jobId: number | null) {
     queryFn: () => apiFetch<ApplyJobGetResponse>(API_ROUTES.placements.apply(jobId ?? 0)),
     enabled: Boolean(jobId) && capabilities.placementApply,
     staleTime: 15_000,
-    retry: (failureCount, error) => {
-      // Do not retry 403 ineligible or 404 responses
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "status" in error &&
-        ((error as { status: number }).status === 403 ||
-          (error as { status: number }).status === 404)
-      ) {
-        return false;
-      }
-      return failureCount < 2;
-    },
   });
 }
 

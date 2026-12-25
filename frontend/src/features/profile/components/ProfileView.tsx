@@ -72,7 +72,8 @@ export function ProfileView() {
   const academicQuery = useAcademicDetailsQuery();
   const qualsQuery = useQualificationsQuery();
   const resumesQuery = useResumesQuery();
-  const degreesQuery = useDegreesQuery();
+  const needsProgram = academicQuery.isSuccess && academicQuery.data?.programId == null;
+  const degreesQuery = useDegreesQuery(needsProgram);
   const cyclesQuery = useCyclesQuery();
 
   const savePersonal = useSavePersonalDetailsMutation();
@@ -87,7 +88,7 @@ export function ProfileView() {
   const [selectedDegreeId, setSelectedDegreeId] = useState<number | null>(null);
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
   const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
-  const programsQuery = useProgramsQuery(activeDegreeId);
+  const programsQuery = useProgramsQuery(activeDegreeId, needsProgram && activeDegreeId != null);
   const programs = programsQuery.data ?? [];
 
   // Personal drafts (contact fields editable anytime; identity fields NULL-only)

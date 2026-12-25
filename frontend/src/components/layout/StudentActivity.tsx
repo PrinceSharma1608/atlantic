@@ -74,9 +74,10 @@ export function StudentActivity({ userId, children }: { userId: string; children
     queryKey: ["student-activity", userId],
     queryFn: () => apiFetch<Activity>(API_ROUTES.notifications.activity),
     enabled: !!reader,
-    refetchInterval: 15000,
+    staleTime: 10_000,
+    refetchInterval: (query) => (query.state.status === "error" ? 60_000 : 15_000),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const previous = useRef<Activity | undefined>(undefined);

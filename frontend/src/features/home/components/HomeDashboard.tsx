@@ -55,16 +55,17 @@ export interface HomeDashboardProps {
 
 /** Student home dashboard: real-backed biodata overview in live mode, full mocked modules in MSW mode. */
 export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDashboardProps) {
-  const personalQuery = usePersonalDetailsQuery(!completedKeys);
-  const academicQuery = useAcademicDetailsQuery(!completedKeys);
-  const qualsQuery = useQualificationsQuery(!completedKeys);
-  const resumesQuery = useResumesQuery(!completedKeys);
+  const loadProfile = capabilities.mockModules || !capabilities.fileManager;
+  const personalQuery = usePersonalDetailsQuery(loadProfile);
+  const academicQuery = useAcademicDetailsQuery(loadProfile);
+  const qualsQuery = useQualificationsQuery(loadProfile);
+  const resumesQuery = useResumesQuery(loadProfile);
 
   const dashboard = useDashboardQuery();
   const applications = useRecentApplicationsQuery();
   const studentDashV2 = useStudentDashboardV2Query(!capabilities.mockModules);
 
-  const overview = completedKeys ? studentDashV2 : academicQuery;
+  const overview = loadProfile ? academicQuery : studentDashV2;
   const completeness = computeProfileCompleteness({
     completedKeys: studentDashV2.data?.profileCompletion.completedKeys ?? completedKeys,
     personal: personalQuery.data,
@@ -81,7 +82,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
 
   // Real backend mode (no mocked dashboard/jobs/applications endpoints)
   if (!capabilities.mockModules) {
-    if ((!completedKeys && personalQuery.isPending) || overview.isPending) {
+    if ((loadProfile && personalQuery.isPending) || overview.isPending) {
       return (
         <div className="space-y-6">
           <PageHeader title={`Hi, ${firstName}`} description={todayLabel} />
@@ -90,7 +91,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
       );
     }
 
-    if ((!completedKeys && personalQuery.isError) || overview.isError) {
+    if ((loadProfile && personalQuery.isError) || overview.isError) {
       const err = overview.error ?? personalQuery.error;
       return (
         <div className="space-y-6">
@@ -100,7 +101,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
             message={isApiError(err) ? err.message : "Please retry in a moment."}
             requestId={isApiError(err) ? err.requestId : undefined}
             onRetry={() => {
-              if (!completedKeys) void personalQuery.refetch();
+              if (loadProfile) void personalQuery.refetch();
               void overview.refetch();
             }}
           />
@@ -109,7 +110,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
     }
 
     const academic =
-      completedKeys && studentDashV2.data
+      !loadProfile && studentDashV2.data
         ? {
             ...studentDashV2.data.academicPerformance,
             profileVerified: studentDashV2.data.verification.profileVerified ?? 0,

@@ -31,12 +31,7 @@ export async function DashboardData({
       queryKey,
       retry: false,
       queryFn: async () => {
-        const { data } = await fetchJsonWithToken(
-          backendUrl + path,
-          session.token,
-          undefined,
-          2500,
-        );
+        const { data } = await fetchJsonWithToken(backendUrl + path, session.token);
         if (!data) throw new Error("Dashboard unavailable");
         return data;
       },

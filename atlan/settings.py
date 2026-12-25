@@ -97,7 +97,8 @@ elif DB_ENV == "production":
     DATABASES = {
         "default": dj_database_url.parse(
             os.environ["NEON_DATABASE_URL"],
-            conn_max_age=0
+            conn_max_age=int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            conn_health_checks=True,
         )
     }
 
