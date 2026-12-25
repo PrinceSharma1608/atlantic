@@ -53,11 +53,21 @@ export function setSessionCookie(
 
 export function clearSessionCookie(request: NextRequest, response: NextResponse): void {
   const { sessionCookieName } = getServerEnv();
+  const secure = isSecureRequest(request);
   response.cookies.set({
     name: sessionCookieName,
     value: "",
     httpOnly: true,
-    secure: isSecureRequest(request),
+    secure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+  response.cookies.set({
+    name: "atlantic_profile_meta",
+    value: "",
+    httpOnly: true,
+    secure,
     sameSite: "lax",
     path: "/",
     maxAge: 0,
@@ -221,6 +231,8 @@ export async function forwardToBackend(params: {
 
   const headers = new Headers();
   headers.set("Accept", "application/json");
+  headers.set("Accept-Encoding", "gzip, deflate, br");
+  headers.set("Connection", "keep-alive");
   headers.set("X-Request-Id", requestId);
 
   if (token) {
