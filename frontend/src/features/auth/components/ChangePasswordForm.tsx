@@ -55,6 +55,7 @@ export function ChangePasswordForm() {
 
   const {
     register,
+    reset,
     handleSubmit,
     setError,
     formState: { errors },
@@ -69,8 +70,12 @@ export function ChangePasswordForm() {
     setFormError(null);
     setSuccessMessage(null);
 
-    if (!isChallengeMode && !values.currentPassword?.trim()) {
+    if (!isChallengeMode && !values.currentPassword) {
       setError("currentPassword", { message: "Enter your current password" });
+      return;
+    }
+    if (!isChallengeMode && values.currentPassword === values.newPassword) {
+      setError("newPassword", { message: "Choose a different password." });
       return;
     }
 
@@ -99,12 +104,12 @@ export function ChangePasswordForm() {
         return;
       }
 
+      reset();
       setSuccessMessage(result.message || "Password updated successfully.");
       if (result.user) {
-        const fallbackRoute = result.user.role === "tpo" ? "/admin/dashboard" : "/home";
+        const fallbackRoute = resolvePostLoginRoute(result.user);
         setTimeout(() => {
           router.replace(fallbackRoute);
-          router.refresh();
         }, 800);
       }
     } catch (error) {
@@ -151,8 +156,8 @@ export function ChangePasswordForm() {
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
           {isChallengeMode
-            ? "First-time login requires setting a personal password before accessing MUJ ATLANTIC."
-            : "Enter your current password and choose a new one."}
+            ? "Choose a password to finish signing in."
+            : "Use at least 10 characters, including uppercase and lowercase letters and a number."}
         </p>
       </div>
 
@@ -209,7 +214,12 @@ export function ChangePasswordForm() {
           {...register("confirmPassword")}
         />
 
-        <Button type="submit" className="w-full" disabled={changePassword.isPending}>
+        <Button
+          type="submit"
+          className="w-full"
+          loading={changePassword.isPending}
+          disabled={Boolean(successMessage)}
+        >
           {changePassword.isPending
             ? "Saving password…"
             : isChallengeMode
@@ -221,7 +231,7 @@ export function ChangePasswordForm() {
       {!isChallengeMode ? (
         <div className="text-center text-sm">
           <Link
-            href={sessionUser?.role === "tpo" ? "/admin/dashboard" : "/home"}
+            href={sessionUser ? resolvePostLoginRoute(sessionUser) : "/login"}
             className="text-primary font-medium hover:underline"
           >
             Back to portal

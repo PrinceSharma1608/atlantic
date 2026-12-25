@@ -4,7 +4,7 @@ import { ActivityDot } from "./StudentActivity";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, Moon, Sun, X } from "lucide-react";
+import { KeyRound, LogOut, Moon, Sun, X } from "lucide-react";
 import { slideUp, staggerContainer, fadeUp, interactiveTap } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils/cn";
@@ -101,6 +101,16 @@ export function MoreSheet({
                 );
               })}
 
+              <motion.li variants={fadeUp} whileTap={interactiveTap}>
+                <Link
+                  href="/change-password"
+                  onClick={() => onOpenChange(false)}
+                  className="text-foreground hover:bg-surface-muted flex min-h-11 items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium"
+                >
+                  <KeyRound className="h-5 w-5" aria-hidden="true" />
+                  Change password
+                </Link>
+              </motion.li>
               <motion.li variants={fadeUp} whileTap={interactiveTap}>
                 <button
                   type="button"

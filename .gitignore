@@ -2,7 +2,7 @@
 .env
 .env.*
 !.env.example
-
+.gitignore
 # SQL files and database backups
 *.sql
 !database/staff_onboarding.sql

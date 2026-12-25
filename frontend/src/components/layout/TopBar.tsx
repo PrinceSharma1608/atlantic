@@ -2,7 +2,7 @@
 import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
-import { Bell, LogOut, Menu, Moon, Sun, User } from "lucide-react";
+import { Bell, KeyRound, LogOut, Menu, Moon, Sun, User } from "lucide-react";
 import { motion } from "framer-motion";
 import {
   DropdownMenu,
@@ -172,9 +172,18 @@ export function TopBar({
                     <span>My Profile</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-border my-1 h-px" />
               </>
             ) : null}
+            <DropdownMenuItem asChild>
+              <Link
+                href="/change-password"
+                className="text-foreground hover:bg-surface-muted focus:bg-surface-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm outline-none"
+              >
+                <KeyRound className="text-muted-foreground h-4 w-4" aria-hidden="true" />
+                Change password
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="bg-border my-1 h-px" />
             <DropdownMenuItem
               onSelect={() => onLogout?.()}
               className="text-danger hover:bg-danger-soft focus:bg-danger-soft flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm outline-none"
