@@ -97,3 +97,30 @@ Disabled in production unless `ENABLE_SERVER_TIMING=true` is set.
 6. **Heavy libraries imported statically:** `xlsx` (~133 KB gz), `isomorphic-dompurify`, full `framer-motion` (`motion.*` instead of `LazyMotion` + `m.*`), `lucide-react` / `@radix-ui` without `optimizePackageImports`.
 7. **BFF Proxy:** No HTTP keep-alive connection reuse (`undici` Agent), double JSON `json()` + `NextResponse.json()` parse/stringify on pass-through responses, no `Cache-Control` pass-through or short cache for `/api/biodata/degrees/` and `/api/biodata/programs/`.
 8. **Missing `vercel.json`:** No explicit function region (`bom1` / `sin1`), `maxDuration`, or immutable `Cache-Control` headers for static assets.
+
+---
+
+## 6. Authenticated Live Baseline (Measured 2026-12-25T14:03Z)
+
+### Live Authenticated API Timings (`https://atlantic-muj.vercel.app`, 10 Runs Each)
+
+| Endpoint | Status | Payload | Cold / 1st | p50 | p95 |
+|---|---|---:|---:|---:|---:|
+| `/api/auth/login` (Student) | 200 | — | **6,283 ms** | 921 ms | 1,064 ms |
+| `/api/proxy/api/dash/student` | 200 | 2,745 B | 672 ms | 1,060 ms | 1,363 ms |
+| `/api/proxy/api/biodata/personal` | 200 | 269 B | 2,114 ms | 1,224 ms | 2,114 ms |
+| `/api/proxy/api/placement/jobs` | 200 | 848 B | 580 ms | 689 ms | 1,075 ms |
+| `/api/proxy/api/dash/tpo` | 200 | 2,292 B | 2,434 ms | 811 ms | 2,434 ms |
+
+### Live Authenticated Lighthouse (`https://atlantic-muj.vercel.app`, Throttled)
+
+| Route | Mode | Perf | FCP | LCP | TBT | CLS | Image Bytes |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `/home` | Mobile | **56** | **10.5 s** | **10.5 s** | 0 ms | 0 | 170,034 B |
+| `/home` | Desktop | 99 | 0.3 s | 0.9 s | 0 ms | 0 | 731,998 B |
+| `/jobs` | Mobile | 94 | 1.8 s | 1.8 s | 60 ms | 0 | 731,984 B |
+| `/jobs` | Desktop | **55** | **17.7 s** | **17.7 s** | 0 ms | 0 | 142,293 B |
+| `/profile` | Mobile | **66** | 1.2 s | **6.8 s** | 110 ms | 0 | 732,160 B |
+| `/profile` | Desktop | 97 | 0.6 s | 0.6 s | 0 ms | 0 | 93,901 B |
+| `/admin/dashboard` | Mobile | 96 | 1.1 s | 2.7 s | 0 ms | 0 | 183,363 B |
+| `/admin/dashboard` | Desktop | — | `NO_FCP` | `NO_FCP` | — | — | Timed out waiting for SSR/upstream |

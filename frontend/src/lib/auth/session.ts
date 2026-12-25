@@ -101,7 +101,7 @@ export async function resolveUserFromToken(
 
   // A failed lookup should not repeatedly redirect returning students to the wizard.
   const unavailable = { user: { ...jwtUser, onboardingComplete: true, onboardingStep: 3 }, timings };
-  if (!capabilities.mockModules && capabilities.fileManager) {
+  if (!capabilities.mockModules) {
     try {
       const { status, data, backendMs, parseMs } = await fetchJsonWithToken<{
         completed: number;

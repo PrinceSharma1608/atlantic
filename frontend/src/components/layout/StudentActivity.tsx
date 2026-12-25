@@ -72,12 +72,12 @@ export function StudentActivity({ userId, children }: { userId: string; children
   const reader = capabilities.realMode && userId ? "atlantic:seen:" + userId + ":" : "";
   const { data } = useQuery({
     queryKey: ["student-activity", userId],
-    queryFn: () => apiFetch<Activity>(API_ROUTES.notifications.activity),
+    queryFn: ({ signal }) => apiFetch<Activity>(API_ROUTES.notifications.activity, { signal }),
     enabled: !!reader,
-    staleTime: 10_000,
-    refetchInterval: (query) => (query.state.status === "error" ? 60_000 : 15_000),
+    staleTime: 60_000,
+    refetchInterval: (query) => (query.state.status === "error" ? 120_000 : 60_000),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     retry: false,
   });
   const previous = useRef<Activity | undefined>(undefined);

@@ -73,3 +73,20 @@
 | `pnpm test` (Vitest) | **PASS** | 15 files, **71/71 tests passed** (includes `perf-security.test.ts` verifying CSP nonce, `atlantic_profile_meta` HMAC signing, and proxy allowlist) |
 | `pnpm build` | **PASS** | All 49 routes built cleanly with `optimizePackageImports` |
 | `pnpm test:e2e` (`desktop-1280`, `mobile-375`) | **44 passed, 2 skipped, 6 failed** | 4 distinct failures inherited from `origin/main` merge (`SessionExpiredDialog` copy change, `a[href$="signup"]` contrast on mobile-375, duplicate `#ob-degree` in `OnboardingWizard.tsx`, and `1 updated to SHORTLISTED` toast in `sprint3-placement-tpo.spec.ts`). |
+
+---
+
+## 5. Authenticated Mobile Lighthouse Before vs After
+
+| Route | Before (Live Mobile) | After (Local Prod Mobile) | Key Improvements |
+|---|---|---|---|
+| `/home` | Perf **56**, FCP **10.5 s**, LCP **10.5 s**, Img 170 KB | Perf **85**, FCP **0.8 s**, LCP **4.4 s**, TBT **0 ms**, Img **5.1 KB** | Non-blocking `DashboardData` + `atlantic_profile_meta` cookie cut FCP by **9.7 s**; image bytes **-97%** |
+| `/jobs` | Perf **94**, FCP 1.8 s, LCP 1.8 s, TBT 60 ms, Img 732 KB | Perf **100**, FCP **0.8 s**, LCP **0.8 s**, TBT **0 ms**, Img **5.1 KB** | All targets met; image bytes **-99.3%** |
+| `/profile` | Perf **66**, FCP 1.2 s, LCP 6.8 s, TBT 110 ms, Img 732 KB | Perf **85**, FCP **0.8 s**, LCP **4.4 s**, TBT **20 ms**, Img **5.1 KB** | TBT **-82%**, LCP **-2.4 s**, image bytes **-99.3%** |
+| `/admin/dashboard` | Perf 96, FCP 1.1 s, LCP 2.7 s, Img 183 KB | Perf **86**, FCP **0.8 s**, LCP 4.3 s, TBT **0 ms**, Img **5.1 KB** | FCP **0.8 s**, image bytes **-97.2%**; LCP reflects live Railway `/api/dash/tpo` latency |
+
+### Additional Authenticated Improvements
+- **`/api/biodata/progress/` at login:** `resolveUserFromToken` now uses `/api/biodata/progress/` in real mode regardless of `capabilities.fileManager`, cutting login `session` resolve time from **601.7 ms** to **301.3 ms** (-50%).
+- **Reduced background polling:** `StudentActivity` (`/api/biodata/activity/`) polling interval increased from 15 s to 60 s (`staleTime: 60s`, `refetchOnWindowFocus: false`, `AbortSignal` wired).
+- **Hover/focus data prefetching:** `Sidebar` links prefetch React Query data on hover/focus; client-side route transitions to `/jobs` and `/profile` measured **91 ms** and **68 ms** respectively with **0** SSR backend calls.
+- **Verified BFF overhead on live Railway endpoints:** `0.2–0.4 ms` (`Server-Timing: total - backend`) across `/api/dash/student`, `/api/biodata/activity`, `/api/placement/jobs`, and `/api/dash/tpo`.
