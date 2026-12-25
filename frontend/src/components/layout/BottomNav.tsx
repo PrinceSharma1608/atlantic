@@ -1,10 +1,13 @@
 "use client";
 import { ActivityDot } from "./StudentActivity";
 
+import { useContext } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { QueryClientContext } from "@tanstack/react-query";
 import { m } from "framer-motion";
 import { interactiveTap, spring } from "@/components/motion/variants";
+import { prefetchRouteData } from "@/lib/api/prefetch";
 import { cn } from "@/lib/utils/cn";
 import { STUDENT_BOTTOM_NAV_KEYS, STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
 
@@ -21,6 +24,7 @@ export function BottomNav({
   bottomKeys = STUDENT_BOTTOM_NAV_KEYS,
 }: BottomNavProps) {
   const pathname = usePathname();
+  const queryClient = useContext(QueryClientContext);
   const items = bottomKeys
     .map((key) => navItems.find((item) => item.key === key))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -47,6 +51,8 @@ export function BottomNav({
               <m.div whileTap={interactiveTap} className="flex flex-1">
                 <Link
                   href={item.href}
+                  onTouchStart={() => prefetchRouteData(queryClient, item.href)}
+                  onFocus={() => prefetchRouteData(queryClient, item.href)}
                   aria-current={active ? "page" : undefined}
                   aria-label={item.label}
                   className={cn(

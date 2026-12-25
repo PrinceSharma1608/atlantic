@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { qk } from "@/lib/api/queryKeys";
 import { API_ROUTES } from "@/lib/api/routes";
@@ -118,10 +118,12 @@ export function useTpoDashboardV2Query(
 ) {
   return useQuery({
     queryKey: qk.dash.tpo(filters),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiFetch<TpoDashboardV2>(API_ROUTES.dash.tpo, {
         params: filters,
+        signal,
       }),
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
@@ -219,10 +221,12 @@ export function useTpoCorrectionRequestsQuery(
 ) {
   return useQuery({
     queryKey: qk.tpo.correctionRequests(filters),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiFetch<CorrectionRequestsListResponse>(API_ROUTES.tpo.correctionRequests, {
         params: filters,
+        signal,
       }),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 }
@@ -453,10 +457,12 @@ export function useTpoJobOptionsQuery(jobId: number, enabled = true) {
 export function useTpoStudentOptionsQuery(search: string, offset = 0, enabled = true) {
   return useQuery({
     queryKey: qk.tpo.studentOptions(search, offset),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiFetch<TpoStudentOptionsResponse>(API_ROUTES.tpo.studentOptions, {
         params: { search: search.trim(), offset },
+        signal,
       }),
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
     enabled: enabled && search.trim().length >= 2,
   });

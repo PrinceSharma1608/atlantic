@@ -11,9 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip
 import { Logo } from "@/components/brand/Logo";
 import { interactiveTap, spring, staggerContainer, fadeUp } from "@/components/motion/variants";
 import { useSupportsHover } from "@/hooks/use-media-query";
-import { apiFetch } from "@/lib/api/client";
-import { qk } from "@/lib/api/queryKeys";
-import { API_ROUTES } from "@/lib/api/routes";
+import { prefetchRouteData } from "@/lib/api/prefetch";
 import { cn } from "@/lib/utils/cn";
 import { useUiStore } from "@/stores/ui-store";
 import { STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
@@ -35,24 +33,8 @@ export function Sidebar({
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
 
-  const prefetchRouteData = useCallback(
-    (href: string) => {
-      if (!queryClient) return;
-      const map: Record<string, { queryKey: readonly unknown[]; path: string }> = {
-        "/home": { queryKey: qk.dash.student, path: API_ROUTES.dash.student },
-        "/jobs": { queryKey: qk.placements.jobs, path: API_ROUTES.placements.jobs },
-        "/applications": { queryKey: qk.placements.applications, path: API_ROUTES.placements.applications },
-        "/profile": { queryKey: qk.biodata.personal, path: API_ROUTES.biodata.personal },
-        "/admin/dashboard": { queryKey: qk.dash.tpo(), path: API_ROUTES.dash.tpo },
-      };
-      const target = map[href];
-      if (!target) return;
-      void queryClient.prefetchQuery({
-        queryKey: target.queryKey,
-        queryFn: ({ signal }) => apiFetch(target.path, { signal }),
-        staleTime: 45_000,
-      });
-    },
+  const handlePrefetch = useCallback(
+    (href: string) => prefetchRouteData(queryClient, href),
     [queryClient],
   );
   const supportsHover = useSupportsHover();
@@ -112,8 +94,8 @@ export function Sidebar({
             >
               <Link
                 href={item.href}
-                onMouseEnter={() => prefetchRouteData(item.href)}
-                onFocus={() => prefetchRouteData(item.href)}
+                onMouseEnter={() => handlePrefetch(item.href)}
+                onFocus={() => handlePrefetch(item.href)}
                 aria-current={active ? "page" : undefined}
                 aria-label={item.label}
                 className={cn(
