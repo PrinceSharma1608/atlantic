@@ -1,0 +1,24 @@
+diff --git a/biodata/views.py b/biodata/views.py
+--- a/biodata/views.py
++++ b/biodata/views.py
+@@ -232,9 +232,10 @@ class Degrees(StudentAPIView):
+ 
+     def get(self, request):
+ 
+         return Response(
+-            get_degrees()
++            get_degrees(),
++            headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=600"},
+         )
+ 
+ 
+ # ==================================================
+@@ -250,7 +251,8 @@ class Programs(StudentAPIView):
+             "degree_id"
+         )
+ 
+         return Response(
+-            get_programs(degree_id)
++            get_programs(degree_id),
++            headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=600"},
+         )

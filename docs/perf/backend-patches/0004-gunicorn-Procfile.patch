@@ -1,0 +1,8 @@
+# Recommended Railway Procfile / start command for Gunicorn
+# Size workers/threads to Railway plan (e.g., 1-2 vCPU / 512MB-1GB RAM):
+# - 2 workers * 4 gthread threads = 8 concurrent requests with low memory footprint
+# - --preload shares Django/DRF code across workers via copy-on-write
+# - --keep-alive 5 reuses TCP connections from Vercel BFF
+# - --timeout 30 matches Vercel BFF maxDuration=30
+
+web: gunicorn atlan.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --worker-class gthread --preload --keep-alive 5 --timeout 30 --max-requests 1000 --max-requests-jitter 100

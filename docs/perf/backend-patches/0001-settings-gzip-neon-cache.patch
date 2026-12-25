@@ -1,0 +1,33 @@
+diff --git a/atlan/settings.py b/atlan/settings.py
+--- a/atlan/settings.py
++++ b/atlan/settings.py
+@@ -47,6 +47,7 @@ INSTALLED_APPS = [
+ 
+ MIDDLEWARE = [
+     'django.middleware.security.SecurityMiddleware',
++    'django.middleware.gzip.GZipMiddleware',
+     'django.contrib.sessions.middleware.SessionMiddleware',
+     'django.middleware.common.CommonMiddleware',
+     'django.middleware.csrf.CsrfViewMiddleware',
+@@ -98,10 +99,22 @@ elif DB_ENV == "production":
+         "default": dj_database_url.parse(
+             os.environ["NEON_DATABASE_URL"],
+             conn_max_age=int(os.getenv("DB_CONN_MAX_AGE", "60")),
+             conn_health_checks=True,
+         )
+     }
++    # Required when using Neon's PgBouncer (-pooler) transaction pooling mode.
++    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+ 
+ else:
+     raise ValueError("Invalid DB_ENV")
+ 
++CACHES = {
++    "default": {
++        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
++        "LOCATION": "atlantic-api-cache",
++        "TIMEOUT": 30,
++    }
++}
++
+ MAILERS = {

@@ -1,0 +1,47 @@
+diff --git a/dash/views.py b/dash/views.py
+--- a/dash/views.py
++++ b/dash/views.py
+@@ -1,6 +1,7 @@
+ from rest_framework.views import APIView
+ from rest_framework.response import Response
+ from rest_framework import status
+ from rest_framework.permissions import IsAuthenticated
++from django.core.cache import cache
+ 
+ from accounts.Auth import AtlantixJWTAuthentication as JWTStatelessUserAuthentication
+ 
+@@ -88,7 +89,13 @@ class StudentDashboard(APIView):
+                 status=status.HTTP_403_FORBIDDEN
+             )
+ 
+-        return Response(
+-            get_student_dashboard(student.reg_no),
+-            status=status.HTTP_200_OK
+-        )
++        cache_key = f"dash:student:{student.reg_no}"
++        payload = cache.get(cache_key)
++        if payload is None:
++            payload = get_student_dashboard(student.reg_no)
++            cache.set(cache_key, payload, timeout=20)
++
++        return Response(payload, status=status.HTTP_200_OK)
++
++# Note: Invalidate cache.delete(f"dash:student:{reg_no}") inside biodata/services.py
++# (save_personal_details, save_academic_details, save_qualification) and placements/services.py (submit_application).
+diff --git a/placements/services.py b/placements/services.py
+--- a/placements/services.py
++++ b/placements/services.py
+@@ -548,10 +548,12 @@ VISIBLE_JOB_STATUSES = [
+ ]
+ 
+ 
+-def get_all_jobs():
++def get_all_jobs(limit=None, offset=0):
+     jobs = JobPostings.objects.filter(
+         status__in=VISIBLE_JOB_STATUSES
+     ).order_by("-created_at", "-job_id")
++    if limit is not None:
++        jobs = jobs[offset:offset + limit]
+ 
+     return [
+         {
