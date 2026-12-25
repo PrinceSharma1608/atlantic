@@ -3,7 +3,7 @@ import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { interactiveTap, spring } from "@/components/motion/variants";
 import { cn } from "@/lib/utils/cn";
 import { STUDENT_BOTTOM_NAV_KEYS, STUDENT_PRIMARY_NAV, type NavItem } from "./nav-items";
@@ -44,7 +44,7 @@ export function BottomNav({
 
           return (
             <li key={item.key} className="flex">
-              <motion.div whileTap={interactiveTap} className="flex flex-1">
+              <m.div whileTap={interactiveTap} className="flex flex-1">
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
@@ -55,7 +55,7 @@ export function BottomNav({
                   )}
                 >
                   {active ? (
-                    <motion.span
+                    <m.span
                       layoutId="bottomnav-indicator"
                       transition={spring}
                       className="bg-primary absolute top-0 h-0.5 w-8 rounded-full"
@@ -73,7 +73,7 @@ export function BottomNav({
                   </span>
                   <span className="truncate">{label}</span>
                 </Link>
-              </motion.div>
+              </m.div>
             </li>
           );
         })}

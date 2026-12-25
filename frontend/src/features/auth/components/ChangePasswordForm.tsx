@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2, KeyRound } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/PasswordField";
@@ -133,7 +133,7 @@ export function ChangePasswordForm() {
 
   if (!isChallengeMode && !isSignedInMode) {
     return (
-      <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
+      <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
         <div className="border-border bg-surface-muted flex items-start gap-3 rounded-lg border p-4">
           <KeyRound className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1 text-sm">
@@ -144,12 +144,12 @@ export function ChangePasswordForm() {
         <Button asChild className="w-full">
           <Link href="/login">Back to login</Link>
         </Button>
-      </motion.div>
+      </m.div>
     );
   }
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
         <h1 className="text-foreground text-2xl font-bold tracking-tight">
           {isChallengeMode ? "Set your password" : "Change password"}
@@ -238,6 +238,6 @@ export function ChangePasswordForm() {
           </Link>
         </div>
       ) : null}
-    </motion.div>
+    </m.div>
   );
 }

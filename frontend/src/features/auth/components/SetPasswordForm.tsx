@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle, ShieldCheck } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
@@ -84,7 +84,7 @@ export function SetPasswordForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div className="flex h-11 w-11 items-center justify-center rounded-pill bg-primary-soft text-primary-soft-foreground">
         <ShieldCheck className="h-5 w-5" aria-hidden="true" />
       </div>
@@ -141,6 +141,6 @@ export function SetPasswordForm() {
           </Button>
         </div>
       </form>
-    </motion.div>
+    </m.div>
   );
 }

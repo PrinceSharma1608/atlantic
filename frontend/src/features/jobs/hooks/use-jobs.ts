@@ -14,8 +14,8 @@ import type {
 export function usePlacementJobsQuery() {
   return useQuery({
     queryKey: qk.placements.jobs,
-    queryFn: () => apiFetch<PlacementJobListResponse>(API_ROUTES.placements.jobs),
-    staleTime: 30_000,
+    queryFn: ({ signal }) => apiFetch<PlacementJobListResponse>(API_ROUTES.placements.jobs, { signal }),
+    staleTime: 45_000,
     enabled: capabilities.placementJobs,
   });
 }
@@ -23,9 +23,9 @@ export function usePlacementJobsQuery() {
 export function useApplyJobQuery(jobId: number | null) {
   return useQuery({
     queryKey: qk.placements.apply(jobId ?? 0),
-    queryFn: () => apiFetch<ApplyJobGetResponse>(API_ROUTES.placements.apply(jobId ?? 0)),
+    queryFn: ({ signal }) => apiFetch<ApplyJobGetResponse>(API_ROUTES.placements.apply(jobId ?? 0), { signal }),
     enabled: Boolean(jobId) && capabilities.placementApply,
-    staleTime: 15_000,
+    staleTime: 45_000,
   });
 }
 
@@ -42,6 +42,7 @@ export function useSubmitApplicationMutation(jobId: number) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.placements.apply(jobId) }),
         queryClient.invalidateQueries({ queryKey: qk.placements.jobs }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
       ]);
     },

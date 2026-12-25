@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Briefcase, Bell, CheckCircle2, FileText, Inbox, Moon, Sparkles, Sun } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { staggerContainer } from "@/components/motion/variants";
@@ -115,7 +115,7 @@ export function DevComponentsShowcase() {
           <h2 id="stats-heading" className="mb-3 text-base font-semibold text-foreground">
             Stat Cards (4-up desktop / 2×2 mobile)
           </h2>
-          <motion.div
+          <m.div
             variants={staggerContainer}
             initial="hidden"
             animate="show"
@@ -125,7 +125,7 @@ export function DevComponentsShowcase() {
             <StatCard label="Applications" value={6} icon={FileText} hint="2 shortlisted" tone="info" />
             <StatCard label="Unread Alerts" value={5} icon={Bell} hint="Updated just now" tone="warning" />
             <StatCard label="Profile Complete" value="85%" icon={CheckCircle2} hint="1 item remaining" tone="success" />
-          </motion.div>
+          </m.div>
         </section>
 
         <section aria-labelledby="badges-heading">

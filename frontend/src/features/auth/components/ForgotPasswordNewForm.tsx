@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ export function ForgotPasswordNewForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <Stepper steps={RESET_STEPS} currentStep={2} orientation="horizontal" />
 
       <div>
@@ -136,6 +136,6 @@ export function ForgotPasswordNewForm() {
           </Button>
         </div>
       </form>
-    </motion.div>
+    </m.div>
   );
 }

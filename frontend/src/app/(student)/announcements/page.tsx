@@ -1,9 +1,12 @@
-import type { Metadata } from "next";
-import { AnnouncementsView } from "@/features/announcements/components/AnnouncementsView";
+import dynamic from "next/dynamic";
 
-export const metadata: Metadata = {
-  title: "Announcements",
-};
+const AnnouncementsView = dynamic(
+  () =>
+    import("@/features/announcements/components/AnnouncementsView").then(
+      (m) => m.AnnouncementsView,
+    ),
+  { loading: () => <div className="bg-surface-muted h-64 animate-pulse rounded-lg" /> },
+);
 
 export default function AnnouncementsPage() {
   return <AnnouncementsView />;

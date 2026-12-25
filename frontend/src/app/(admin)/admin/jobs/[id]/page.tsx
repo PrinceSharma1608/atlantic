@@ -1,5 +1,10 @@
+import dynamic from "next/dynamic";
 import type { Metadata } from "next";
-import { TpoJobDetailView } from "@/features/admin/components/TpoJobDetailView";
+
+const TpoJobDetailView = dynamic(
+  () => import("@/features/admin/components/TpoJobDetailView").then((m) => m.TpoJobDetailView),
+  { loading: () => <div className="bg-surface-muted h-64 animate-pulse rounded-lg" /> },
+);
 
 export const metadata: Metadata = {
   title: "Manage Job & Applicants",

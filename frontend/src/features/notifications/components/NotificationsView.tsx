@@ -13,7 +13,7 @@ import {
   Megaphone,
   RefreshCw,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { capabilities } from "@/lib/config/capabilities";
@@ -280,7 +280,7 @@ export function NotificationsView() {
         />
       ) : (
         <>
-          <motion.ul
+          <m.ul
             variants={staggerContainer}
             initial="hidden"
             animate="show"
@@ -289,7 +289,7 @@ export function NotificationsView() {
             {items.map((item) => {
               const Icon = KIND_ICONS[item.kind] ?? Bell;
               return (
-                <motion.li
+                <m.li
                   key={item.id}
                   variants={fadeUp}
                   drag={!item.read ? "x" : false}
@@ -355,10 +355,10 @@ export function NotificationsView() {
                       <span className="hidden sm:inline">Mark read</span>
                     </Button>
                   ) : null}
-                </motion.li>
+                </m.li>
               );
             })}
-          </motion.ul>
+          </m.ul>
 
           <Pagination
             page={page}

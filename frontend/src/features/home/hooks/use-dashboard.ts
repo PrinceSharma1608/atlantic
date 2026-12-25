@@ -15,7 +15,7 @@ import type {
 export function useStudentDashboardV2Query(enabled = true) {
   return useQuery({
     queryKey: qk.dash.student,
-    queryFn: () => apiFetch<StudentDashboardV2>(API_ROUTES.dash.student),
+    queryFn: ({ signal }) => apiFetch<StudentDashboardV2>(API_ROUTES.dash.student, { signal }),
     staleTime: 60_000,
     enabled,
   });

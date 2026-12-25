@@ -3,7 +3,7 @@ import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { KeyRound, LogOut, Moon, Sun, X } from "lucide-react";
 import { slideUp, staggerContainer, fadeUp, interactiveTap } from "@/components/motion/variants";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -42,7 +42,7 @@ export function MoreSheet({
           aria-modal="true"
           aria-label="More navigation"
         >
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -50,7 +50,7 @@ export function MoreSheet({
             className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
           />
 
-          <motion.div
+          <m.div
             variants={slideUp}
             initial="hidden"
             animate="show"
@@ -70,7 +70,7 @@ export function MoreSheet({
               </button>
             </div>
 
-            <motion.ul
+            <m.ul
               variants={staggerContainer}
               initial="hidden"
               animate="show"
@@ -80,7 +80,7 @@ export function MoreSheet({
                 const Icon = item.icon;
                 const active = pathname === item.href;
                 return (
-                  <motion.li key={item.key} variants={fadeUp} whileTap={interactiveTap}>
+                  <m.li key={item.key} variants={fadeUp} whileTap={interactiveTap}>
                     <Link
                       href={item.href}
                       onClick={() => onOpenChange(false)}
@@ -97,11 +97,11 @@ export function MoreSheet({
                         <ActivityDot section={item.key} />
                       </span>
                     </Link>
-                  </motion.li>
+                  </m.li>
                 );
               })}
 
-              <motion.li variants={fadeUp} whileTap={interactiveTap}>
+              <m.li variants={fadeUp} whileTap={interactiveTap}>
                 <Link
                   href="/change-password"
                   onClick={() => onOpenChange(false)}
@@ -110,8 +110,8 @@ export function MoreSheet({
                   <KeyRound className="h-5 w-5" aria-hidden="true" />
                   Change password
                 </Link>
-              </motion.li>
-              <motion.li variants={fadeUp} whileTap={interactiveTap}>
+              </m.li>
+              <m.li variants={fadeUp} whileTap={interactiveTap}>
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -129,9 +129,9 @@ export function MoreSheet({
                     {resolvedTheme}
                   </span>
                 </button>
-              </motion.li>
+              </m.li>
 
-              <motion.li variants={fadeUp} whileTap={interactiveTap}>
+              <m.li variants={fadeUp} whileTap={interactiveTap}>
                 <button
                   type="button"
                   onClick={() => {
@@ -143,9 +143,9 @@ export function MoreSheet({
                   <LogOut className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                   <span>Log out</span>
                 </button>
-              </motion.li>
-            </motion.ul>
-          </motion.div>
+              </m.li>
+            </m.ul>
+          </m.div>
         </div>
       ) : null}
     </AnimatePresence>

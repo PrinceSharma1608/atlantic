@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Award, Briefcase, CheckCircle2, Clock, XCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { StatusBadge } from "@/components/domain/StatusBadge";
 import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -127,14 +127,14 @@ export function OffersView() {
       ) : null}
 
       {!offersQuery.isLoading && !offersQuery.isError && offers.length > 0 ? (
-        <motion.div
+        <m.div
           variants={staggerContainer}
           initial="hidden"
           animate="show"
           className="grid grid-cols-1 gap-4 lg:grid-cols-2"
         >
           {offers.map((offer) => (
-            <motion.div
+            <m.div
               key={offer.id}
               variants={fadeUp}
               whileHover={supportsHover ? interactiveHover : undefined}
@@ -204,9 +204,9 @@ export function OffersView() {
                   )}
                 </div>
               </Card>
-            </motion.div>
+            </m.div>
           ))}
-        </motion.div>
+        </m.div>
       ) : null}
 
       <ResponsiveDialog

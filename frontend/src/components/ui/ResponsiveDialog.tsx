@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { X } from "lucide-react";
 import { scaleIn, slideUp } from "@/components/motion/variants";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -39,7 +39,7 @@ export function ResponsiveDialog({
         {open ? (
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
-              <motion.div
+              <m.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -51,7 +51,7 @@ export function ResponsiveDialog({
             <DialogPrimitive.Content asChild forceMount>
               {isDesktop ? (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-                  <motion.div
+                  <m.div
                     variants={scaleIn}
                     initial="hidden"
                     animate="show"
@@ -87,11 +87,11 @@ export function ResponsiveDialog({
                         {footer}
                       </div>
                     ) : null}
-                  </motion.div>
+                  </m.div>
                 </div>
               ) : (
                 <div className="fixed inset-x-0 bottom-0 z-50 pointer-events-none">
-                  <motion.div
+                  <m.div
                     variants={slideUp}
                     initial="hidden"
                     animate="show"
@@ -128,7 +128,7 @@ export function ResponsiveDialog({
                         {footer}
                       </div>
                     ) : null}
-                  </motion.div>
+                  </m.div>
                 </div>
               )}
             </DialogPrimitive.Content>

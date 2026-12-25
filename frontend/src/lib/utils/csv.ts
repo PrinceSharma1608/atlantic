@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import type { TpoApplicantsColumn, TpoApplicantRow, TpoBulkApplicantActionPayload } from "@/types/domain";
 
 const FORMULA_PREFIX_REGEX = /^[=+\-@]/;
@@ -44,10 +43,11 @@ export function buildApplicantsCsv(
 }
 
 /** Build a formula-safe XLSX workbook bytes array from dynamic TPO applicants columns and rows. */
-export function buildApplicantsXlsxBytes(
+export async function buildApplicantsXlsxBytes(
   columns: TpoApplicantsColumn[],
   rows: TpoApplicantRow[],
-): Uint8Array {
+): Promise<Uint8Array> {
+  const XLSX = await import("xlsx");
   const aoa: string[][] = [
     columns.map((c) => sanitizeSpreadsheetCell(c.label)),
     ...rows.map((row) => columns.map((c) => sanitizeSpreadsheetCell(row[c.key]))),
@@ -67,6 +67,7 @@ export interface ParsedRegNoUpload {
 
 /** Parse a client-side CSV/XLSX sheet for 10-digit string registration numbers without guessing. */
 export async function parseRegNoSpreadsheet(file: File): Promise<ParsedRegNoUpload> {
+  const XLSX = await import("xlsx");
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array", raw: false });
   const firstSheetName = workbook.SheetNames[0];

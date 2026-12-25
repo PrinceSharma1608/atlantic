@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils/cn";
 import { BottomNav } from "./BottomNav";
 import { MoreSheet } from "./MoreSheet";
@@ -52,6 +53,7 @@ export function AppShell({
   const [moreOpen, setMoreOpen] = useState(false);
 
   return (
+    <TooltipProvider delayDuration={300}>
     <div className="flex min-h-dvh bg-background text-foreground">
       <Sidebar unreadCount={unreadCount} navItems={navItems} homeHref={homeHref} />
 
@@ -87,5 +89,6 @@ export function AppShell({
         moreKeys={moreKeys}
       />
     </div>
+    </TooltipProvider>
   );
 }

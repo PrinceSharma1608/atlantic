@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
@@ -22,7 +22,7 @@ export interface EmptyStateProps {
 /** Standard empty state with icon, explanation, and a clear next action. */
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <motion.div
+    <m.div
       variants={fadeUp}
       initial="hidden"
       animate="show"
@@ -49,6 +49,6 @@ export function EmptyState({ icon: Icon, title, description, action, className }
           )}
         </div>
       ) : null}
-    </motion.div>
+    </m.div>
   );
 }

@@ -3,7 +3,7 @@ import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip";
 import { Logo } from "@/components/brand/Logo";
@@ -64,7 +64,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <motion.nav
+      <m.nav
         variants={staggerContainer}
         initial="hidden"
         animate="show"
@@ -77,7 +77,7 @@ export function Sidebar({
           const isIconOnlyDesktop = collapsed;
 
           const linkEl = (
-            <motion.div
+            <m.div
               key={item.key}
               variants={fadeUp}
               whileHover={supportsHover ? { x: 2 } : undefined}
@@ -97,7 +97,7 @@ export function Sidebar({
                 )}
               >
                 {active ? (
-                  <motion.span
+                  <m.span
                     layoutId="sidebar-active-pill"
                     transition={spring}
                     className="bg-primary absolute inset-y-1.5 left-0 w-1 rounded-r-full"
@@ -130,7 +130,7 @@ export function Sidebar({
                   </span>
                 ) : null}
               </Link>
-            </motion.div>
+            </m.div>
           );
 
           return (
@@ -148,7 +148,7 @@ export function Sidebar({
             </Tooltip>
           );
         })}
-      </motion.nav>
+      </m.nav>
     </aside>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, X } from "lucide-react";
 import { create } from "zustand";
 import { spring } from "@/components/motion/variants";
@@ -115,7 +115,7 @@ export function Toaster() {
           const style = variantStyles[item.variant];
           const Icon = style.icon;
           return (
-            <motion.div
+            <m.div
               key={item.id}
               layout
               initial={{ opacity: 0, y: -12, scale: 0.97 }}
@@ -147,7 +147,7 @@ export function Toaster() {
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
-            </motion.div>
+            </m.div>
           );
         })}
       </AnimatePresence>

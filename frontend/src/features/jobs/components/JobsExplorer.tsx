@@ -4,7 +4,7 @@ import { useMarkSeen } from "@/components/layout/StudentActivity";
 import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Briefcase, MousePointerClick, Search } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { JobCard } from "@/components/domain/JobCard";
 import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -52,6 +52,7 @@ function JobsExplorerInner() {
   const urlSelected = Number.parseInt(searchParams.get("selected") ?? "0", 10) || null;
 
   const [searchInput, setSearchInput] = useState(urlQ);
+  const [visibleCount, setVisibleCount] = useState(20);
   const debouncedSearch = useDebounce(searchInput, 250);
 
   const jobsQuery = usePlacementJobsQuery();
@@ -179,13 +180,13 @@ function JobsExplorerInner() {
         />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(320px,420px)_1fr] lg:items-start">
-          <motion.div
+          <m.div
             variants={staggerContainer}
             initial="hidden"
             animate="show"
             className="space-y-3"
           >
-            {filteredJobs.map((job) => (
+            {filteredJobs.slice(0, visibleCount).map((job) => (
               <JobCard
                 key={job.jobId}
                 job={job}
@@ -198,7 +199,17 @@ function JobsExplorerInner() {
                 }
               />
             ))}
-          </motion.div>
+            {filteredJobs.length > visibleCount ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                onClick={() => setVisibleCount((c) => c + 20)}
+              >
+                Show more ({filteredJobs.length - visibleCount} remaining)
+              </Button>
+            ) : null}
+          </m.div>
 
           {isLargeDesktop ? (
             <div className="lg:sticky lg:top-20">

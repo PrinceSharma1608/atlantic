@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle, Mail } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +73,7 @@ export function ForgotPasswordEmailForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <Stepper steps={RESET_STEPS} currentStep={0} orientation="horizontal" />
 
       <div>
@@ -138,6 +138,6 @@ export function ForgotPasswordEmailForm() {
           Back to login
         </Link>
       </p>
-    </motion.div>
+    </m.div>
   );
 }

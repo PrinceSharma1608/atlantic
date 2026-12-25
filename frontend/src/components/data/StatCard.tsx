@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp, interactiveHover, interactiveTap } from "@/components/motion/variants";
 import { useSupportsHover } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils/cn";
@@ -66,7 +66,7 @@ export function StatCard({
 
   if (href) {
     return (
-      <motion.div
+      <m.div
         variants={fadeUp}
         whileHover={supportsHover ? interactiveHover : undefined}
         whileTap={interactiveTap}
@@ -74,9 +74,9 @@ export function StatCard({
         <Link href={href} className="block h-full rounded-md">
           {content}
         </Link>
-      </motion.div>
+      </m.div>
     );
   }
 
-  return <motion.div variants={fadeUp}>{content}</motion.div>;
+  return <m.div variants={fadeUp}>{content}</m.div>;
 }

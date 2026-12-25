@@ -3,7 +3,7 @@ import { useMarkSeen } from "@/components/layout/StudentActivity";
 
 import { useState } from "react";
 import { Megaphone, Paperclip, Pin } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Pagination } from "@/components/data/Pagination";
 import { useStudentNotificationsFeedQuery } from "@/features/notifications/hooks/use-notifications";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -141,7 +141,7 @@ export function AnnouncementsView() {
         />
       ) : (
         <>
-          <motion.div
+          <m.div
             variants={staggerContainer}
             initial="hidden"
             animate="show"
@@ -153,7 +153,7 @@ export function AnnouncementsView() {
                 .map((att) => ({ ...att, safeUrl: sanitizeHref(att.url) }))
                 .filter((att): att is typeof att & { safeUrl: string } => Boolean(att.safeUrl));
               return (
-                <motion.div key={item.id} variants={fadeUp}>
+                <m.div key={item.id} variants={fadeUp}>
                   <Card
                     className={item.pinned ? "border-primary/40 bg-primary-soft/15" : undefined}
                   >
@@ -194,10 +194,10 @@ export function AnnouncementsView() {
                       </div>
                     ) : null}
                   </Card>
-                </motion.div>
+                </m.div>
               );
             })}
-          </motion.div>
+          </m.div>
 
           <Pagination
             page={page}

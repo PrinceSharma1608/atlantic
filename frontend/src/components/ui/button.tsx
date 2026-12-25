@@ -4,13 +4,10 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Flyer } from "@/components/feedback/Flyer";
-import { motion } from "framer-motion";
-import { interactiveHover, interactiveTap } from "@/components/motion/variants";
-import { useSupportsHover } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils/cn";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-semibold transition-[color,background-color,transform] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
   {
     variants: {
       variant: {
@@ -46,7 +43,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     { className, variant, size, asChild = false, loading = false, disabled, children, ...props },
     ref,
   ) => {
-    const supportsHover = useSupportsHover();
     const isDisabled = disabled || loading;
 
     if (asChild) {
@@ -58,17 +54,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     }
 
     return (
-      <motion.button
+      <button
         ref={ref}
-        whileHover={!isDisabled && supportsHover ? interactiveHover : undefined}
-        whileTap={!isDisabled ? interactiveTap : undefined}
         disabled={isDisabled}
         className={cn(buttonVariants({ variant, size }), className)}
-        {...(props as React.ComponentPropsWithoutRef<typeof motion.button>)}
+        {...props}
       >
         {loading ? <Flyer compact /> : null}
         {children}
-      </motion.button>
+      </button>
     );
   },
 );

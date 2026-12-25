@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp, staggerContainer } from "@/components/motion/variants";
 import { CardListSkeleton, TableSkeleton } from "@/components/feedback/Skeletons";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -63,7 +63,7 @@ export function ResponsiveTable<T>({
 
   if (!isDesktop) {
     return (
-      <motion.div
+      <m.div
         variants={staggerContainer}
         initial="hidden"
         animate="show"
@@ -102,7 +102,7 @@ export function ResponsiveTable<T>({
           );
 
           return (
-            <motion.div
+            <m.div
               key={id}
               variants={fadeUp}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
@@ -124,10 +124,10 @@ export function ResponsiveTable<T>({
               )}
             >
               {cardContent}
-            </motion.div>
+            </m.div>
           );
         })}
-      </motion.div>
+      </m.div>
     );
   }
 
@@ -167,7 +167,7 @@ export function ResponsiveTable<T>({
               })}
             </tr>
           </thead>
-          <motion.tbody
+          <m.tbody
             variants={staggerContainer}
             initial="hidden"
             animate="show"
@@ -178,7 +178,7 @@ export function ResponsiveTable<T>({
               const isExpanded = expandedKeys?.has(id) ?? false;
               return (
                 <React.Fragment key={id}>
-                  <motion.tr
+                  <m.tr
                     variants={fadeUp}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
@@ -191,7 +191,7 @@ export function ResponsiveTable<T>({
                         {col.cell(row)}
                       </td>
                     ))}
-                  </motion.tr>
+                  </m.tr>
                   {isExpanded && renderExpandedRow ? (
                     <tr className="bg-surface-muted/35">
                       <td colSpan={columns.length} className="px-4 py-4">
@@ -202,7 +202,7 @@ export function ResponsiveTable<T>({
                 </React.Fragment>
               );
             })}
-          </motion.tbody>
+          </m.tbody>
         </table>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Clock } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { toast } from "@/components/feedback/toaster";
 import { Button } from "@/components/ui/button";
@@ -109,7 +109,7 @@ export function ForgotPasswordVerifyForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <Stepper steps={RESET_STEPS} currentStep={1} orientation="horizontal" />
 
       <div>
@@ -186,6 +186,6 @@ export function ForgotPasswordVerifyForm() {
           Start over
         </Link>
       </p>
-    </motion.div>
+    </m.div>
   );
 }

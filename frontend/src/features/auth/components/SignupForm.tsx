@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2, Mail } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +81,7 @@ export function SignupForm() {
 
   if (sentEmail) {
     return (
-      <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
+      <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
         <div className="flex h-12 w-12 items-center justify-center rounded-pill bg-success-soft text-success-soft-foreground">
           <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
@@ -119,12 +119,12 @@ export function SignupForm() {
             {cooldown.isActive ? `Resend in ${cooldown.seconds}s` : "Resend password email"}
           </Button>
         </div>
-      </motion.div>
+      </m.div>
     );
   }
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Get your MUJ ATLANTIC password</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -236,6 +236,6 @@ export function SignupForm() {
           Log in
         </Link>
       </p>
-    </motion.div>
+    </m.div>
   );
 }

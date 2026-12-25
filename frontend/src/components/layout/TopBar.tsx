@@ -3,7 +3,7 @@ import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
 import { Bell, KeyRound, LogOut, Menu, Moon, Sun, User } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,7 +67,7 @@ export function TopBar({
       <div className="flex items-center gap-1.5 sm:gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
-            <motion.button
+            <m.button
               type="button"
               onClick={toggleTheme}
               whileHover={supportsHover ? interactiveHover : undefined}
@@ -80,7 +80,7 @@ export function TopBar({
               ) : (
                 <Moon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
               )}
-            </motion.button>
+            </m.button>
           </TooltipTrigger>
           <TooltipContent className="border-border bg-surface text-foreground shadow-card z-50 rounded-sm border px-2.5 py-1 text-xs font-medium">
             {resolvedTheme === "dark" ? "Light theme" : "Dark theme"}
@@ -90,7 +90,7 @@ export function TopBar({
         {!hideNotifications ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <motion.div
+              <m.div
                 whileHover={supportsHover ? interactiveHover : undefined}
                 whileTap={interactiveTap}
               >
@@ -109,7 +109,7 @@ export function TopBar({
                     </span>
                   ) : null}
                 </Link>
-              </motion.div>
+              </m.div>
             </TooltipTrigger>
             <TooltipContent className="border-border bg-surface text-foreground shadow-card z-50 rounded-sm border px-2.5 py-1 text-xs font-medium">
               Notifications
@@ -143,7 +143,7 @@ export function TopBar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <motion.button
+            <m.button
               type="button"
               whileHover={supportsHover ? interactiveHover : undefined}
               whileTap={interactiveTap}
@@ -154,7 +154,7 @@ export function TopBar({
                 {initials}
               </span>
               <span className="max-w-36 truncate">{userName}</span>
-            </motion.button>
+            </m.button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"

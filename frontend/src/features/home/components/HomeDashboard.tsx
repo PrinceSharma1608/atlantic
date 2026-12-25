@@ -2,7 +2,7 @@
 
 import { PlacementSummary, NextSteps, OffersAndNotices } from "./PlacementSummary";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   ArrowRight,
   Bell,
@@ -512,7 +512,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
 
       {completenessCard ? <div className="lg:hidden">{completenessCard}</div> : null}
 
-      <motion.section
+      <m.section
         aria-label="Placement summary"
         variants={staggerContainer}
         initial="hidden"
@@ -543,7 +543,7 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
           href="/notifications?status=new"
           tone="warning"
         />
-        <motion.div variants={fadeUp}>
+        <m.div variants={fadeUp}>
           <Link
             href="/profile"
             className="border-border bg-surface shadow-card hover:border-primary/40 flex h-full items-center justify-between gap-3 rounded-md border p-4 transition-colors md:p-5"
@@ -559,8 +559,8 @@ export function HomeDashboard({ firstName, todayLabel, completedKeys }: HomeDash
             </div>
             <CompletenessRing percent={pct} size={52} />
           </Link>
-        </motion.div>
-      </motion.section>
+        </m.div>
+      </m.section>
 
       {completenessCard ? <div className="hidden lg:block">{completenessCard}</div> : null}
 

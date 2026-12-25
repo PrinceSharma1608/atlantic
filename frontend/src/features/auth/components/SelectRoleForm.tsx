@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { resolvePostLoginRoute } from "@/lib/auth/guards";
@@ -37,7 +37,7 @@ export function SelectRoleForm() {
 
   if (!roleSelection) {
     return (
-      <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
+      <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
         <div className="border-border bg-surface-muted flex items-start gap-3 rounded-lg border p-4 text-sm">
           <ShieldCheck className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
@@ -50,7 +50,7 @@ export function SelectRoleForm() {
         <Button asChild className="w-full">
           <Link href="/login">Back to login</Link>
         </Button>
-      </motion.div>
+      </m.div>
     );
   }
 
@@ -77,7 +77,7 @@ export function SelectRoleForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
         <h1 className="text-foreground text-2xl font-bold tracking-tight">
           Select your staff role
@@ -160,6 +160,6 @@ export function SelectRoleForm() {
           </div>
         </div>
       ) : null}
-    </motion.div>
+    </m.div>
   );
 }

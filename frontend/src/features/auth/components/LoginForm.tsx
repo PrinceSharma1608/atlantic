@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { AlertCircle, Clock, Mail } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,7 +88,7 @@ export function LoginForm() {
   };
 
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
+    <m.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
         <h1 className="text-foreground text-2xl font-bold tracking-tight">
           Log in to MUJ ATLANTIC
@@ -190,6 +190,6 @@ export function LoginForm() {
           Get your password
         </Link>
       </p>
-    </motion.div>
+    </m.div>
   );
 }

@@ -1,11 +1,17 @@
 "use client";
 
+import { memo, useCallback, useContext } from "react";
 import Link from "next/link";
+import { QueryClientContext } from "@tanstack/react-query";
 import { MapPin } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp, interactiveHover, interactiveTap } from "@/components/motion/variants";
 import { Badge } from "@/components/ui/badge";
 import { useSupportsHover } from "@/hooks/use-media-query";
+import { apiFetch } from "@/lib/api/client";
+import { qk } from "@/lib/api/queryKeys";
+import { API_ROUTES } from "@/lib/api/routes";
+import { capabilities } from "@/lib/config/capabilities";
 import { cn } from "@/lib/utils/cn";
 import { formatRelativeDate } from "@/lib/utils/date";
 import { formatInrToLpa } from "@/lib/utils/format";
@@ -19,8 +25,18 @@ export interface JobCardProps {
 }
 
 /** Student job card backed by Sprint 03 GET /placements/jobs/ (uses `isApplicationOpen` rather than fake eligibility). */
-export function JobCard({ job, selected = false, href, onSelect }: JobCardProps) {
+export const JobCard = memo(function JobCard({ job, selected = false, href, onSelect }: JobCardProps) {
   const supportsHover = useSupportsHover();
+  const queryClient = useContext(QueryClientContext);
+
+  const prefetchJob = useCallback(() => {
+    if (!queryClient || !capabilities.placementApply) return;
+    void queryClient.prefetchQuery({
+      queryKey: qk.placements.apply(job.jobId),
+      queryFn: ({ signal }) => apiFetch(API_ROUTES.placements.apply(job.jobId), { signal }),
+      staleTime: 45_000,
+    });
+  }, [job.jobId, queryClient]);
   const initials = job.companyName
     .split(/\s+/)
     .slice(0, 2)
@@ -89,31 +105,33 @@ export function JobCard({ job, selected = false, href, onSelect }: JobCardProps)
 
   if (href) {
     return (
-      <motion.div
+      <m.div
         variants={fadeUp}
         whileHover={supportsHover ? interactiveHover : undefined}
         whileTap={interactiveTap}
       >
-        <Link href={href} className="block rounded-md">
+        <Link href={href} onMouseEnter={prefetchJob} onFocus={prefetchJob} className="block rounded-md">
           {inner}
         </Link>
-      </motion.div>
+      </m.div>
     );
   }
 
   return (
-    <motion.div
+    <m.div
       variants={fadeUp}
       whileHover={supportsHover ? interactiveHover : undefined}
       whileTap={interactiveTap}
     >
       <button
         type="button"
+        onMouseEnter={prefetchJob}
+        onFocus={prefetchJob}
         onClick={() => onSelect?.(job)}
         className="block w-full rounded-md text-left"
       >
         {inner}
       </button>
-    </motion.div>
+    </m.div>
   );
-}
+});

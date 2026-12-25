@@ -10,7 +10,7 @@ import {
   ChevronRight,
   Clock,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ComingSoonState } from "@/components/feedback/ComingSoonState";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { capabilities } from "@/lib/config/capabilities";
@@ -427,7 +427,7 @@ function CalendarViewInner() {
                 }
               />
             ) : (
-              <motion.ul
+              <m.ul
                 variants={staggerContainer}
                 initial="hidden"
                 animate="show"
@@ -436,7 +436,7 @@ function CalendarViewInner() {
                 {visibleEvents.map((event) => {
                   const meta = EVENT_TYPE_META[event.type];
                   return (
-                    <motion.li
+                    <m.li
                       key={event.id}
                       variants={fadeUp}
                       whileHover={supportsHover ? interactiveHover : undefined}
@@ -479,10 +479,10 @@ function CalendarViewInner() {
                           <span>Add to calendar</span>
                         </Button>
                       </div>
-                    </motion.li>
+                    </m.li>
                   );
                 })}
-              </motion.ul>
+              </m.ul>
             )}
           </div>
         </div>

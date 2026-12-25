@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { CheckCircle2, ChevronDown, ChevronUp, Info, Lock, LogOut, Moon, Sun } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { toast } from "@/components/feedback/toaster";
@@ -774,7 +774,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
 
         <Stepper steps={ONBOARDING_STEPS} currentStep={step} />
 
-        <motion.div variants={fadeUp} initial="hidden" animate="show" key={step}>
+        <m.div variants={fadeUp} initial="hidden" animate="show" key={step}>
           {step === 0 ? (
             <Card className="p-6">
               <form onSubmit={handlePersonalSubmit} className="space-y-4" noValidate>
@@ -1514,7 +1514,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
               </div>
             </Card>
           ) : null}
-        </motion.div>
+        </m.div>
       </main>
 
       <ConfirmDialog

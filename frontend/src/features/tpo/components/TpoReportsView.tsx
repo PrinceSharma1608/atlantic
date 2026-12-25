@@ -87,9 +87,9 @@ export function TpoReportsView() {
       ? Object.keys(report.rows[0]!).map((k) => ({ key: k, label: k }))
       : [];
 
-  const handleExportXlsx = () => {
+  const handleExportXlsx = async () => {
     if (!report || report.rows.length === 0) return;
-    const bytes = buildApplicantsXlsxBytes(columns, report.rows as TpoApplicantRow[]);
+    const bytes = await buildApplicantsXlsxBytes(columns, report.rows as TpoApplicantRow[]);
     const blob = new Blob([new Uint8Array(bytes)], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });

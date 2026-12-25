@@ -144,9 +144,9 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
     URL.revokeObjectURL(url);
   };
 
-  const handleExportXlsx = () => {
+  const handleExportXlsx = async () => {
     if (!applicantsQuery.data) return;
-    const bytes = buildApplicantsXlsxBytes(applicantsQuery.data.columns, applicantsQuery.data.rows);
+    const bytes = await buildApplicantsXlsxBytes(applicantsQuery.data.columns, applicantsQuery.data.rows);
     const blob = new Blob([new Uint8Array(bytes)], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });

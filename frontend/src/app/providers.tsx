@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "framer-motion";
-import { TooltipProvider } from "@radix-ui/react-tooltip";
+import { LazyMotion, MotionConfig } from "framer-motion";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import { Toaster } from "@/components/feedback/toaster";
+
+const Toaster = dynamic(
+  () => import("@/components/feedback/toaster").then((mod) => mod.Toaster),
+  { ssr: false },
+);
+
+const loadMotionFeatures = () => import("framer-motion").then((mod) => mod.domAnimation);
 
 function shouldRetry(failureCount: number, error: unknown): boolean {
   if (failureCount >= 1) return false;
@@ -23,6 +29,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 45_000,
+            gcTime: 5 * 60_000,
             refetchOnWindowFocus: false,
             retry: shouldRetry,
           },
@@ -35,14 +42,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
-        <ThemeProvider>
-          <TooltipProvider delayDuration={300}>
+      <LazyMotion features={loadMotionFeatures}>
+        <MotionConfig reducedMotion="user">
+          <ThemeProvider>
             {children}
             <Toaster />
-          </TooltipProvider>
-        </ThemeProvider>
-      </MotionConfig>
+          </ThemeProvider>
+        </MotionConfig>
+      </LazyMotion>
     </QueryClientProvider>
   );
 }

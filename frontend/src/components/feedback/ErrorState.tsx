@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, RefreshCw } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { fadeUp } from "@/components/motion/variants";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
@@ -23,7 +23,7 @@ export function ErrorState({
   className,
 }: ErrorStateProps) {
   return (
-    <motion.div
+    <m.div
       variants={fadeUp}
       initial="hidden"
       animate="show"
@@ -49,6 +49,6 @@ export function ErrorState({
           </Button>
         </div>
       ) : null}
-    </motion.div>
+    </m.div>
   );
 }
