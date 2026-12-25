@@ -1,5 +1,6 @@
 """Student-side placement API views."""
 
+from django.core.cache import cache
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -50,6 +51,16 @@ class StudentPlacementView(APIView):
         if isinstance(exc, ValueError):
             exc = ValidationError({"message": str(exc)})
         return super().handle_exception(exc)
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        res = super().finalize_response(request, response, *args, **kwargs)
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and 200 <= res.status_code < 300
+            and getattr(self, "student", None) is not None
+        ):
+            cache.delete(f"dash:student:{self.student.reg_no}")
+        return res
 
 
 class ListJobs(StudentPlacementView):

@@ -1,4 +1,5 @@
 
+from django.core.cache import cache
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -83,6 +84,16 @@ class StudentAPIView(APIView):
             raise NotFound(
                 "Student not found"
             )
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        res = super().finalize_response(request, response, *args, **kwargs)
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and 200 <= res.status_code < 300
+            and hasattr(self, "reg_no")
+        ):
+            cache.delete(f"dash:student:{self.reg_no}")
+        return res
 
 
 # ==================================================
@@ -233,7 +244,8 @@ class Degrees(StudentAPIView):
     def get(self, request):
 
         return Response(
-            get_degrees()
+            get_degrees(),
+            headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=600"},
         )
 
 
@@ -250,7 +262,8 @@ class Programs(StudentAPIView):
         )
 
         return Response(
-            get_programs(degree_id)
+            get_programs(degree_id),
+            headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=600"},
         )
 
 

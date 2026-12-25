@@ -548,10 +548,12 @@ def job_edit_window_open(job):
     )
 
 
-def get_all_jobs():
+def get_all_jobs(limit=None, offset=0):
     jobs = JobPostings.objects.filter(
         status__in=VISIBLE_JOB_STATUSES
     ).order_by("-created_at", "-job_id")
+    if limit is not None:
+        jobs = jobs[offset:offset + limit]
 
     return [
         {
