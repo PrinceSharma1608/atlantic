@@ -237,6 +237,14 @@ def get_student_profile(reg_no):
         reg_no_id=reg_no
     ).values("qualification_id", "qualification_type", "verified",
              *QUALIFICATION_RULES).order_by("qualification_id"))
+    documents = {q["qualification_id"]: [] for q in qualifications}
+    for qid, fid, name in QualificationDocuments.objects.filter(
+        qualification__reg_no_id=reg_no, file__uploaded_by_student_id=reg_no,
+        qualification_id__in=documents,
+    ).values_list("qualification_id", "file_id", "file__file_name"):
+        documents[qid].append({"file_id": fid, "file_name": name})
+    for q in qualifications:
+        q["documents"] = documents[q["qualification_id"]]
     return {"reg_no": reg_no, "email": account["email"],
             "personal": {"name": account["name"], **personal},
             "academic": academic, "qualifications": qualifications}

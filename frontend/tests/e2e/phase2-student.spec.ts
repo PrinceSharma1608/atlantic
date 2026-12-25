@@ -56,30 +56,39 @@ async function createOnboardedStudent(
   await page.locator("#CLASS_10-board").selectOption("CBSE");
   await page.locator("#CLASS_10-year").fill("2022");
   await page.locator("#CLASS_10-pct").fill("92.00");
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
-    name: "Class10.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%10"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .nth(0)
+    .setInputFiles({
+      name: "Class10.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%10"),
+    });
   await page.getByRole("button", { name: "Save Class 10 qualification" }).click();
   await expect(page.getByText("Class 10 qualification uploaded and linked")).toBeVisible();
 
   await page.locator("#CLASS_12-board").selectOption("CBSE");
   await page.locator("#CLASS_12-year").fill("2024");
   await page.locator("#CLASS_12-pct").fill("89.00");
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
-    name: "Class12.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%12"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .nth(0)
+    .setInputFiles({
+      name: "Class12.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%12"),
+    });
   await page.getByRole("button", { name: "Save Class 12 qualification" }).click();
   await expect(page.getByText("Class 12 qualification uploaded and linked")).toBeVisible();
 
-  await page.locator('input[type="file"]').last().setInputFiles({
-    name: "Rohan_CV.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n%CV"),
-  });
+  await page
+    .locator('input[type="file"]')
+    .last()
+    .setInputFiles({
+      name: "Rohan_CV.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%CV"),
+    });
   await page.getByRole("button", { name: "Upload resume" }).click();
   await expect(page.getByText(/Latest: Rohan_CV\.pdf/i)).toBeVisible();
   await page.getByRole("button", { name: "Complete onboarding" }).click();
@@ -117,7 +126,9 @@ test.describe("Phase 2: Student Core", () => {
     // Click Active Drives -> /jobs?status=open and assert count matches header
     await activeDrivesCard.click();
     await expect(page).toHaveURL(/\/jobs\?status=open$/);
-    await expect(page.getByText(new RegExp(`^${activeDrivesCount} drives? matching`))).toBeVisible();
+    await expect(
+      page.getByText(new RegExp(`^${activeDrivesCount} drives? matching`)),
+    ).toBeVisible();
 
     // Navigate to /applications and assert count matches header
     await page.goto("/applications");
@@ -158,7 +169,10 @@ test.describe("Phase 2: Student Core", () => {
 
     const isMasterDetail = (page.viewportSize()?.width ?? 1280) >= 1024;
     if (isMasterDetail) {
-      await page.getByRole("button", { name: /Nimbus Data/i }).first().click();
+      await page
+        .getByRole("button", { name: /Nimbus Data/i })
+        .first()
+        .click();
       await expect(page.getByRole("heading", { level: 2, name: "SDE Intern" })).toBeVisible();
       if (process.env.PW_SCREENSHOT_DIR) {
         await page.screenshot({
@@ -171,13 +185,19 @@ test.describe("Phase 2: Student Core", () => {
           path: `${process.env.PW_SCREENSHOT_DIR}/jobs-${testInfo.project.name}.png`,
         });
       }
-      await page.getByRole("link", { name: /Nimbus Data/i }).first().click();
+      await page
+        .getByRole("link", { name: /Nimbus Data/i })
+        .first()
+        .click();
       await expect(page).toHaveURL(/\/jobs\/\d+$/);
       await expect(page.getByRole("heading", { level: 2, name: "SDE Intern" })).toBeVisible();
     }
 
     // Navigate to dynamic apply page
-    await page.getByRole("link", { name: /Check eligibility & apply/i }).first().click();
+    await page
+      .getByRole("link", { name: /Check eligibility & apply/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/jobs\/\d+\/apply$/);
     await expect(
       page.getByText(/Not eligible for this drive|Authoritative biodata values/i),
@@ -204,14 +224,17 @@ test.describe("Phase 2: Student Core", () => {
     );
 
     // Request academic correction
-    await page.getByRole("button", { name: /Request correction/i }).first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.locator("#cr-dlg-value").fill("8.75");
     await page
-      .locator("#cr-dlg-reason")
-      .fill("My Semester 4 SGPA on the official transcript is 8.75 rather than 8.55.");
-    await page.getByRole("button", { name: "Submit request" }).click();
-    await expect(page.getByText(/Correction request sent/i)).toBeVisible();
+      .getByRole("button", { name: /Request correction/i })
+      .first()
+      .click();
+    await page.getByLabel("Record", { exact: true }).selectOption("s-4");
+    await page.getByLabel("New value", { exact: true }).fill("8.75");
+    await page.getByRole("button", { name: "Add change" }).click();
+    await page.locator("#cr-reason").fill("Semester 4 was re-evaluated.");
+    await page.getByRole("button", { name: "Submit correction request" }).click();
+    await expect(page.getByText(/Correction request submitted/i)).toBeVisible();
+    await page.goto("/profile");
 
     // Sprint 02 Resume upload + Coming soon download + delete (no warnings/primary)
     await page.getByRole("button", { name: /Upload resume/i }).click();

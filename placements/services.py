@@ -22,7 +22,6 @@ from database.models import (
     JobApplications,
     JobPostings,
     StudentAcademics,
-    StudentPersonal,
     StudentPlacements,
     StudentQualifications,
     StudentResumes,
@@ -48,18 +47,21 @@ def batch_eligibility(reg_nos, job, *, for_application=False):
                                       for_application=for_application) for reg in reg_nos}
 
 
-def eligible_job_ids(reg_no, jobs):
+def eligible_job_ids(reg_no, jobs, *, academics=None):
     """Reuse one student's facts across the open dashboard recommendations."""
     if not jobs:
         return set()
-    facts = _eligibility_facts([reg_no], [job.eligibility_criteria or {} for job in jobs])[reg_no]
+    facts = _eligibility_facts(
+        [reg_no], [job.eligibility_criteria or {} for job in jobs], academics=academics,
+    )[reg_no]
     return {job.job_id for job in jobs if _evaluate_eligibility(
         job, job.eligibility_criteria or {}, *facts, for_application=True
     )["is_eligible"]}
 
 
-def _eligibility_facts(reg_nos, rules):
-    academics = StudentAcademics.objects.select_related("program").in_bulk(reg_nos)
+def _eligibility_facts(reg_nos, rules, *, academics=None):
+    if academics is None:
+        academics = StudentAcademics.objects.select_related("program").in_bulk(reg_nos)
     resumes = set()
     if any(c.get("require_resume") for c in rules):
         resumes = set(StudentResumes.objects.filter(
@@ -310,18 +312,15 @@ def require_eligibility(reg_no, job):
 
 def get_student_biodata(reg_no):
 
-    student = Students.objects.get(reg_no=reg_no)
+    student = Students.objects.select_related(
+        "studentpersonal", "studentacademics__program__degree",
+    ).get(reg_no=reg_no)
+    return biodata_from_student(student)
 
-    personal = StudentPersonal.objects.filter(
-        reg_no=reg_no
-    ).first()
 
-    academic = (
-        StudentAcademics.objects
-        .select_related("program__degree")
-        .filter(reg_no=reg_no)
-        .first()
-    )
+def biodata_from_student(student):
+    personal = getattr(student, "studentpersonal", None)
+    academic = getattr(student, "studentacademics", None)
 
     program = getattr(academic, "program", None)
     degree = getattr(program, "degree", None)

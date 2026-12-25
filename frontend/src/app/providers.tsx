@@ -11,7 +11,7 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
   if (failureCount >= 1) return false;
   if (typeof error === "object" && error !== null && "status" in error) {
     const status = (error as { status: number }).status;
-    if (status >= 400 && status < 500) return false;
+    if ((status >= 400 && status < 500) || status === 503 || status === 504) return false;
   }
   return true;
 }

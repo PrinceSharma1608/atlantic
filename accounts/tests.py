@@ -202,6 +202,36 @@ class AccountTests(UnmanagedTestCase):
         self.assertEqual(self.post("signup", email="staff@jaipur.manipal.edu").status_code, 503)
         self.assertFalse(Tpo.objects.exists())
 
+    @patch("accounts.service.send_email", return_value=1)
+    def test_reset_requires_matching_active_student_email(self, mail):
+        from django.utils import timezone
+
+        email = "riya.2412345678@muj.manipal.edu"
+        directory_only = "aman.2412345679@muj.manipal.edu"
+        MasterDirectory.objects.create(reg_no="2412345679", email=directory_only,
+                                       first_name="Aman", last_name="Roy", degree="BT", joining_year=2024)
+        student = Students.objects.create(reg_no="2412345678", email=email, is_active=False,
+                                          created_at=timezone.now(), password="test")
+        inactive = self.post("resetpw", email=email)
+        self.assertEqual(inactive.status_code, 200)
+        student.is_active = True
+        student.save(update_fields=["is_active"])
+        for address in (directory_only, "unknown.2412345680@muj.manipal.edu",
+                        "other.2412345678@muj.manipal.edu"):
+            with self.subTest(address=address):
+                response = self.post("resetpw", email=address)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data, inactive.data)
+        mail.assert_not_called()
+        self.assertFalse(EmailOtps.objects.exists())
+
+        valid = self.post("resetpw", email=f" {email.upper()} ")
+        self.assertEqual(valid.status_code, 200)
+        self.assertEqual(valid.data, inactive.data)
+        mail.assert_called_once()
+        self.assertEqual(mail.call_args.args[0], email)
+        self.assertEqual(EmailOtps.objects.get().email, email)
+
     @patch("accounts.service.send_email")
     def test_unrecognized_domains(self, mail):
         for email in ["a@jaipur.manipal.edu.example", "a@example.com", "a@@jaipur.manipal.edu"]:

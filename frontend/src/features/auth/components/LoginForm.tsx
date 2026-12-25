@@ -64,7 +64,6 @@ export function LoginForm() {
       if (result.user) {
         const target = resolvePostLoginRoute(result.user, nextParam);
         router.replace(target);
-        router.refresh();
       }
     } catch (error) {
       if (isApiError(error)) {
@@ -91,16 +90,18 @@ export function LoginForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Log in to MUJ ATLANTIC</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          Access placement drives, applications, and announcements.
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">
+          Log in to MUJ ATLANTIC
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">
+          Use your university email to sign in.
         </p>
       </div>
 
       {expiredReason && !authError ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning-soft p-3.5 text-sm text-warning-soft-foreground"
+          className="border-warning/40 bg-warning-soft text-warning-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm"
         >
           <Clock className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           <span>Your session expired. Please log in again.</span>
@@ -110,7 +111,7 @@ export function LoginForm() {
       {authError ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-md border border-danger/35 bg-danger-soft p-3.5 text-sm text-danger-soft-foreground"
+          className="border-danger/35 bg-danger-soft text-danger-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm"
         >
           <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           <div className="min-w-0 flex-1">
@@ -131,7 +132,7 @@ export function LoginForm() {
           <Label htmlFor="login-email">Email</Label>
           <div className="relative">
             <Mail
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
               aria-hidden="true"
             />
             <Input
@@ -139,7 +140,7 @@ export function LoginForm() {
               type="email"
               inputMode="email"
               autoComplete="username"
-              placeholder="name.2412345678@muj.manipal.edu or @jaipur.manipal.edu"
+              placeholder="University email address"
               aria-invalid={errors.email ? "true" : undefined}
               aria-describedby={errors.email ? "login-email-error" : undefined}
               className="pl-10"
@@ -147,7 +148,7 @@ export function LoginForm() {
             />
           </div>
           {errors.email ? (
-            <p id="login-email-error" role="alert" className="text-xs font-medium text-danger">
+            <p id="login-email-error" role="alert" className="text-danger text-xs font-medium">
               {errors.email.message}
             </p>
           ) : null}
@@ -162,7 +163,7 @@ export function LoginForm() {
           rightLabelSlot={
             <Link
               href="/forgot-password"
-              className="text-xs font-semibold text-primary hover:underline"
+              className="text-primary text-xs font-semibold hover:underline"
             >
               Forgot password?
             </Link>
@@ -183,9 +184,9 @@ export function LoginForm() {
         </div>
       </form>
 
-      <p className="text-center text-sm text-muted-foreground">
+      <p className="text-muted-foreground text-center text-sm">
         New here?{" "}
-        <Link href="/signup" className="font-semibold text-primary hover:underline">
+        <Link href="/signup" className="text-primary font-semibold hover:underline">
           Get your password
         </Link>
       </p>

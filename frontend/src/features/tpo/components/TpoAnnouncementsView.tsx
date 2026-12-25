@@ -1,4 +1,6 @@
 "use client";
+import { Pick, Directory } from "./Controls";
+import { useTpoPlacementOptionsQuery } from "../hooks/use-tpo-admin";
 
 import { useState } from "react";
 import { CheckCircle2, Info, Megaphone } from "lucide-react";
@@ -6,7 +8,7 @@ import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
 import { toast } from "@/components/feedback/toaster";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,7 +19,9 @@ import type { TpoAnnouncementResponse } from "@/types/domain";
 export function TpoAnnouncementsView() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [scope, setScope] = useState<"ALL" | "BATCH" | "JOB">("ALL");
+  const [scope, setScope] = useState("");
+  const [ids, setIds] = useState<string[]>([]);
+  const options = useTpoPlacementOptionsQuery().data;
   const [scopeValue, setScopeValue] = useState("");
   const [savedRecord, setSavedRecord] = useState<TpoAnnouncementResponse | null>(null);
 
@@ -38,19 +42,23 @@ export function TpoAnnouncementsView() {
       toast.error("Title and message are required");
       return;
     }
-    const recipients: Record<string, unknown> =
+    if (!scope || (scope === "reg_nos" ? !ids.length : scope !== "ALL" && !scopeValue))
+      return toast.error("Choose an audience");
+    const recipients =
       scope === "ALL"
-        ? { scope: "ALL" }
-        : scope === "BATCH"
-          ? { batch: scopeValue.trim() ? Number(scopeValue.trim()) : undefined }
-          : { job_id: scopeValue.trim() ? Number(scopeValue.trim()) : undefined };
+        ? { all: true }
+        : scope === "reg_nos"
+          ? { reg_nos: ids }
+          : { [scope]: Number(scopeValue) };
 
     try {
       const res = await mutation.mutateAsync({ title, message, recipients });
       setSavedRecord(res);
+      setScope("");
+      setIds([]);
       setTitle("");
       setMessage("");
-      toast.success("Announcement stored", "Saved in the backend announcement log.");
+      toast.success("Announcement sent");
     } catch (error) {
       toast.error(isApiError(error) ? error.message : "Could not save announcement");
     }
@@ -58,56 +66,61 @@ export function TpoAnnouncementsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Announcements"
-        description="Create and store placement cell announcements."
-      />
+      <PageHeader title="Announcements" />
 
-      <div className="flex items-start gap-2.5 rounded-md border border-border bg-surface-muted/50 p-3.5 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <span>
-          Announcements are stored in the database (`POST /api/tpo/announcements/`). Student feed,
-          email, and push delivery are not yet enabled on the backend.
-        </span>
+      <div className="border-border bg-surface-muted/50 text-muted-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-xs">
+        <Info className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Students will see this in Announcements and Notifications.</span>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Megaphone className="size-4 text-primary" aria-hidden="true" />
+            <Megaphone className="text-primary size-4" aria-hidden="true" />
             Compose announcement
           </CardTitle>
-          <CardDescription>Specify target audience and announcement body.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="ann-scope">Audience</Label>
-                <select
-                  id="ann-scope"
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as "ALL" | "BATCH" | "JOB")}
-                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
-                >
-                  <option value="ALL">All students</option>
-                  <option value="BATCH">Specific graduation batch</option>
-                  <option value="JOB">Applicants of a specific job</option>
-                </select>
-              </div>
-              {scope !== "ALL" ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="ann-scope-val">
-                    {scope === "BATCH" ? "Graduation year" : "Job ID"}
-                  </Label>
-                  <Input
-                    id="ann-scope-val"
-                    inputMode="numeric"
-                    placeholder={scope === "BATCH" ? "e.g. 2028" : "e.g. 3"}
-                    value={scopeValue}
-                    onChange={(e) => setScopeValue(e.target.value)}
-                  />
-                </div>
+              <Pick
+                label="Audience"
+                value={scope}
+                required
+                items={[
+                  ["ALL", "All students"],
+                  ["batch", "Admission batch"],
+                  ["degree_id", "Degree"],
+                  ["program_id", "Program"],
+                  ["reg_nos", "Selected students"],
+                ]}
+                onChange={(v) => {
+                  setScope(v);
+                  setScopeValue("");
+                  setIds([]);
+                }}
+              />
+              {scope === "reg_nos" ? (
+                <Directory
+                  selected={ids}
+                  toggle={(id) =>
+                    setIds(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
+                  }
+                />
+              ) : scope && scope !== "ALL" ? (
+                <Pick
+                  label="Recipients"
+                  value={scopeValue}
+                  required
+                  items={
+                    scope === "batch"
+                      ? (options?.batches.map((y) => [y, String(y)]) ?? [])
+                      : scope === "degree_id"
+                        ? (options?.degrees.map((d) => [d.degreeId, d.degreeName]) ?? [])
+                        : (options?.programs.map((p) => [p.programId, p.label]) ?? [])
+                  }
+                  onChange={setScopeValue}
+                />
               ) : null}
             </div>
 
@@ -134,7 +147,7 @@ export function TpoAnnouncementsView() {
 
             <div className="flex justify-end">
               <Button type="submit" loading={mutation.isPending}>
-                Save announcement
+                Send announcement
               </Button>
             </div>
           </form>
@@ -144,12 +157,9 @@ export function TpoAnnouncementsView() {
       {savedRecord ? (
         <Card className="border-success/30 bg-success-soft/15">
           <CardContent className="flex items-start gap-3 p-4 text-sm">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+            <CheckCircle2 className="text-success mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Stored announcement #{savedRecord.notificationId}</p>
-              <p className="text-muted-foreground">
-                “{savedRecord.title}” saved to the announcement store (no push/email delivery claimed).
-              </p>
+              <p className="font-semibold">Sent “{savedRecord.title}”</p>
             </div>
           </CardContent>
         </Card>

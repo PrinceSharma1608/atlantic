@@ -250,6 +250,24 @@ def view_file(request, file_id):
     if document is None:
         raise NotFound("File not found")
 
+    return _view_document(document)
+
+
+def view_qualification_evidence(reg_no, qualification_id, file_id):
+    link = QualificationDocuments.objects.select_related("file").filter(
+        qualification_id=validate_file_id(qualification_id),
+        qualification__reg_no_id=reg_no,
+        qualification__reg_no__is_active=True,
+        file_id=validate_file_id(file_id),
+        file__uploaded_by_student_id=reg_no,
+    ).first()
+    if link is None:
+        raise NotFound("Qualification document not found")
+    result = _view_document(link.file)
+    return {"url": result["url"], "expires_in": result["expires_in"]}
+
+
+def _view_document(document):
     try:
 
         if not storage.file_exists(document.file_ref):

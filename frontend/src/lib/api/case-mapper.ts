@@ -20,7 +20,7 @@ export function toCamelCase<T>(input: unknown): T {
   if (isPlainObject(input)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(input)) {
-      out[snakeToCamelKey(k)] = toCamelCase(v);
+      out[snakeToCamelKey(k)] = k === "answers" && isPlainObject(v) ? v : toCamelCase(v);
     }
     return out as T;
   }
@@ -35,7 +35,7 @@ export function toSnakeCase<T>(input: unknown): T {
   if (isPlainObject(input)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(input)) {
-      out[camelToSnakeKey(k)] = toSnakeCase(v);
+      out[camelToSnakeKey(k)] = k === "answers" && isPlainObject(v) ? v : toSnakeCase(v);
     }
     return out as T;
   }

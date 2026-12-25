@@ -121,13 +121,13 @@ export function AppAdminFeedbackView({ initialType = "" }: { initialType?: strin
                       #{item.feedbackId} · {item.title}
                     </span>
                   </div>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-muted-foreground text-xs">
                     {item.reporterRole} ({item.reporterId}) · {formatDate(item.createdAt, true)}
                   </span>
                 </div>
-                <p className="text-sm text-foreground">{item.message}</p>
+                <p className="text-foreground text-sm">{item.message}</p>
                 {item.page ? (
-                  <p className="font-mono text-xs text-muted-foreground">Page: {item.page}</p>
+                  <p className="text-muted-foreground font-mono text-xs">Page: {item.page}</p>
                 ) : null}
               </CardContent>
             </Card>

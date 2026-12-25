@@ -1,4 +1,6 @@
 "use client";
+import { Pick } from "./Controls";
+import { useTpoProgramOptionsQuery, useTpoSemesterOptionsQuery } from "../hooks/use-tpo-admin";
 
 import { useState } from "react";
 import { CalendarRange, CheckCircle2, Settings2 } from "lucide-react";
@@ -22,14 +24,34 @@ import {
 import { isApiError } from "@/lib/api/errors";
 
 export function TpoBatchesSemestersView() {
-  const [batchYearInput, setBatchYearInput] = useState("2024");
-  const [semBatchFilter, setSemBatchFilter] = useState("2024");
-  const [semProgramFilter, setSemProgramFilter] = useState("1");
-  const [semNumber, setSemNumber] = useState("6");
-  const [semCredits, setSemCredits] = useState("22");
+  const [batchYearInput, setBatchYearInput] = useState("");
+  const [semBatchFilter, setSemBatchFilter] = useState("");
+  const [semProgramFilter, setSemProgramFilter] = useState("");
+  const [semNumber, setSemNumber] = useState("");
+  const [semCredits, setSemCredits] = useState("");
   const [semEnabled, setSemEnabled] = useState(true);
-  const [maxSemestersInput, setMaxSemestersInput] = useState("8");
-
+  const [maxSemestersInput, setMaxSemestersInput] = useState("");
+  const [search, findProgram] = useState("");
+  const [degree, setDegree] = useState("");
+  const [mode, setMode] = useState("");
+  const [includeInactive, setIncludeInactive] = useState(false);
+  function clearProgram() {
+    setSemProgramFilter("");
+    setSemBatchFilter("");
+    setSemNumber("");
+    setMaxSemestersInput("");
+    setSemCredits("");
+  }
+  const programs = useTpoProgramOptionsQuery({
+    search: search || undefined,
+    degree_id: Number(degree) || undefined,
+    mode: mode || undefined,
+    include_inactive: includeInactive,
+  });
+  const meta = useTpoSemesterOptionsQuery(
+    Number(semProgramFilter) || null,
+    Number(semBatchFilter) || null,
+  ).data;
   const batchesQuery = useTpoRegistrationBatchesQuery();
   const toggleBatch = useTpoToggleRegistrationBatchMutation();
   const semestersQuery = useTpoSemestersQuery({
@@ -59,21 +81,16 @@ export function TpoBatchesSemestersView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Registration Batches & Semesters"
-        description="Control student signup windows (2023–2099) and per-batch semester credit weights."
-      />
+      <PageHeader title="Registration Batches & Semesters" />
 
       {/* Registration Batches */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <CalendarRange className="size-4 text-primary" aria-hidden="true" />
+            <CalendarRange className="text-primary size-4" aria-hidden="true" />
             Student registration batches
           </CardTitle>
-          <CardDescription>
-            Open or close self-service signup for admission years starting from 2023.
-          </CardDescription>
+          <CardDescription>Choose which batches can sign up.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -147,42 +164,108 @@ export function TpoBatchesSemestersView() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Settings2 className="size-4 text-primary" aria-hidden="true" />
+            <Settings2 className="text-primary size-4" aria-hidden="true" />
             Semester credits &amp; entry windows
           </CardTitle>
           <CardDescription>
-            Configure open SGPA entry terms and credit weights by admission batch and program ID.
+            Choose a program and batch to set credits and open SGPA entry.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-5">
-            <div className="space-y-1.5">
-              <Label htmlFor="sem-batch">Batch year</Label>
-              <Input
-                id="sem-batch"
-                inputMode="numeric"
-                value={semBatchFilter}
-                onChange={(e) => setSemBatchFilter(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sem-prog">Program ID</Label>
-              <Input
-                id="sem-prog"
-                inputMode="numeric"
-                value={semProgramFilter}
-                onChange={(e) => setSemProgramFilter(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sem-num">Semester #</Label>
-              <Input
-                id="sem-num"
-                inputMode="numeric"
-                value={semNumber}
-                onChange={(e) => setSemNumber(e.target.value)}
-              />
-            </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Pick
+              label="Degree"
+              empty="All degrees"
+              items={programs.data?.degrees.map((d) => [d.degreeId, d.degreeName]) ?? []}
+              value={degree}
+              onChange={(v) => {
+                setDegree(v);
+                clearProgram();
+              }}
+            />
+            <Pick
+              label="Study mode"
+              empty="All modes"
+              items={programs.data?.modes.map((m) => [m, m]) ?? []}
+              value={mode}
+              onChange={(v) => {
+                setMode(v);
+                clearProgram();
+              }}
+            />
+            <label className="self-center text-sm">
+              <input
+                type="checkbox"
+                checked={includeInactive}
+                onChange={(e) => setIncludeInactive(e.target.checked)}
+              />{" "}
+              Show inactive programs
+            </label>
+          </div>
+          {includeInactive && programs.data?.programs.some((p) => !p.isActive) && (
+            <p className="text-sm">
+              Inactive (read only) ·{" "}
+              {programs.data.programs
+                .filter((p) => !p.isActive)
+                .map((p) => p.label)
+                .join(", ")}
+            </p>
+          )}
+          <Input
+            placeholder="Find a program by degree, course, specialization or mode"
+            aria-label="Search programs"
+            value={search}
+            onChange={(e) => {
+              findProgram(e.target.value);
+              setSemProgramFilter("");
+              setSemBatchFilter("");
+              setSemNumber("");
+              setMaxSemestersInput("");
+            }}
+          />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <Pick
+              label="Program"
+              value={semProgramFilter}
+              items={
+                programs.data?.programs
+                  .filter((p) => p.isActive)
+                  .map((x) => [x.programId, x.label]) ?? []
+              }
+              onChange={(v) => {
+                setSemProgramFilter(v);
+                setSemBatchFilter("");
+                setSemNumber("");
+                setMaxSemestersInput("");
+              }}
+            />
+            <Pick
+              label="Admission batch"
+              value={semBatchFilter}
+              items={meta?.batches.map((y) => [y, String(y)]) ?? []}
+              onChange={(v) => {
+                setSemBatchFilter(v);
+                setSemNumber("");
+              }}
+            />
+            <Pick
+              label="Semester"
+              value={semNumber}
+              items={
+                meta?.semesters.map((x) => [
+                  x.semester,
+                  x.label +
+                    " · " +
+                    (!x.configured ? "Unconfigured" : x.enabled ? "Open" : "Closed"),
+                ]) ?? []
+              }
+              onChange={(v) => {
+                setSemNumber(v);
+                const item = meta?.semesters.find((x) => x.semester === Number(v));
+                setSemCredits(String(item?.credits ?? ""));
+                setSemEnabled(item?.enabled ?? false);
+              }}
+            />
             <div className="space-y-1.5">
               <Label htmlFor="sem-cred">Credits</Label>
               <Input
@@ -203,6 +286,7 @@ export function TpoBatchesSemestersView() {
               </label>
               <Button
                 type="button"
+                disabled={!semNumber || !semCredits}
                 loading={saveSem.isPending}
                 onClick={async () => {
                   try {
@@ -229,13 +313,13 @@ export function TpoBatchesSemestersView() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
+          <div className="border-border flex flex-wrap items-end gap-3 border-t pt-3">
             <div className="space-y-1.5">
               <Label htmlFor="sem-max">Program max semesters (1–20)</Label>
               <Input
                 id="sem-max"
                 inputMode="numeric"
-                value={maxSemestersInput}
+                value={maxSemestersInput || meta?.maxSemesters || ""}
                 onChange={(e) => setMaxSemestersInput(e.target.value)}
                 className="w-36"
               />
@@ -243,6 +327,7 @@ export function TpoBatchesSemestersView() {
             <Button
               type="button"
               variant="secondary"
+              disabled={!maxSemestersInput || !semProgramFilter}
               loading={updateMaxSem.isPending}
               onClick={async () => {
                 try {
@@ -261,11 +346,11 @@ export function TpoBatchesSemestersView() {
           </div>
 
           {semestersQuery.data?.settings ? (
-            <div className="space-y-2 border-t border-border pt-3">
+            <div className="border-border space-y-2 border-t pt-3">
               {semestersQuery.data.settings.map((s) => (
                 <div
                   key={`${s.batchYear}-${s.programId}-${s.semester}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
+                  className="border-border flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
                 >
                   <span className="font-medium">
                     Batch {s.batchYear} · Program #{s.programId} · Sem {s.semester} ({s.credits}{" "}

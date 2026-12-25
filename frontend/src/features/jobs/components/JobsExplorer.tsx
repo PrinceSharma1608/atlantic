@@ -1,4 +1,5 @@
 "use client";
+import { useMarkSeen } from "@/components/layout/StudentActivity";
 
 import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -32,7 +33,7 @@ export function JobsExplorer() {
         <PageHeader title="Placement Drives" description="Explore campus placement opportunities" />
         <ComingSoonState
           title="Placement drives are coming soon"
-          description="Live campus drives and applications will open here once backend endpoints launch."
+          description="Check back for openings from the placement cell."
         />
       </div>
     );
@@ -54,6 +55,13 @@ function JobsExplorerInner() {
   const debouncedSearch = useDebounce(searchInput, 250);
 
   const jobsQuery = usePlacementJobsQuery();
+  useMarkSeen(
+    "jobs",
+    jobsQuery.data?.jobs
+      .filter((j) => j.status === "PUBLISHED")
+      .map((j) => j.jobId)
+      .join(","),
+  );
 
   const updateUrlParams = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -72,7 +80,8 @@ function JobsExplorerInner() {
       if (urlWindow === "open" && !job.isApplicationOpen) return false;
       if (urlWindow === "closed" && job.isApplicationOpen) return false;
       if (needle) {
-        const hay = `${job.companyName} ${job.jobTitle} ${JSON.stringify(job.jobDetails)}`.toLowerCase();
+        const hay =
+          `${job.companyName} ${job.jobTitle} ${JSON.stringify(job.jobDetails)}`.toLowerCase();
         if (!hay.includes(needle)) return false;
       }
       return true;
@@ -100,7 +109,7 @@ function JobsExplorerInner() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
             aria-hidden="true"
           />
           <Input

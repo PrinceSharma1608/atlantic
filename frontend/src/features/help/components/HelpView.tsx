@@ -57,7 +57,7 @@ const FAQ_ITEMS = [
     id: "resume-verification",
     question: "Why can I not apply before my primary resume or profile is verified?",
     answer:
-      "Recruiters verify academic eligibility and resume authenticity from verified student profiles. Once your profile status shows Verified and a primary PDF resume passes checks, eligible drives unlock automatically.",
+      "Each drive has its own requirements. Check the job listing to see whether you need verification or a resume.",
   },
   {
     id: "offer-policy",
@@ -110,7 +110,7 @@ function HelpViewInner() {
   const initialCategory = parseCategory(searchParams.get("category"));
   const initialSubject = useMemo(
     () => (searchParams.get("subject") ?? "").slice(0, 120),
-    [searchParams]
+    [searchParams],
   );
 
   const {
@@ -183,11 +183,12 @@ function HelpViewInner() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
-                <LifeBuoy className="h-5 w-5 text-primary" aria-hidden="true" />
+                <LifeBuoy className="text-primary h-5 w-5" aria-hidden="true" />
                 <span>Raise a request</span>
               </CardTitle>
               <CardDescription>
-                Include your registration number or semester details if asking about academic records.
+                Include your registration number or semester details if asking about academic
+                records.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -216,10 +217,10 @@ function HelpViewInner() {
                             setValue("category", option.value, { shouldValidate: true })
                           }
                           className={cn(
-                            "flex min-h-[44px] flex-col items-start justify-center rounded-sm border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "focus-visible:ring-ring flex min-h-[44px] flex-col items-start justify-center rounded-sm border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none",
                             checked
                               ? "border-primary bg-primary-soft text-foreground"
-                              : "border-border bg-surface text-foreground hover:bg-muted/60"
+                              : "border-border bg-surface text-foreground hover:bg-muted/60",
                           )}
                         >
                           <span className="text-sm font-medium">{option.label}</span>
@@ -227,11 +228,8 @@ function HelpViewInner() {
                       );
                     })}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {
-                      CATEGORY_OPTIONS.find((item) => item.value === selectedCategory)
-                        ?.hint
-                    }
+                  <p className="text-muted-foreground text-xs">
+                    {CATEGORY_OPTIONS.find((item) => item.value === selectedCategory)?.hint}
                   </p>
                 </div>
 
@@ -244,7 +242,7 @@ function HelpViewInner() {
                     {...register("subject")}
                   />
                   {errors.subject ? (
-                    <p className="text-xs text-danger">{errors.subject.message}</p>
+                    <p className="text-danger text-xs">{errors.subject.message}</p>
                   ) : null}
                 </div>
 
@@ -256,13 +254,13 @@ function HelpViewInner() {
                     placeholder="Describe what looks incorrect or what assistance you need..."
                     aria-invalid={Boolean(errors.message)}
                     className={cn(
-                      "flex w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                      errors.message && "border-danger focus-visible:ring-danger"
+                      "border-border bg-surface text-foreground placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-sm border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                      errors.message && "border-danger focus-visible:ring-danger",
                     )}
                     {...register("message")}
                   />
                   {errors.message ? (
-                    <p className="text-xs text-danger">{errors.message.message}</p>
+                    <p className="text-danger text-xs">{errors.message.message}</p>
                   ) : null}
                 </div>
 
@@ -285,11 +283,11 @@ function HelpViewInner() {
                 {submittedTickets.map((ticket, index) => (
                   <div
                     key={`${ticket.requestRef}-${index}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-muted/40 px-3 py-2 text-sm"
+                    className="border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-sm border px-3 py-2 text-sm"
                   >
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-                      <span className="font-medium text-foreground">{ticket.subject}</span>
+                      <CheckCircle2 className="text-success h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="text-foreground font-medium">{ticket.subject}</span>
                     </div>
                     <Badge variant="neutral">Ref: {ticket.requestRef}</Badge>
                   </div>
@@ -303,25 +301,29 @@ function HelpViewInner() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
-                <HelpCircle className="h-5 w-5 text-primary" aria-hidden="true" />
+                <HelpCircle className="text-primary h-5 w-5" aria-hidden="true" />
                 <span>Frequently asked questions</span>
               </CardTitle>
               <CardDescription>Quick answers before you raise a ticket.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Accordion.Root type="single" collapsible className="divide-y divide-border">
+              <Accordion.Root type="single" collapsible className="divide-border divide-y">
                 {FAQ_ITEMS.map((item) => (
-                  <Accordion.Item key={item.id} value={item.id} className="py-2 first:pt-0 last:pb-0">
+                  <Accordion.Item
+                    key={item.id}
+                    value={item.id}
+                    className="py-2 first:pt-0 last:pb-0"
+                  >
                     <Accordion.Header>
-                      <Accordion.Trigger className="group flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <Accordion.Trigger className="group text-foreground hover:text-primary focus-visible:ring-ring flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none">
                         <span>{item.question}</span>
                         <ChevronDown
-                          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180"
+                          className="text-muted-foreground h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180"
                           aria-hidden="true"
                         />
                       </Accordion.Trigger>
                     </Accordion.Header>
-                    <Accordion.Content className="pb-3 text-sm leading-relaxed text-muted-foreground">
+                    <Accordion.Content className="text-muted-foreground pb-3 text-sm leading-relaxed">
                       {item.answer}
                     </Accordion.Content>
                   </Accordion.Item>
@@ -335,7 +337,7 @@ function HelpViewInner() {
       {/* Sticky mobile submit bar positioned cleanly above BottomNav */}
       <div
         data-testid="help-mobile-sticky-bar"
-        className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-surface/95 px-4 py-3 pb-safe backdrop-blur md:hidden"
+        className="border-border bg-surface/95 pb-safe fixed inset-x-0 bottom-[58px] z-30 border-t px-4 py-3 backdrop-blur md:hidden"
       >
         <Button
           type="submit"

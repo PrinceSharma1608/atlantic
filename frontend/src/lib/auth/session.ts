@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type {
   AcademicDetails,
@@ -8,7 +9,7 @@ import type {
 } from "@/types/domain";
 import { toCamelCase } from "@/lib/api/case-mapper";
 import { API_ROUTES } from "@/lib/api/routes";
-import { deriveOnboardingStep } from "@/lib/biodata/completeness";
+import { computeProfileCompleteness, deriveOnboardingStep } from "@/lib/biodata/completeness";
 import { BFF_JSON_TIMEOUT_MS } from "@/lib/config/constants";
 import { capabilities } from "@/lib/config/capabilities";
 import { getServerEnv } from "@/lib/config/env";
@@ -16,13 +17,15 @@ import { decodeJwtPayload, isJwtExpired, userFromJwtClaims } from "./jwt";
 
 export interface ServerSession {
   token: string;
+  completedKeys?: string[];
   user: User;
 }
 
-async function fetchJsonWithToken<T>(
+export async function fetchJsonWithToken<T>(
   url: string,
   token: string,
   requestId?: string,
+  timeoutMs = BFF_JSON_TIMEOUT_MS,
 ): Promise<{ status: number; data: T | null }> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -34,7 +37,7 @@ async function fetchJsonWithToken<T>(
     method: "GET",
     headers,
     cache: "no-store",
-    signal: AbortSignal.timeout(BFF_JSON_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     return { status: response.status, data: null };
@@ -51,8 +54,7 @@ async function fetchJsonWithToken<T>(
 export async function resolveUserFromToken(
   token: string,
   requestId?: string,
-  options?: { onboardingDeferred?: boolean },
-): Promise<{ user: User; unauthorized?: boolean }> {
+): Promise<{ user: User; completedKeys?: string[]; unauthorized?: boolean }> {
   const claims = decodeJwtPayload(token);
   const jwtUser = claims
     ? userFromJwtClaims(claims)
@@ -84,14 +86,53 @@ export async function resolveUserFromToken(
     };
   }
 
-  // Derive student name & onboarding step directly from Sprint 02 /biodata/* endpoints.
+  // A failed lookup should not repeatedly redirect returning students to the wizard.
+  const unavailable = { user: { ...jwtUser, onboardingComplete: true, onboardingStep: 3 } };
+  if (!capabilities.mockModules && capabilities.fileManager) {
+    try {
+      const { status, data } = await fetchJsonWithToken<{
+        completed: number;
+        completedKeys?: string[];
+        total: number;
+        step: number;
+        email: string;
+        name: string | null;
+      }>(backendUrl + API_ROUTES.biodata.progress, token, requestId);
+      if (status === 401 || status === 403) return { user: jwtUser, unauthorized: true };
+      if (data && data.total > 0) {
+        const ready = data.completed * 2 >= data.total;
+        return {
+          completedKeys: data.completedKeys,
+          user: {
+            ...jwtUser,
+            fullName: data.name ?? fullName,
+            email: data.email,
+            onboardingComplete: ready,
+            onboardingStep: ready ? 3 : data.step,
+          },
+        };
+      }
+      if (status !== 404) return unavailable;
+    } catch {
+      return unavailable;
+    }
+  }
+  // Compatibility with the previous backend and the mock server.
   let onboardingStep = 0;
   let onboardingComplete = false;
 
   try {
     const [personalRes, academicRes, qualsRes, resumesRes] = await Promise.all([
-      fetchJsonWithToken<PersonalDetails>(`${backendUrl}${API_ROUTES.biodata.personal}`, token, requestId),
-      fetchJsonWithToken<AcademicDetails>(`${backendUrl}${API_ROUTES.biodata.academic}`, token, requestId),
+      fetchJsonWithToken<PersonalDetails>(
+        `${backendUrl}${API_ROUTES.biodata.personal}`,
+        token,
+        requestId,
+      ),
+      fetchJsonWithToken<AcademicDetails>(
+        `${backendUrl}${API_ROUTES.biodata.academic}`,
+        token,
+        requestId,
+      ),
       capabilities.fileManager
         ? fetchJsonWithToken<BiodataQualification[]>(
             `${backendUrl}${API_ROUTES.biodata.qualifications}`,
@@ -117,26 +158,25 @@ export async function resolveUserFromToken(
       email = personalRes.data.email || email;
     }
 
-    const derived = deriveOnboardingStep({
+    const input = {
       personal: personalRes.data,
       academic: academicRes.data,
       qualifications: qualsRes.data ?? [],
       resumes: resumesRes.data ?? [],
       fileManagerReady: capabilities.fileManager,
-    });
+    };
+    const derived =
+      computeProfileCompleteness(input).percent >= 50 ? "complete" : deriveOnboardingStep(input);
 
     if (derived === "complete") {
       onboardingComplete = true;
       onboardingStep = 3;
-    } else if (derived === 2 && options?.onboardingDeferred) {
-      onboardingComplete = true;
-      onboardingStep = 2;
     } else {
       onboardingComplete = false;
       onboardingStep = derived;
     }
   } catch {
-    // Keep safe defaults if biodata fetch fails transiently.
+    return unavailable;
   }
 
   return {
@@ -152,7 +192,7 @@ export async function resolveUserFromToken(
 }
 
 /** Fetch the authenticated user for Server Components via the `atlantic_session` cookie. */
-export async function getSession(): Promise<ServerSession | null> {
+export const getSession = cache(async function getSession(): Promise<ServerSession | null> {
   const { sessionCookieName } = getServerEnv();
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName)?.value;
@@ -161,11 +201,10 @@ export async function getSession(): Promise<ServerSession | null> {
     return null;
   }
 
-  const onboardingDeferred = cookieStore.get("atlantic_onboarding_deferred")?.value === "1";
-  const resolved = await resolveUserFromToken(token, undefined, { onboardingDeferred });
+  const resolved = await resolveUserFromToken(token);
   if (resolved.unauthorized) {
     return null;
   }
 
-  return { token, user: resolved.user };
-}
+  return { token, user: resolved.user, completedKeys: resolved.completedKeys };
+});

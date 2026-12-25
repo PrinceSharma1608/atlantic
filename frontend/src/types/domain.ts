@@ -15,20 +15,10 @@ export interface User {
 export type JobPostingStatus = "DRAFT" | "PUBLISHED" | "CLOSED" | "COMPLETED";
 
 export type PlacementApplicationStatus =
-  | "APPLIED"
-  | "SHORTLISTED"
-  | "REJECTED"
-  | "WITHDRAWN"
-  | "SELECTED"
-  | "PLACED"
-  | "OFFER_DECLINED";
+  "APPLIED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "SELECTED" | "PLACED" | "OFFER_DECLINED";
 
 export type PlacementRuleType =
-  | "UNPLACED_ONLY"
-  | "ALLOW_ALL"
-  | "PACKAGE_MULTIPLIER"
-  | "PACKAGE_INCREMENT"
-  | "MINIMUM_PACKAGE";
+  "UNPLACED_ONLY" | "ALLOW_ALL" | "PACKAGE_MULTIPLIER" | "PACKAGE_INCREMENT" | "MINIMUM_PACKAGE";
 
 export interface PlacementRuleConfig {
   type: PlacementRuleType;
@@ -83,6 +73,7 @@ export interface ApplicationFieldConfig {
 }
 
 export interface RecruitmentRound {
+  description?: string;
   roundId: number;
   name: string;
   date?: string | null;
@@ -268,12 +259,7 @@ export interface JobSummary {
 }
 
 export type ApplicationStatus =
-  | "applied"
-  | "shortlisted"
-  | "in_process"
-  | "selected"
-  | "rejected"
-  | "withdrawn";
+  "applied" | "shortlisted" | "in_process" | "selected" | "rejected" | "withdrawn";
 
 export interface Stage {
   name: string;
@@ -373,14 +359,7 @@ export interface ProgramOption {
   maxSemesters?: number;
 }
 
-export type QualificationType =
-  | "CLASS_10"
-  | "CLASS_12"
-  | "DIPLOMA"
-  | "UG"
-  | "PG"
-  | "PHD"
-  | "OTHER";
+export type QualificationType = "CLASS_10" | "CLASS_12" | "DIPLOMA" | "UG" | "PG" | "PHD" | "OTHER";
 
 export interface QualificationDocument {
   fileId: number;
@@ -732,7 +711,8 @@ export interface CorrectionRequestsListResponse {
   requests: CorrectionRequestItem[];
 }
 
-export interface TpoManageJobDetail extends PlacementJob {
+export interface TpoManageJobDetail extends Omit<PlacementJob, "status"> {
+  status: JobPostingStatus;
   createdBy: string;
   totalApplications?: number;
 }
@@ -764,6 +744,14 @@ export interface TpoStudentProfileResponse {
 }
 
 export interface TpoReportFilters {
+  placement_status?: string;
+  batches?: number[];
+  graduation_years?: number[];
+  degree_ids?: number[];
+  program_ids?: number[];
+  companies?: string[];
+  job_ids?: number[];
+  job_types?: string[];
   placed?: boolean;
   is_placed?: boolean;
   batch?: number;
@@ -783,6 +771,8 @@ export interface TpoReportFilters {
 }
 
 export interface TpoReportResponse {
+  overallSummary?: Record<string, unknown>;
+  filteredSummary?: Record<string, unknown>;
   generatedAt: string;
   filters: Record<string, unknown>;
   groupBy: string | null;
@@ -824,6 +814,7 @@ export interface StudentDashboardV2 {
     pendingActionsCount: number;
   };
   profileCompletion: {
+    completedKeys?: string[];
     percentage: number;
     totalFields: number;
     completedFields: number;
@@ -832,17 +823,30 @@ export interface StudentDashboardV2 {
   verification: {
     profileVerified: number | null;
     verifiedAt: string | null;
+    verifiedQualifications?: number;
+    totalQualifications?: number;
     pendingCorrections?: number;
     latestCorrectionStatus?: string | null;
   };
   academicPerformance: {
+    activeBacklogs: number | null;
+    totalBacklogs: number | null;
+    officialCgpa?: number | string | null;
+    calculatedCgpa?: number | string | null;
+    missingFields?: string[];
     cgpa: number | string | null;
     semesterResults: AcademicSemesterResult[];
     trend?: string | null;
   };
   jobStatistics?: Record<string, number>;
-  applicationStatistics?: Record<string, unknown>;
+  applicationStatistics?: Record<string, number>;
+  announcements?: StudentNotificationItem[];
   placementStatistics?: {
+    averageCtc?: number | null;
+    medianCtc?: number | null;
+    lowestCtc?: number | null;
+    totalPackages?: number;
+    awaitingPlacementConfirmation?: number;
     placementStatus: string;
     confirmedOffers?: number;
     highestCtc: number | null;
@@ -873,10 +877,22 @@ export interface StudentDashboardV2 {
     hoursRemaining?: number;
   }>;
   pendingUpdatesCount?: number;
-  pendingUpdates?: Array<Record<string, unknown>>;
-  editableApplications?: Array<Record<string, unknown>>;
+  pendingUpdates?: Array<{
+    jobId: number;
+    updateId: number;
+    companyName: string;
+    jobTitle: string;
+    fields: Array<{ id: string; label: string; required: boolean }>;
+  }>;
+  editableApplications?: Array<{
+    jobId: number;
+    companyName: string;
+    jobTitle: string;
+    status: string;
+  }>;
   pendingActionsCount?: number;
   pendingActions: Array<{
+    companyName?: string;
     type: string;
     title: string;
     description?: string;
@@ -884,12 +900,19 @@ export interface StudentDashboardV2 {
     jobId?: number;
   }>;
   recentActivity: Array<{
-    type: string;
-    title: string;
-    at: string;
+    type?: string;
+    title?: string;
+    at?: string;
+    companyName?: string;
+    jobTitle?: string;
+    timestamp?: string;
+    status?: string;
     jobId?: number;
   }>;
-  placementOffers: MyPlacementItem[];
+  placementOffers: (MyPlacementItem & {
+    confirmedCtc?: number | null;
+    advertisedCtc?: number | null;
+  })[];
 }
 
 export interface TpoDashboardV2 {
@@ -1181,7 +1204,12 @@ export interface TpoJobOptionsResponse {
   companyName: string;
   jobTitle: string;
   status: string;
-  rounds: Array<{ roundId: number; name: string; date?: string | null; description?: string | null }>;
+  rounds: Array<{
+    roundId: number;
+    name: string;
+    date?: string | null;
+    description?: string | null;
+  }>;
   actions: TpoJobOptionAction[];
   candidates: TpoJobOptionCandidate[];
 }

@@ -26,10 +26,7 @@ const PROTECTED_PREFIXES = [
  * Validate a `next` redirect target strictly so open redirects are impossible.
  * Allows only relative paths starting with a single `/`.
  */
-export function sanitizeNextPath(
-  nextParam: string | null | undefined,
-  fallback = "/home",
-): string {
+export function sanitizeNextPath(nextParam: string | null | undefined, fallback = "/home"): string {
   if (!nextParam || typeof nextParam !== "string") return fallback;
   const trimmed = nextParam.trim();
   if (!trimmed.startsWith("/")) return fallback;
@@ -64,9 +61,7 @@ export function resolvePostLoginRoute(
   return sanitizeNextPath(nextParam, "/home");
 }
 
-export type RouteGuardDecision =
-  | { action: "allow" }
-  | { action: "redirect"; location: string };
+export type RouteGuardDecision = { action: "allow" } | { action: "redirect"; location: string };
 
 /** Pure route-guard evaluation used by Next.js proxy and unit tests. */
 export function evaluateRouteGuard(

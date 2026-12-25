@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentActivity } from "./StudentActivity";
 import { Suspense } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { SessionExpiredDialog } from "@/features/auth/components/SessionExpiredDialog";
@@ -19,16 +20,18 @@ export function AuthenticatedStudentShell({ user, children }: AuthenticatedStude
   const { data: unreadData } = useUnreadCountQuery();
 
   return (
-    <AppShell
-      userName={user.fullName || "Student"}
-      unreadCount={capabilities.mockModules ? (unreadData?.count ?? 0) : 0}
-      hideNotifications={false}
-      onLogout={() => logout.mutate()}
-    >
-      {children}
-      <Suspense fallback={null}>
-        <SessionExpiredDialog />
-      </Suspense>
-    </AppShell>
+    <StudentActivity userId={String(user.id)}>
+      <AppShell
+        userName={user.fullName || "Student"}
+        unreadCount={capabilities.mockModules ? (unreadData?.count ?? 0) : 0}
+        hideNotifications={false}
+        onLogout={() => logout.mutate()}
+      >
+        {children}
+        <Suspense fallback={null}>
+          <SessionExpiredDialog />
+        </Suspense>
+      </AppShell>
+    </StudentActivity>
   );
 }

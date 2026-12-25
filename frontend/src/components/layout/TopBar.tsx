@@ -1,7 +1,8 @@
 "use client";
+import { ActivityDot } from "./StudentActivity";
 
 import Link from "next/link";
-import { Bell, LogOut, Menu, Moon, Sun, User } from "lucide-react";
+import { Bell, KeyRound, LogOut, Menu, Moon, Sun, User } from "lucide-react";
 import { motion } from "framer-motion";
 import {
   DropdownMenu,
@@ -50,7 +51,7 @@ export function TopBar({
   const initials = getInitials(userName);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur-md md:px-6 lg:px-8">
+    <header className="border-border bg-surface/90 sticky top-0 z-30 flex h-16 items-center justify-between border-b px-4 backdrop-blur-md md:px-6 lg:px-8">
       <div className="flex items-center gap-3 md:hidden">
         <Link href={homeHref} className="flex min-h-11 items-center font-semibold">
           <Logo size="sm" wordmarkClassName="text-foreground" />
@@ -58,7 +59,7 @@ export function TopBar({
       </div>
 
       <div className="hidden items-center gap-2 md:flex">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
           {portalLabel}
         </span>
       </div>
@@ -71,10 +72,8 @@ export function TopBar({
               onClick={toggleTheme}
               whileHover={supportsHover ? interactiveHover : undefined}
               whileTap={interactiveTap}
-              aria-label={
-                resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-              }
-              className="hidden h-11 w-11 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground md:inline-flex"
+              aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="text-muted-foreground hover:bg-surface-muted hover:text-foreground hidden h-11 w-11 items-center justify-center rounded-sm transition-colors md:inline-flex"
             >
               {resolvedTheme === "dark" ? (
                 <Sun className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -83,7 +82,7 @@ export function TopBar({
               )}
             </motion.button>
           </TooltipTrigger>
-          <TooltipContent className="z-50 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-card">
+          <TooltipContent className="border-border bg-surface text-foreground shadow-card z-50 rounded-sm border px-2.5 py-1 text-xs font-medium">
             {resolvedTheme === "dark" ? "Light theme" : "Dark theme"}
           </TooltipContent>
         </Tooltip>
@@ -98,18 +97,21 @@ export function TopBar({
                 <Link
                   href="/notifications"
                   aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-                  className="relative inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+                  className="text-muted-foreground hover:bg-surface-muted hover:text-foreground relative inline-flex h-11 w-11 items-center justify-center rounded-sm transition-colors"
                 >
-                  <Bell className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="relative">
+                    <Bell className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    <ActivityDot section="notifications" />
+                  </span>
                   {unreadCount > 0 ? (
-                    <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
+                    <span className="rounded-pill bg-primary text-primary-foreground absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[10px] font-bold tabular-nums">
                       {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                   ) : null}
                 </Link>
               </motion.div>
             </TooltipTrigger>
-            <TooltipContent className="z-50 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-card">
+            <TooltipContent className="border-border bg-surface text-foreground shadow-card z-50 rounded-sm border px-2.5 py-1 text-xs font-medium">
               Notifications
             </TooltipContent>
           </Tooltip>
@@ -119,9 +121,9 @@ export function TopBar({
           <Link
             href={profileHref}
             aria-label="My Profile"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-pill md:hidden"
+            className="rounded-pill inline-flex h-11 w-11 items-center justify-center md:hidden"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-primary-soft text-xs font-bold text-primary-soft-foreground">
+            <span className="rounded-pill bg-primary-soft text-primary-soft-foreground flex h-8 w-8 items-center justify-center text-xs font-bold">
               {initials}
             </span>
           </Link>
@@ -131,9 +133,12 @@ export function TopBar({
           type="button"
           onClick={onOpenMore}
           aria-label="Open more navigation"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground md:hidden"
+          className="text-muted-foreground hover:bg-surface-muted hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-sm transition-colors md:hidden"
         >
-          <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="relative">
+            <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            <ActivityDot section="announcements" />
+          </span>
         </button>
 
         <DropdownMenu>
@@ -143,9 +148,9 @@ export function TopBar({
               whileHover={supportsHover ? interactiveHover : undefined}
               whileTap={interactiveTap}
               aria-label="Account menu"
-              className="hidden h-11 items-center gap-2.5 rounded-pill border border-border bg-surface px-2.5 pr-3 text-sm font-medium text-foreground transition-colors hover:bg-surface-muted md:inline-flex"
+              className="rounded-pill border-border bg-surface text-foreground hover:bg-surface-muted hidden h-11 items-center gap-2.5 border px-2.5 pr-3 text-sm font-medium transition-colors md:inline-flex"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-pill bg-primary-soft text-xs font-bold text-primary-soft-foreground">
+              <span className="rounded-pill bg-primary-soft text-primary-soft-foreground flex h-7 w-7 items-center justify-center text-xs font-bold">
                 {initials}
               </span>
               <span className="max-w-36 truncate">{userName}</span>
@@ -154,25 +159,34 @@ export function TopBar({
           <DropdownMenuContent
             align="end"
             sideOffset={8}
-            className="z-50 min-w-48 rounded-md border border-border bg-surface p-1.5 shadow-elevated"
+            className="border-border bg-surface shadow-elevated z-50 min-w-48 rounded-md border p-1.5"
           >
             {profileHref ? (
               <>
                 <DropdownMenuItem asChild>
                   <Link
                     href={profileHref}
-                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-surface-muted focus:bg-surface-muted"
+                    className="text-foreground hover:bg-surface-muted focus:bg-surface-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm outline-none"
                   >
-                    <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <User className="text-muted-foreground h-4 w-4" aria-hidden="true" />
                     <span>My Profile</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="my-1 h-px bg-border" />
               </>
             ) : null}
+            <DropdownMenuItem asChild>
+              <Link
+                href="/change-password"
+                className="text-foreground hover:bg-surface-muted focus:bg-surface-muted flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm outline-none"
+              >
+                <KeyRound className="text-muted-foreground h-4 w-4" aria-hidden="true" />
+                Change password
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className="bg-border my-1 h-px" />
             <DropdownMenuItem
               onSelect={() => onLogout?.()}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-danger outline-none hover:bg-danger-soft focus:bg-danger-soft"
+              className="text-danger hover:bg-danger-soft focus:bg-danger-soft flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm outline-none"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Log out</span>

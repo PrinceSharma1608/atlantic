@@ -33,15 +33,7 @@ function maskTail(val: string, visibleTail = 4): string {
   return `${"X".repeat(maskedLen)}${val.slice(maskedLen)}`;
 }
 
-const QUAL_TYPES = new Set([
-  "CLASS_10",
-  "CLASS_12",
-  "DIPLOMA",
-  "UG",
-  "PG",
-  "PHD",
-  "OTHER",
-]);
+const QUAL_TYPES = new Set(["CLASS_10", "CLASS_12", "DIPLOMA", "UG", "PG", "PHD", "OTHER"]);
 
 export function createBiodataHandlers(baseUrl: string) {
   return [
@@ -61,9 +53,7 @@ export function createBiodataHandlers(baseUrl: string) {
       if (mode) programs = programs.filter((p) => p.mode.toLowerCase() === mode.toLowerCase());
       if (search) {
         programs = programs.filter((p) =>
-          `${p.degree_code ?? ""} ${p.specialization ?? ""}`
-            .toLowerCase()
-            .includes(search),
+          `${p.degree_code ?? ""} ${p.specialization ?? ""}`.toLowerCase().includes(search),
         );
       }
 
@@ -309,16 +299,16 @@ export function createBiodataHandlers(baseUrl: string) {
           updatedFields.push("graduation_year");
         }
 
-        if (
-          nextAdmission !== null &&
-          nextGraduation !== null &&
-          nextGraduation < nextAdmission
-        ) {
+        if (nextAdmission !== null && nextGraduation !== null && nextGraduation < nextAdmission) {
           throw { graduation_year: "Invalid graduation year" };
         }
 
         const pendingSemesters: Array<{ semester: number; sgpa: number }> = [];
-        if ("semester_results" in raw && raw.semester_results !== undefined && raw.semester_results !== null) {
+        if (
+          "semester_results" in raw &&
+          raw.semester_results !== undefined &&
+          raw.semester_results !== null
+        ) {
           if (!Array.isArray(raw.semester_results)) {
             throw { semester_results: "Must be an array" };
           }
@@ -662,7 +652,10 @@ export function createBiodataHandlers(baseUrl: string) {
       ].filter((f): f is File => f instanceof File);
 
       if (uploadedList.length === 0) {
-        return HttpResponse.json({ files: "Please attach at least one PDF resume" }, { status: 400 });
+        return HttpResponse.json(
+          { files: "Please attach at least one PDF resume" },
+          { status: 400 },
+        );
       }
       const scoped = getScopedStudentState(getMockDb(), auth.account);
       const attachedIds: number[] = [];
@@ -851,7 +844,10 @@ export function createBiodataHandlers(baseUrl: string) {
         return HttpResponse.json({ reason: "Reason is required" }, { status: 400 });
       }
       if (!isPlainObject(raw.changes) || Object.keys(raw.changes).length === 0) {
-        return HttpResponse.json({ changes: "At least one proposed change is required" }, { status: 400 });
+        return HttpResponse.json(
+          { changes: "At least one proposed change is required" },
+          { status: 400 },
+        );
       }
 
       const db = getMockDb();

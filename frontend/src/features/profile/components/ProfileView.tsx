@@ -24,6 +24,7 @@ import {
   useSaveAcademicDetailsMutation,
   useSavePersonalDetailsMutation,
 } from "@/features/profile/hooks/use-profile";
+import { Uploads } from "./Uploads";
 import { ResumeSection } from "@/features/resumes/components/ResumeSection";
 import { isApiError } from "@/lib/api/errors";
 import { computeProfileCompleteness } from "@/lib/biodata/completeness";
@@ -31,7 +32,11 @@ import { capabilities } from "@/lib/config/capabilities";
 import { getSemesterCountForDegree } from "@/lib/config/semester-slots";
 import { formatDate } from "@/lib/utils/date";
 import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
-import { isFieldPopulated, isMaskedIdentityValue, pickNullOnlyPayload } from "@/lib/utils/null-only";
+import {
+  isFieldPopulated,
+  isMaskedIdentityValue,
+  pickNullOnlyPayload,
+} from "@/lib/utils/null-only";
 import {
   aadhaarValidator,
   dobValidator,
@@ -44,7 +49,7 @@ import {
   yearValidator,
 } from "@/lib/validation/schemas";
 import { deriveProfileStatus } from "@/types/domain";
-import { CorrectionRequestDialog } from "./CorrectionRequestDialog";
+import { useRouter } from "next/navigation";
 import { QualificationsSection } from "./QualificationsSection";
 
 const LOCK_TOOLTIP = "Set already. Contact the placement cell to correct.";
@@ -67,7 +72,8 @@ export function ProfileView() {
   const academicQuery = useAcademicDetailsQuery();
   const qualsQuery = useQualificationsQuery();
   const resumesQuery = useResumesQuery();
-  const degreesQuery = useDegreesQuery();
+  const needsProgram = academicQuery.isSuccess && academicQuery.data?.programId == null;
+  const degreesQuery = useDegreesQuery(needsProgram);
   const cyclesQuery = useCyclesQuery();
 
   const savePersonal = useSavePersonalDetailsMutation();
@@ -82,7 +88,7 @@ export function ProfileView() {
   const [selectedDegreeId, setSelectedDegreeId] = useState<number | null>(null);
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
   const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
-  const programsQuery = useProgramsQuery(activeDegreeId);
+  const programsQuery = useProgramsQuery(activeDegreeId, needsProgram && activeDegreeId != null);
   const programs = programsQuery.data ?? [];
 
   // Personal drafts (contact fields editable anytime; identity fields NULL-only)
@@ -107,8 +113,7 @@ export function ProfileView() {
   const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
   const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
-  const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [correctionField, setCorrectionField] = useState("Academic performance");
+  const router = useRouter();
 
   const completeness = computeProfileCompleteness({
     personal,
@@ -119,9 +124,7 @@ export function ProfileView() {
   });
 
   const activeDegreeCode =
-    academic?.degreeCode ??
-    degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ??
-    null;
+    academic?.degreeCode ?? degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ?? null;
   const semesterCount = getSemesterCountForDegree(activeDegreeCode);
 
   const savedSemesterMap = new Map<number, number | string | null>();
@@ -138,8 +141,7 @@ export function ProfileView() {
     const genderLocked = isFieldPopulated(personal?.gender) && personal?.gender !== "";
     const aadhaarLocked =
       isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
-    const panLocked =
-      isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+    const panLocked = isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
     const emailVal = (personalEmailDraft ?? personal?.personalEmail ?? "").trim();
     const phoneVal = (phoneDraft ?? personal?.phoneNo ?? "").trim();
@@ -298,7 +300,12 @@ export function ProfileView() {
     }
 
     const newSemesters: Array<{ semester: number; sgpa: number }> = [];
-    for (let sem = 1; sem <= semesterCount; sem += 1) {
+    for (
+      let sem = 1;
+      sem <=
+      Math.max(semesterCount, ...(academic?.availableSemesters ?? []).map((x) => x.semester));
+      sem++
+    ) {
       if (toFiniteNumber(savedSemesterMap.get(sem)) !== null) continue;
       const raw = (sgpaDrafts[sem] ?? "").trim();
       if (!raw) continue;
@@ -359,9 +366,7 @@ export function ProfileView() {
       ...(gradLocked || !gradYearDraft.trim()
         ? {}
         : { graduationYear: Number(gradYearDraft.trim()) }),
-      ...(lateralLocked || !lateralEntryDraft
-        ? {}
-        : { lateralEntry: lateralEntryDraft === "yes" }),
+      ...(lateralLocked || !lateralEntryDraft ? {} : { lateralEntry: lateralEntryDraft === "yes" }),
       ...(gapLocked || !gapYearsDraft.trim()
         ? {}
         : { educationGapYears: Number(gapYearsDraft.trim()) }),
@@ -421,9 +426,9 @@ export function ProfileView() {
     const err = personalQuery.error ?? academicQuery.error;
     return (
       <div className="space-y-6">
-        <PageHeader title="Profile" description="Student profile & biodata" />
+        <PageHeader title="Profile" description="Personal and academic details" />
         <ErrorState
-          message="Could not load your biodata."
+          message="Could not load your profile."
           requestId={isApiError(err) ? err.requestId : undefined}
           onRetry={() => {
             void personalQuery.refetch();
@@ -487,7 +492,7 @@ export function ProfileView() {
                 {completeness.completedCount} of {completeness.totalCount} mandatory items complete
               </p>
               <p className="text-sm text-[var(--fg-muted)]">
-                Populated fields lock automatically. Contact the placement cell for corrections.
+                Use Corrections to change saved details.
               </p>
             </div>
           </div>
@@ -496,8 +501,7 @@ export function ProfileView() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setCorrectionField("Student profile");
-              setCorrectionOpen(true);
+              router.push("/corrections");
             }}
           >
             Request correction
@@ -522,9 +526,7 @@ export function ProfileView() {
       <Card id="personal">
         <CardHeader>
           <CardTitle>Personal details</CardTitle>
-          <CardDescription>
-            Fields marked with a lock are already saved. Only blank fields can be filled here.
-          </CardDescription>
+          <CardDescription>Fill in any missing details.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSavePersonal} className="space-y-4" noValidate>
@@ -758,8 +760,7 @@ export function ProfileView() {
               Academic record
             </CardTitle>
             <CardDescription>
-              CGPA, backlog counts, lateral entry, gap years, and verification are maintained by the
-              Placement Cell.
+              Request a correction if your academic record is wrong.
             </CardDescription>
           </div>
           <Button
@@ -767,8 +768,7 @@ export function ProfileView() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setCorrectionField("Academic performance");
-              setCorrectionOpen(true);
+              router.push("/corrections");
             }}
           >
             Request correction
@@ -780,6 +780,10 @@ export function ProfileView() {
             <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3">
               <p className="text-xs text-[var(--fg-muted)]">Official CGPA</p>
               <p className="mt-1 text-lg font-bold tabular-nums">
+                <span className="block text-xs">
+                  Calculated {academic?.calculatedCgpa ?? "—"} · Official{" "}
+                  {academic?.officialCgpa ?? "—"} · Effective
+                </span>
                 {toFiniteNumber(academic?.cgpa) !== null
                   ? formatDecimal(academic?.cgpa)
                   : "Awaiting official calculation"}
@@ -921,11 +925,7 @@ export function ProfileView() {
                 <select
                   id="pf-lateral"
                   value={
-                    lateralLocked
-                      ? academic?.lateralEntry
-                        ? "yes"
-                        : "no"
-                      : lateralEntryDraft
+                    lateralLocked ? (academic?.lateralEntry ? "yes" : "no") : lateralEntryDraft
                   }
                   disabled={lateralLocked}
                   title={lateralLocked ? LOCK_TOOLTIP : undefined}
@@ -965,7 +965,9 @@ export function ProfileView() {
                 <Input
                   id="pf-active-bl"
                   inputMode="numeric"
-                  value={activeBlLocked ? String(academic?.activeBacklogs ?? 0) : activeBacklogsDraft}
+                  value={
+                    activeBlLocked ? String(academic?.activeBacklogs ?? 0) : activeBacklogsDraft
+                  }
                   disabled={activeBlLocked}
                   title={activeBlLocked ? LOCK_TOOLTIP : undefined}
                   placeholder="0"
@@ -1003,15 +1005,14 @@ export function ProfileView() {
                   Saved semesters lock automatically
                 </span>
               </div>
-              <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(academic?.availableSemesters
                   ? Array.from(
                       new Set([
                         ...Array.from(savedSemesterMap.keys()),
                         ...academic.availableSemesters.map((s) => s.semester),
                       ]),
-                    )
-                      .sort((a, b) => a - b)
+                    ).sort((a, b) => a - b)
                   : Array.from({ length: semesterCount }, (_, i) => i + 1)
                 ).map((sem) => {
                   const saved = savedSemesterMap.get(sem);
@@ -1026,7 +1027,10 @@ export function ProfileView() {
                         </Label>
                         {locked ? (
                           <span title={LOCK_TOOLTIP}>
-                            <Lock className="size-3 text-[var(--fg-muted)]" aria-label={LOCK_TOOLTIP} />
+                            <Lock
+                              className="size-3 text-[var(--fg-muted)]"
+                              aria-label={LOCK_TOOLTIP}
+                            />
                           </span>
                         ) : null}
                       </div>
@@ -1091,6 +1095,7 @@ export function ProfileView() {
         </CardHeader>
         <CardContent>
           <ResumeSection />
+          <Uploads />
         </CardContent>
       </Card>
 
@@ -1135,12 +1140,6 @@ export function ProfileView() {
           </CardContent>
         </Card>
       ) : null}
-
-      <CorrectionRequestDialog
-        open={correctionOpen}
-        onOpenChange={setCorrectionOpen}
-        fieldLabel={correctionField}
-      />
     </div>
   );
 }

@@ -1,0 +1,166 @@
+3. Critical frontend issues
+These should be addressed first.
+
+#	Issue	Impact
+1	Profile correction dialog always submits semester 1 SGPA	Even personal profile corrections can submit the wrong field.
+2	TPO can resolve a correction without applying the requested changes	Student records may remain incorrect.
+3	TPO profile automatically selects the first pending correction	An unrelated request could be resolved accidentally.
+4	Missing backlog values default to zero	Unknown academic information could be overwritten.
+5	CGPA verification status is submitted during unrelated profile updates	Verification can be changed unintentionally.
+6	Announcement to all students sends scope: "ALL"	Backend rejects the request.
+7	Job-specific announcement sends unsupported job_id	Backend rejects the request.
+8	Placement reports send placed instead of placement_status	Placement filtering fails.
+9	Reports send unsupported minimum and maximum CGPA filters	Backend rejects those filters.
+10	Semester settings expect an object while backend returns an array	Saved semester settings can remain invisible.
+11	Job creation sends employment_type instead of job_type	Internship validation, full-time compensation rules and reporting can behave incorrectly.
+
+4. Backend features missing from the frontend
+
+A. TPO — Job creation
+
+❌ Verified/unverified student selection.
+❌ Mandatory profile verification.
+❌ Mandatory CGPA verification.
+❌ Mandatory document verification.
+❌ Mandatory resume.
+❌ Eligible degree selection.
+❌ Eligible program selection.
+❌ Minimum diploma percentage.
+❌ Maximum total backlogs.
+❌ Maximum education gap.
+❌ Dynamic graduation batch selection.
+❌ Recruitment round descriptions.
+❌ Recruitment round time selection.
+❌ Application editing permissions during creation.
+❌ Application editing deadline during creation.
+❌ Complete backend-supported biodata field selection.
+❌ Duplicate application field ID prevention.
+
+The frontend also has hardcoded opening and closing dates of 18 December 2026 and 25 December 2027.
+
+B. TPO — Job management
+
+❌ Edit company name.
+❌ Edit job title.
+❌ Edit job description.
+❌ Edit CTC.
+❌ Edit job details.
+❌ Edit eligibility criteria.
+❌ Edit draft application forms.
+❌ Update recruitment round names and instructions.
+❌ Properly restrict completion when applicants are still active.
+❌ Show candidate-specific reasons why progression is blocked.
+❌ Automatically populate valid recruitment actions.
+❌ Filter applicants by OFFER_DECLINED.
+
+C. TPO — Applicant management and Excel imports
+
+❌ Eligible candidate selection based on recruitment stage.
+❌ Show pending verification before shortlisting.
+❌ Show missing mandatory application updates.
+❌ Multiple additional questions in one request.
+❌ Optional additional questions.
+❌ All supported question types in additional-information requests.
+❌ Detailed Excel preview showing individual changes.
+❌ List students who will be rejected during Excel confirmation.
+❌ Reject remaining students through the server Excel import workflow.
+❌ Different compensation values per student during manual confirmation.
+❌ Unpaid internship option.
+❌ Placement location and additional details.
+❌ Display stipend in the TPO placement results list.
+
+D. TPO — Student management and verification
+
+The real-mode student management page is still a Coming Soon page, despite the backend supporting active-student search and individual profile retrieval.
+
+Missing functionality includes:
+
+❌ Search students by name.
+❌ Search students by registration number through the student directory.
+❌ Paginated student search.
+❌ Direct student profile navigation from search.
+❌ Edit personal information.
+❌ Correct degree/program information.
+❌ Correct admission and graduation years.
+❌ Correct official CGPA.
+❌ Correct lateral-entry information.
+❌ Correct education gap.
+❌ Correct multiple semester results together.
+❌ Edit qualification details.
+❌ Revoke qualification verification.
+❌ Proper comparison of requested and approved corrections.
+
+E. Semester management
+
+❌ Dynamic program selection.
+❌ Dynamic batch selection.
+❌ Dynamic semester selection.
+❌ Display existing semester configurations correctly.
+❌ Load current maximum semester limits.
+❌ Display configured versus unconfigured semesters.
+❌ Fully support programs with up to 20 semesters.
+
+The frontend currently contains hardcoded defaults for batch 2024, program ID 1, semester 6, credits 22 and maximum semesters 8.
+
+F. Reports and analytics
+
+❌ Company-wise reports.
+❌ Custom report column selection.
+❌ Multiple admission batch filters.
+❌ Graduation year filters.
+❌ Degree filters.
+❌ Program filters.
+❌ Company filters.
+❌ Job filters.
+❌ Job type filters.
+❌ Minimum and maximum CTC filters.
+❌ Specialization grouping.
+❌ Company grouping.
+❌ Job type grouping.
+❌ Display grouped statistics.
+❌ Display overall and filtered summaries separately.
+
+G. Announcements
+
+The backend supports five audience types.
+
+Audience	Backend	Current frontend
+All students	✅	❌ Incorrect payload
+Specific students	✅	❌
+Admission batch	✅	✅
+Degree	✅	❌
+Program	✅	❌
+Job ID directly	❌	⚠️ Incorrectly offered
+
+The dedicated student announcements page is also still a placeholder in real mode. Announcements are already delivered through the backend notification feed.
+
+H. Student portal
+
+❌ Complete eligibility criteria display.
+❌ Explain verification requirements before applying.
+❌ Correct profile correction submission.
+❌ Correction requests for additional personal and academic fields.
+❌ Qualification correction requests.
+❌ Multiple corrections in one request.
+❌ Correction history pagination.
+❌ Separate calculated and official CGPA display.
+❌ Multiple qualification document uploads in one submission.
+❌ Multiple resume uploads in one submission.
+❌ Complete uploaded-file management.
+❌ Dashboard pending actions.
+❌ Dashboard pending application updates.
+❌ Dashboard editable applications.
+❌ Upcoming recruitment rounds.
+❌ Complete verification and academic statistics.
+
+5. APIs that the frontend developer has prepared but hasn't connected
+
+This is particularly important because the frontend developer has already created React hooks for these six APIs.
+
+Backend endpoint	Hook created	Connected to actual screen
+/api/tpo/jobs/{id}/options/	✅	❌
+/api/tpo/students/options/	✅	❌
+/api/tpo/programs/options/	✅	❌
+/api/tpo/semesters/options/	✅	❌
+/api/tpo/forms/options/	✅	❌
+/api/tpo/reports/options/	✅	❌

@@ -44,7 +44,8 @@ export const qk = {
     formOptions: (jobId?: number | null) => ["tpo", "formOptions", jobId ?? "new"] as const,
     reportOptions: ["tpo", "reportOptions"] as const,
     jobOptions: (jobId: number) => ["tpo", "jobOptions", jobId] as const,
-    studentOptions: (search: string, offset = 0) => ["tpo", "studentOptions", search, offset] as const,
+    studentOptions: (search: string, offset = 0) =>
+      ["tpo", "studentOptions", search, offset] as const,
   },
   appAdmin: {
     dashboard: ["appAdmin", "dashboard"] as const,

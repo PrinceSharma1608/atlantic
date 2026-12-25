@@ -47,11 +47,7 @@ export function MyPlacementsView() {
             />
             <StatCard
               label="Highest CTC"
-              value={
-                query.data.highestCtc !== null
-                  ? formatInrToLpa(query.data.highestCtc)
-                  : "—"
-              }
+              value={query.data.highestCtc !== null ? formatInrToLpa(query.data.highestCtc) : "—"}
               icon={Award}
             />
           </div>
@@ -60,7 +56,7 @@ export function MyPlacementsView() {
             <EmptyState
               icon={Award}
               title="No confirmed placements yet"
-              description="Once the Placement Cell confirms a selection, your official offer summary will appear here."
+              description="Your offers will appear here once the placement cell confirms them."
             />
           ) : (
             <div className="space-y-3">
@@ -75,7 +71,9 @@ export function MyPlacementsView() {
                   <CardContent className="space-y-1 text-sm text-[var(--fg-muted)]">
                     <p>
                       {p.ctc !== null ? `CTC: ${formatInrToLpa(p.ctc)}` : "CTC: —"}
-                      {p.stipend !== null ? ` · Stipend: ₹${p.stipend.toLocaleString("en-IN")}/mo` : ""}
+                      {p.stipend !== null
+                        ? ` · Stipend: ₹${p.stipend.toLocaleString("en-IN")}/mo`
+                        : ""}
                     </p>
                     <p className="text-xs">Confirmed {formatDate(p.placedAt, true)}</p>
                   </CardContent>

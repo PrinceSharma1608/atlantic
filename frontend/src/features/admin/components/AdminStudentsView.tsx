@@ -7,7 +7,7 @@ import { FilterBar } from "@/components/data/FilterBar";
 import { Pagination } from "@/components/data/Pagination";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/data/ResponsiveTable";
 import { StatusBadge } from "@/components/domain/StatusBadge";
-import { ComingSoonState } from "@/components/feedback/ComingSoonState";
+import { Directory } from "@/features/tpo/components/Controls";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { capabilities } from "@/lib/config/capabilities";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -17,10 +17,7 @@ import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  useAdminStudentsQuery,
-  useFlagStudentMutation,
-} from "@/features/admin/hooks/use-admin";
+import { useAdminStudentsQuery, useFlagStudentMutation } from "@/features/admin/hooks/use-admin";
 import { useDebounce } from "@/hooks/use-debounce";
 import { isApiError } from "@/lib/api/errors";
 import { PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "@/lib/config/constants";
@@ -31,12 +28,12 @@ import type { AdminStudentItem } from "@/types/domain";
 export function AdminStudentsView() {
   if (!capabilities.mockModules) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Student Directory" description="Search and verify student profiles" />
-        <ComingSoonState
-          title="Student directory is coming soon"
-          description="The placement cell student directory will open here once admin backend endpoints launch."
+      <div className="space-y-5">
+        <PageHeader
+          title="Students"
+          description="Find an active student to review their profile or verify academic records."
         />
+        <Directory />
       </div>
     );
   }
@@ -104,9 +101,7 @@ function AdminStudentsViewInner() {
       });
       setSelectedStudent(updated);
       toast.success(
-        updated.flag.isFlagged
-          ? `Flagged ${updated.regNo}`
-          : `Cleared flag for ${updated.regNo}`,
+        updated.flag.isFlagged ? `Flagged ${updated.regNo}` : `Cleared flag for ${updated.regNo}`,
       );
       setSelectedStudent(null);
     } catch (error) {
@@ -127,10 +122,10 @@ function AdminStudentsViewInner() {
       cell: (row) => (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground">{row.fullName}</span>
-            <span className="font-mono text-xs text-muted-foreground">{row.regNo}</span>
+            <span className="text-foreground font-semibold">{row.fullName}</span>
+            <span className="text-muted-foreground font-mono text-xs">{row.regNo}</span>
           </div>
-          <p className="truncate text-xs text-muted-foreground">{row.mujEmail}</p>
+          <p className="text-muted-foreground truncate text-xs">{row.mujEmail}</p>
         </div>
       ),
     },
@@ -139,7 +134,7 @@ function AdminStudentsViewInner() {
       header: "Program",
       cell: (row) => (
         <div className="text-xs">
-          <p className="font-medium text-foreground">
+          <p className="text-foreground font-medium">
             {row.degree.code} · {row.specialization}
           </p>
           <p className="text-muted-foreground tabular-nums">Batch {row.graduationYear}</p>
@@ -151,7 +146,7 @@ function AdminStudentsViewInner() {
       header: "CGPA & Backlogs",
       cell: (row) => (
         <div className="text-xs tabular-nums">
-          <p className="font-semibold text-foreground">
+          <p className="text-foreground font-semibold">
             CGPA {row.cgpa !== null ? row.cgpa.toFixed(2) : "—"}
           </p>
           <p className="text-muted-foreground">
@@ -232,7 +227,7 @@ function AdminStudentsViewInner() {
               page: "1",
             })
           }
-          className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground md:min-h-10"
+          className="border-border bg-surface text-foreground min-h-11 rounded-sm border px-3 text-sm md:min-h-10"
         >
           <option value="all">All verification states</option>
           <option value="verified">Verified only</option>
@@ -248,7 +243,7 @@ function AdminStudentsViewInner() {
               page: "1",
             })
           }
-          className="min-h-11 rounded-sm border border-border bg-surface px-3 text-sm text-foreground md:min-h-10"
+          className="border-border bg-surface text-foreground min-h-11 rounded-sm border px-3 text-sm md:min-h-10"
         >
           <option value="all">All flag states</option>
           <option value="flagged">Flagged only</option>
@@ -340,14 +335,14 @@ function AdminStudentsViewInner() {
       >
         {selectedStudent ? (
           <div className="space-y-5 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-muted/40 p-3">
+            <div className="border-border bg-surface-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-sm border p-3">
               <div className="flex items-center gap-2">
                 {selectedStudent.profileVerified ? (
-                  <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+                  <CheckCircle2 className="text-success h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
+                  <AlertTriangle className="text-warning h-4 w-4" aria-hidden="true" />
                 )}
-                <span className="font-medium text-foreground">
+                <span className="text-foreground font-medium">
                   {selectedStudent.profileVerified
                     ? `Profile verified${
                         selectedStudent.verifiedAt
@@ -363,27 +358,27 @@ function AdminStudentsViewInner() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-sm border border-border p-2.5">
-                <p className="text-xs text-muted-foreground">CGPA</p>
-                <p className="mt-0.5 font-semibold text-foreground tabular-nums">
+              <div className="border-border rounded-sm border p-2.5">
+                <p className="text-muted-foreground text-xs">CGPA</p>
+                <p className="text-foreground mt-0.5 font-semibold tabular-nums">
                   {selectedStudent.cgpa !== null ? selectedStudent.cgpa.toFixed(2) : "—"}
                 </p>
               </div>
-              <div className="rounded-sm border border-border p-2.5">
-                <p className="text-xs text-muted-foreground">Active backlogs</p>
-                <p className="mt-0.5 font-semibold text-foreground tabular-nums">
+              <div className="border-border rounded-sm border p-2.5">
+                <p className="text-muted-foreground text-xs">Active backlogs</p>
+                <p className="text-foreground mt-0.5 font-semibold tabular-nums">
                   {selectedStudent.activeBacklogs}
                 </p>
               </div>
-              <div className="rounded-sm border border-border p-2.5">
-                <p className="text-xs text-muted-foreground">Total backlogs</p>
-                <p className="mt-0.5 font-semibold text-foreground tabular-nums">
+              <div className="border-border rounded-sm border p-2.5">
+                <p className="text-muted-foreground text-xs">Total backlogs</p>
+                <p className="text-foreground mt-0.5 font-semibold tabular-nums">
                   {selectedStudent.totalBacklogs}
                 </p>
               </div>
-              <div className="rounded-sm border border-border p-2.5">
-                <p className="text-xs text-muted-foreground">Gap years</p>
-                <p className="mt-0.5 font-semibold text-foreground tabular-nums">
+              <div className="border-border rounded-sm border p-2.5">
+                <p className="text-muted-foreground text-xs">Gap years</p>
+                <p className="text-foreground mt-0.5 font-semibold tabular-nums">
                   {selectedStudent.educationGapYears}
                 </p>
               </div>
@@ -391,7 +386,7 @@ function AdminStudentsViewInner() {
 
             {selectedStudent.semesters.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                   Semester SGPA
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -406,23 +401,23 @@ function AdminStudentsViewInner() {
 
             {selectedStudent.qualifications.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                   Prior Qualifications
                 </p>
                 <div className="space-y-2">
                   {selectedStudent.qualifications.map((q) => (
                     <div
                       key={q.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border p-2.5"
+                      className="border-border flex flex-wrap items-center justify-between gap-2 rounded-sm border p-2.5"
                     >
                       <div>
-                        <p className="font-medium text-foreground uppercase">
+                        <p className="text-foreground font-medium uppercase">
                           {q.type} · {q.board}
                         </p>
-                        <p className="text-xs text-muted-foreground">{q.institution}</p>
+                        <p className="text-muted-foreground text-xs">{q.institution}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground tabular-nums">
+                        <span className="text-foreground font-semibold tabular-nums">
                           {q.percentage !== null
                             ? `${q.percentage}%`
                             : q.cgpa !== null
@@ -440,18 +435,18 @@ function AdminStudentsViewInner() {
               </div>
             ) : null}
 
-            <div className="space-y-3 rounded-sm border border-border bg-surface-muted/40 p-3.5">
-              <div className="flex items-center gap-2 font-semibold text-foreground">
-                <ShieldAlert className="h-4 w-4 text-warning" aria-hidden="true" />
+            <div className="border-border bg-surface-muted/40 space-y-3 rounded-sm border p-3.5">
+              <div className="text-foreground flex items-center gap-2 font-semibold">
+                <ShieldAlert className="text-warning h-4 w-4" aria-hidden="true" />
                 <span>TPO Flag Controls</span>
               </div>
 
-              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
+              <label className="text-foreground flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={flagChecked}
                   onChange={(e) => setFlagChecked(e.target.checked)}
-                  className="h-4 w-4 accent-primary"
+                  className="accent-primary h-4 w-4"
                 />
                 <span>Flag this student record for placement review</span>
               </label>
@@ -464,7 +459,7 @@ function AdminStudentsViewInner() {
                   value={flagComment}
                   onChange={(e) => setFlagComment(e.target.value)}
                   placeholder="Optional reason or pending document note..."
-                  className="flex w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="border-border bg-surface text-foreground placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-sm border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
                 />
               </div>
             </div>

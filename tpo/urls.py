@@ -25,5 +25,7 @@ urlpatterns = [
     path("announcements/", views.Announcements.as_view()),
 path("correction-requests/", views.ProfileCorrectionRequests.as_view()),
 
-path("students/<str:reg_no>/profile/", views.ManageStudentProfile.as_view()),
+    path("students/<str:reg_no>/qualifications/<int:qualification_id>/documents/<int:file_id>/",
+         views.QualificationEvidence.as_view()),
+    path("students/<str:reg_no>/profile/", views.ManageStudentProfile.as_view()),
 ]

@@ -93,22 +93,22 @@ export function AppAdminDashboardView() {
             <CardDescription>Verified active students and staff role counts</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Students (Active / Inactive)</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Students (Active / Inactive)</p>
               <p className="mt-1 font-semibold tabular-nums">
                 {d.students.active} / {d.students.inactive}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Verified active w/ CGPA</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Verified active w/ CGPA</p>
               <p className="mt-1 font-semibold tabular-nums">{d.students.verifiedActive}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">New students (7d)</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">New students (7d)</p>
               <p className="mt-1 font-semibold tabular-nums">{d.students.registeredLast7Days}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Staff (TPO / HOD / Admin / Pending)</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Staff (TPO / HOD / Admin / Pending)</p>
               <p className="mt-1 font-semibold tabular-nums">
                 {d.staff.tpo} / {d.staff.hod} / {d.staff.admin} / {d.staff.pendingRole}
               </p>
@@ -119,27 +119,27 @@ export function AppAdminDashboardView() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Recruitment &amp; Pending Actions</CardTitle>
-            <CardDescription>Live platform totals across drives</CardDescription>
+            <CardDescription>All drives</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Total / Open Jobs</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Total / Open Jobs</p>
               <p className="mt-1 font-semibold tabular-nums">
                 {d.jobs.total} / {d.jobs.openNow}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Total Applications</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Total Applications</p>
               <p className="mt-1 font-semibold tabular-nums">{d.applications.total}</p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Selections Awaiting Confirm</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Selections Awaiting Confirm</p>
               <p className="mt-1 font-semibold tabular-nums">
                 {d.applications.awaitingConfirmation}
               </p>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <p className="text-xs text-muted-foreground">Pending Corrections</p>
+            <div className="border-border rounded-md border p-3">
+              <p className="text-muted-foreground text-xs">Pending Corrections</p>
               <p className="mt-1 font-semibold tabular-nums">{d.pendingCorrections}</p>
             </div>
           </CardContent>

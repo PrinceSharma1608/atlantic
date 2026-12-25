@@ -27,10 +27,10 @@ import type {
   TpoStudentProfileResponse,
 } from "@/types/domain";
 
-/** Guard: a job cannot transition to COMPLETED while any applicant remains SELECTED. */
+/** Guard: a job cannot transition to COMPLETED while applications remain unresolved. */
 export function canCompleteJob(rows: TpoApplicantRow[] | undefined): boolean {
   if (!rows) return true;
-  return !rows.some((row) => String(row.status ?? "") === "SELECTED");
+  return !rows.some((row) => ["SELECTED", "APPLIED", "SHORTLISTED"].includes(String(row.status)));
 }
 
 export function buildOfferDeclinedPayload(regNos: string[]) {
@@ -82,11 +82,13 @@ export function buildTpoProfilePatchPayload(input: {
 }
 
 export function buildTpoReportPayload(input: {
+  reportType?: "student" | "company";
   filters?: TpoReportFilters;
   groupBy?: string | null;
   columns?: string[];
 }) {
   return {
+    ...(input.reportType ? { report_type: input.reportType } : {}),
     ...(input.filters ? { filters: input.filters } : {}),
     ...(input.groupBy ? { group_by: input.groupBy } : {}),
     ...(input.columns && input.columns.length > 0 ? { columns: input.columns } : {}),
@@ -145,7 +147,7 @@ export function useTpoRequestJobUpdateMutation(jobId: number) {
         },
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.manageJob(jobId) });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -207,10 +209,14 @@ export function useTpoOfferDeclinedMutation(jobId: number) {
   });
 }
 
-export function useTpoCorrectionRequestsQuery(filters: {
-  status?: string;
-  reg_no?: string;
-} = {}) {
+export function useTpoCorrectionRequestsQuery(
+  filters: {
+    status?: string;
+    reg_no?: string;
+    request_id?: number;
+    offset?: number;
+  } = {},
+) {
   return useQuery({
     queryKey: qk.tpo.correctionRequests(filters),
     queryFn: () =>
@@ -259,11 +265,14 @@ export function useTpoUpdateStudentProfileMutation(regNo: string) {
 export function useTpoGenerateReportMutation() {
   return useMutation({
     mutationFn: async (input: {
+      reportType?: "student" | "company";
       filters?: TpoReportFilters;
       groupBy?: string | null;
       columns?: string[];
     }): Promise<TpoReportResponse> => {
       const rawRes = await apiFetch<{
+        overall_summary?: Record<string, unknown>;
+        filtered_summary?: Record<string, unknown>;
         generated_at: string;
         filters: Record<string, unknown>;
         group_by: string | null;
@@ -277,6 +286,8 @@ export function useTpoGenerateReportMutation() {
         raw: true,
       });
       return {
+        overallSummary: rawRes.overall_summary,
+        filteredSummary: rawRes.filtered_summary,
         generatedAt: rawRes.generated_at,
         filters: rawRes.filters ?? {},
         groupBy: rawRes.group_by ?? null,
@@ -291,11 +302,7 @@ export function useTpoGenerateReportMutation() {
 
 export function useTpoCreateAnnouncementMutation() {
   return useMutation({
-    mutationFn: (input: {
-      title: string;
-      message: string;
-      recipients: Record<string, unknown>;
-    }) =>
+    mutationFn: (input: { title: string; message: string; recipients: Record<string, unknown> }) =>
       apiFetch<TpoAnnouncementResponse>(API_ROUTES.tpo.announcements, {
         method: "POST",
         body: buildTpoAnnouncementPayload(input),
@@ -327,7 +334,7 @@ export function useTpoToggleRegistrationBatchMutation() {
         },
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.tpo.registrationBatches });
+      await queryClient.invalidateQueries({ queryKey: qk.tpo.all });
     },
   });
 }
@@ -339,9 +346,10 @@ export function useTpoSemestersQuery(
   return useQuery({
     queryKey: qk.tpo.semesters(filters),
     queryFn: () =>
-      apiFetch<SemesterSettingsResponse>(API_ROUTES.tpo.semesters, {
-        params: filters,
-      }),
+      apiFetch<SemesterSettingsResponse | SemesterSettingsResponse["settings"]>(
+        API_ROUTES.tpo.semesters,
+        { params: filters },
+      ).then((data) => (Array.isArray(data) ? { settings: data } : data)),
     staleTime: 30_000,
     enabled,
   });

@@ -58,8 +58,8 @@ export function SessionExpiredDialog() {
             setExpiredDismissed(true);
           }
         }}
-        title="Your 1-hour session has ended"
-        description="For your security, MUJ ATLANTIC sessions expire after 1 hour without automatic background renewal."
+        title="Session expired"
+        description="Log in again to continue."
         maxWidthClassName="md:max-w-md"
         footer={
           <>
@@ -80,10 +80,10 @@ export function SessionExpiredDialog() {
           </>
         }
       >
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Any text you typed on this page is still intact behind this window. Choose{" "}
-          <span className="font-semibold text-foreground">Review page first</span> to copy unsaved
-          notes, or <span className="font-semibold text-foreground">Log in again</span> to return
+          <span className="text-foreground font-semibold">Review page first</span> to copy unsaved
+          notes, or <span className="text-foreground font-semibold">Log in again</span> to return
           right back here.
         </p>
       </ResponsiveDialog>
@@ -91,11 +91,16 @@ export function SessionExpiredDialog() {
       {expiredDismissed && !open ? (
         <div
           role="status"
-          className="fixed right-4 bottom-20 z-40 flex items-center gap-3 rounded-md border border-warning/45 bg-surface px-4 py-2.5 text-xs shadow-elevated md:bottom-6"
+          className="border-warning/45 bg-surface shadow-elevated fixed right-4 bottom-20 z-40 flex items-center gap-3 rounded-md border px-4 py-2.5 text-xs md:bottom-6"
         >
-          <Clock className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <span className="font-medium text-foreground">Session expired. Copy any edits, then</span>
-          <Button type="button" size="sm" loading={redirecting} onClick={() => void handleRelogin()}>
+          <Clock className="text-warning h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="text-foreground font-medium">Session expired. Copy any edits, then</span>
+          <Button
+            type="button"
+            size="sm"
+            loading={redirecting}
+            onClick={() => void handleRelogin()}
+          >
             Log in again
           </Button>
         </div>

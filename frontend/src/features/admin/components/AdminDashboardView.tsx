@@ -2,10 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Award, BarChart3, Briefcase, CheckCircle2, FileCheck2, Megaphone, Users } from "lucide-react";
+import {
+  Award,
+  BarChart3,
+  Briefcase,
+  CheckCircle2,
+  FileCheck2,
+  Megaphone,
+  Users,
+} from "lucide-react";
 import { StatCard } from "@/components/data/StatCard";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { CardListSkeleton, StatCardSkeleton } from "@/components/feedback/Skeletons";
+import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -56,7 +64,6 @@ export function AdminDashboardView() {
     <div className="space-y-6">
       <PageHeader
         title="TPO Overview"
-        description="Live placement metrics, drive pipeline, and department performance."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" asChild>
@@ -171,15 +178,7 @@ export function AdminDashboardView() {
       </Card>
 
       {dashQuery.isPending ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-          </div>
-          <CardListSkeleton rows={3} />
-        </div>
+        <CardListSkeleton />
       ) : dashQuery.isError || !dashQuery.data ? (
         <ErrorState
           message="Could not load TPO dashboard metrics."
@@ -188,6 +187,42 @@ export function AdminDashboardView() {
         />
       ) : (
         <>
+          <details className="border-border bg-surface rounded-xl border p-4">
+            <summary className="cursor-pointer font-semibold">
+              Recruitment and verification breakdown
+            </summary>
+            <div className="grid gap-4 py-4 sm:grid-cols-3">
+              {Object.entries({
+                Students: dashQuery.data.students,
+                Applications: dashQuery.data.applications,
+                Verification: dashQuery.data.verification,
+                "Per offer": dashQuery.data.offerPackages,
+                Offers: dashQuery.data.multipleOfferStatistics,
+              }).map(([name, row]) => (
+                <section key={name}>
+                  <strong>{name}</strong>
+                  {Object.entries(row ?? {})
+                    .filter(([, v]) => typeof v === "number" || typeof v === "string")
+                    .map(([k, v]) => (
+                      <div className="flex justify-between gap-2 text-sm" key={k}>
+                        {k.replace(/([A-Z])/g, " $1")} <b>{String(v)}</b>
+                      </div>
+                    ))}
+                </section>
+              ))}
+            </div>
+            {dashQuery.data.multipleOfferStatistics.offerDistribution?.map((x, i) => (
+              <p key={i}>
+                {x.numberOfOffers} offers · {x.studentCount} students
+              </p>
+            ))}
+            <h3 className="mt-3 font-semibold">Recent activity</h3>
+            {dashQuery.data.recentRecruitmentActivity?.map((a, i) => (
+              <p className="py-1 text-sm" key={i}>
+                {a.companyName} · {a.regNo} · {a.status}
+              </p>
+            ))}
+          </details>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Total students"
@@ -258,7 +293,7 @@ export function AdminDashboardView() {
                   dashQuery.data.packageDistribution.map((b, idx) => (
                     <div
                       key={b.range ?? b.bucket ?? String(idx)}
-                      className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
+                      className="border-border flex items-center justify-between rounded-md border px-3 py-2 text-sm"
                     >
                       <span>{b.range ?? b.bucket}</span>
                       <span className="font-semibold tabular-nums">{b.count}</span>
@@ -274,20 +309,20 @@ export function AdminDashboardView() {
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">Confirmed offers</p>
+                  <div className="border-border rounded-md border p-2.5">
+                    <p className="text-muted-foreground text-xs">Confirmed offers</p>
                     <p className="text-lg font-bold tabular-nums">
                       {dashQuery.data.multipleOfferStatistics.totalConfirmedOffers}
                     </p>
                   </div>
-                  <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">Single offer</p>
+                  <div className="border-border rounded-md border p-2.5">
+                    <p className="text-muted-foreground text-xs">Single offer</p>
                     <p className="text-lg font-bold tabular-nums">
                       {dashQuery.data.multipleOfferStatistics.studentsWithSingleOffer}
                     </p>
                   </div>
-                  <div className="rounded-md border border-border p-2.5">
-                    <p className="text-xs text-muted-foreground">Multiple offers</p>
+                  <div className="border-border rounded-md border p-2.5">
+                    <p className="text-muted-foreground text-xs">Multiple offers</p>
                     <p className="text-lg font-bold tabular-nums">
                       {dashQuery.data.multipleOfferStatistics.studentsWithMultipleOffers}
                     </p>
@@ -296,7 +331,7 @@ export function AdminDashboardView() {
                 {dashQuery.data.monthlyPlacements.map((m) => (
                   <div
                     key={m.month}
-                    className="flex items-center justify-between rounded-md bg-surface-muted px-3 py-1.5 text-xs"
+                    className="bg-surface-muted flex items-center justify-between rounded-md px-3 py-1.5 text-xs"
                   >
                     <span>{m.month}</span>
                     <span className="font-semibold tabular-nums">
@@ -315,7 +350,7 @@ export function AdminDashboardView() {
             <CardContent className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-xs text-muted-foreground">
+                  <tr className="border-border text-muted-foreground border-b text-xs">
                     <th className="py-2 pr-4">Program</th>
                     <th className="py-2 pr-4">Students</th>
                     <th className="py-2 pr-4">Placed</th>
@@ -326,7 +361,10 @@ export function AdminDashboardView() {
                 </thead>
                 <tbody>
                   {dashQuery.data.departmentWise.map((row, idx) => (
-                    <tr key={`${row.programId ?? "unassigned"}-${idx}`} className="border-b border-border/60">
+                    <tr
+                      key={`${row.programId ?? "unassigned"}-${idx}`}
+                      className="border-border/60 border-b"
+                    >
                       <td className="py-2.5 pr-4 font-medium">
                         {row.degreeName ?? "—"} · {row.specialization ?? "General"}
                       </td>

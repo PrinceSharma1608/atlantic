@@ -1,4 +1,5 @@
 "use client";
+import { Pages } from "@/features/corrections/components/Changes";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -20,7 +21,9 @@ export function TpoCorrectionsView() {
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [regNoFilter, setRegNoFilter] = useState("");
 
+  const [offset, page] = useState(0);
   const query = useTpoCorrectionRequestsQuery({
+    offset,
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(regNoFilter.trim() ? { reg_no: regNoFilter.trim() } : {}),
   });
@@ -38,26 +41,26 @@ export function TpoCorrectionsView() {
     <div className="space-y-6">
       <PageHeader
         title="Correction Requests"
-        description="Review student biodata correction requests and verify academic profiles."
+        description="Review requested changes to student records."
       />
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
-            <FileCheck2 className="size-4 text-primary" aria-hidden="true" />
+            <FileCheck2 className="text-primary size-4" aria-hidden="true" />
             Requests ({query.data?.count ?? 0})
           </CardTitle>
           <div className="flex flex-wrap gap-2">
             <Input
               placeholder="Filter reg no…"
               value={regNoFilter}
-              onChange={(e) => setRegNoFilter(e.target.value)}
+              onChange={(e) => (page(0), setRegNoFilter(e.target.value))}
               className="w-40"
             />
             <select
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => (page(0), setStatusFilter(e.target.value))}
               className="h-10 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
             >
               <option value="">All</option>
@@ -87,7 +90,7 @@ export function TpoCorrectionsView() {
               {query.data!.requests.map((req) => (
                 <div
                   key={req.requestId}
-                  className="flex flex-col gap-3 rounded-md border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="border-border flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -106,8 +109,8 @@ export function TpoCorrectionsView() {
                         {req.status}
                       </Badge>
                     </div>
-                    <p className="text-sm text-foreground">{req.reason}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-foreground text-sm">{req.reason}</p>
+                    <p className="text-muted-foreground text-xs">
                       Submitted {formatDate(req.createdAt, true)}
                     </p>
                   </div>
@@ -123,6 +126,7 @@ export function TpoCorrectionsView() {
           )}
         </CardContent>
       </Card>
+      <Pages count={query.data?.count ?? 0} offset={offset} set={page} />
     </div>
   );
 }

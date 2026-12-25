@@ -1,8 +1,20 @@
 "use client";
+import { TpoCreateJobView } from "./TpoCreateJobView";
+import { useTpoJobOptionsQuery, useTpoFormOptionsQuery } from "@/features/tpo/hooks/use-tpo-admin";
+import { Pick, localDate } from "@/features/tpo/components/Controls";
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Award, BellRing, Download, FileSpreadsheet, Info, Lock, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  Award,
+  BellRing,
+  Download,
+  FileSpreadsheet,
+  Info,
+  Lock,
+  Upload,
+} from "lucide-react";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { CardListSkeleton } from "@/components/feedback/Skeletons";
 import { TpoAccessDenied } from "@/components/feedback/TpoAccessDenied";
@@ -44,7 +56,8 @@ import type { ApplicationFieldConfig, JobPostingStatus } from "@/types/domain";
 
 function formatApplicantCell(value: unknown): string {
   if (value === null || value === undefined) return "";
-  if (typeof value === "boolean") return value ? "false" === String(value) ? "false" : "true" : "false";
+  if (typeof value === "boolean")
+    return value ? ("false" === String(value) ? "false" : "true") : "false";
   if (Array.isArray(value)) return value.join(", ");
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
@@ -83,15 +96,18 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
 
   const [editAllowedOverride, setEditAllowedOverride] = useState<boolean | null>(null);
   const [editClosesAtOverride, setEditClosesAtOverride] = useState<string | null>(null);
-  const [updateFieldLabel, setUpdateFieldLabel] = useState("");
-  const [updateFieldType, setUpdateFieldType] = useState<"text" | "textarea" | "url" | "number">("text");
+  const [edit, setEdit] = useState<"edit" | "publish" | null>(null);
+  const jobOptions = useTpoJobOptionsQuery(jobId);
+  const forms = useTpoFormOptionsQuery(jobId).data;
+  const [questions, setQuestions] = useState<ApplicationFieldConfig[]>([]);
+  const [preview, showPreview] = useState<import("@/types/domain").ExcelImportPreviewResponse>();
+  const [rejectOthers, reject] = useState(false);
+  const [offers, updateOffers] = useState<Record<string, Record<string, string>>>({});
   const [placementCtc, setPlacementCtc] = useState("");
   const [placementStipend, setPlacementStipend] = useState("");
 
   const editAllowedDraft = editAllowedOverride ?? Boolean(manageJobQuery.data?.editAllowed);
-  const editClosesAtDraft =
-    editClosesAtOverride ??
-    (manageJobQuery.data?.editClosesAt ? manageJobQuery.data.editClosesAt.slice(0, 16) : "");
+  const editClosesAtDraft = editClosesAtOverride ?? localDate(manageJobQuery.data?.editClosesAt);
 
   const [selectedRegNos, setSelectedRegNos] = useState<string[]>([]);
   const [uploadPreview, setUploadPreview] = useState<ParsedRegNoUpload | null>(null);
@@ -156,6 +172,8 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
 
   const executeBulkAction = async () => {
     setInvalidRegNosError(null);
+    if (jobOptions.data && (!action || activeRegNos.some((id) => !action.regNos.includes(id))))
+      return toast.error("Review the selected students. Some are ineligible for this action.");
     const payload = buildBulkApplicantActionPayload({
       regNos: activeRegNos,
       status: targetStatus,
@@ -201,17 +219,37 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
   };
 
   const activeStatus = manageJobQuery.data?.status ?? jobSummary?.status;
-  const completeAllowed = canCompleteJob(applicantsQuery.data?.rows);
+  const candidates = jobOptions.data?.candidates;
+  const completeAllowed = candidates?.length === 0 && canCompleteJob(applicantsQuery.data?.rows);
+  const actions =
+    jobOptions.data?.actions.filter((x) =>
+      ["REJECTED", "SHORTLISTED", "SELECTED"].includes(x.status),
+    ) ?? [];
+  const action = actions.find(
+    (x) => x.status === targetStatus && String(x.roundId ?? "") === targetRoundId,
+  );
+  if (edit && manageJobQuery.data)
+    return (
+      <TpoCreateJobView
+        job={manageJobQuery.data}
+        publish={edit === "publish"}
+        close={() => setEdit(null)}
+      />
+    );
 
   if (
-    (applicantsQuery.isError && isApiError(applicantsQuery.error) && applicantsQuery.error.status === 403) ||
-    (manageJobQuery.isError && isApiError(manageJobQuery.error) && manageJobQuery.error.status === 403)
+    (applicantsQuery.isError &&
+      isApiError(applicantsQuery.error) &&
+      applicantsQuery.error.status === 403) ||
+    (manageJobQuery.isError &&
+      isApiError(manageJobQuery.error) &&
+      manageJobQuery.error.status === 403)
   ) {
     return (
       <div className="space-y-6 pb-10">
         <Link
           href="/admin/jobs"
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          className="text-primary inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           <span>Back to jobs</span>
@@ -225,7 +263,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
     <div className="space-y-6 pb-10">
       <Link
         href="/admin/jobs"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        className="text-primary inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold hover:underline"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
         <span>Back to jobs</span>
@@ -241,15 +279,19 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 ? `${jobSummary.companyName} · ${jobSummary.jobTitle}`
                 : `Job #${jobId}`
         }
-        description="Manage posting lifecycle, edit window, info updates, and placements"
         actions={
           activeStatus ? (
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="neutral">{activeStatus}</Badge>
+              {manageJobQuery.data && activeStatus !== "COMPLETED" && (
+                <Button variant="outline" onClick={() => setEdit("edit")}>
+                  Edit posting
+                </Button>
+              )}
               {activeStatus === "DRAFT" ? (
                 <Button
                   size="sm"
-                  onClick={() => void handleLifecycleTransition("PUBLISHED")}
+                  onClick={() => setEdit("publish")}
                   loading={manageMutation.isPending}
                 >
                   Publish
@@ -270,7 +312,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => void handleLifecycleTransition("PUBLISHED")}
+                    onClick={() => setEdit("publish")}
                     loading={manageMutation.isPending}
                   >
                     Reopen
@@ -281,7 +323,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                     title={
                       completeAllowed
                         ? "Mark job completed"
-                        : "All SELECTED applicants must be marked PLACED or OFFER_DECLINED before completing this job"
+                        : "Resolve every applied, shortlisted and selected candidate before completing the job"
                     }
                     onClick={() => void handleLifecycleTransition("COMPLETED")}
                     loading={manageMutation.isPending}
@@ -295,12 +337,12 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
         }
       />
 
-      <div className="flex items-start gap-2.5 rounded-md border border-border bg-surface-muted/40 p-3 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+      <div className="border-border bg-surface-muted/40 text-muted-foreground flex items-start gap-2.5 rounded-md border p-3 text-xs">
+        <Info className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
           Original application form fields lock once a job is published.
-          {!completeAllowed
-            ? " Selected applicants remain — confirm placements or mark offer declined before completing this drive."
+          {activeStatus === "CLOSED" && !completeAllowed
+            ? " Resolve all active applications and offers before completing this drive."
             : ""}
         </span>
       </div>
@@ -364,7 +406,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 id="filter-status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm"
+                className="border-border bg-surface h-11 w-full rounded-md border px-3 text-sm"
               >
                 <option value="">All statuses</option>
                 <option value="APPLIED">APPLIED</option>
@@ -373,6 +415,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 <option value="SELECTED">SELECTED</option>
                 <option value="WITHDRAWN">WITHDRAWN</option>
                 <option value="PLACED">PLACED</option>
+                <option value="OFFER_DECLINED">OFFER_DECLINED</option>
               </select>
             </div>
           </div>
@@ -392,25 +435,25 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
               onRetry={() => void applicantsQuery.refetch()}
             />
           ) : applicantsQuery.data.rows.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
+            <p className="text-muted-foreground py-6 text-center text-sm">
               No matching applicants found.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border border-border">
+            <div className="border-border overflow-x-auto rounded-md border">
               <table className="w-full text-left text-sm">
-                <thead className="bg-surface-muted/60 text-xs uppercase text-muted-foreground">
+                <thead className="bg-surface-muted/60 text-muted-foreground text-xs uppercase">
                   <tr>
                     <th className="w-10 px-3 py-2.5">
                       <span className="sr-only">Select</span>
                     </th>
                     {applicantsQuery.data.columns.map((col) => (
-                      <th key={col.key} className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                      <th key={col.key} className="px-3 py-2.5 font-semibold whitespace-nowrap">
                         {col.label}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-border divide-y">
                   {applicantsQuery.data.rows.map((row, rIdx) => {
                     const regNo = String(row.reg_no ?? "");
                     const checked = selectedRegNos.includes(regNo);
@@ -428,14 +471,11 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                                   : prev.filter((item) => item !== regNo),
                               );
                             }}
-                            className="size-4 accent-primary"
+                            className="accent-primary size-4"
                           />
                         </td>
                         {applicantsQuery.data.columns.map((col) => (
-                          <td
-                            key={col.key}
-                            className="whitespace-nowrap px-3 py-2.5 tabular-nums"
-                          >
+                          <td key={col.key} className="px-3 py-2.5 whitespace-nowrap tabular-nums">
                             {formatApplicantCell(row[col.key])}
                           </td>
                         ))}
@@ -454,15 +494,15 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
         <CardHeader>
           <CardTitle>Publish round shortlist or selection</CardTitle>
           <CardDescription>
-            Atomic JSON update for selected applicants or an uploaded Excel/CSV sheet.{" "}
-            <strong>SELECTED</strong> means company chosen (not confirmed <strong>PLACED</strong>).
+            Choose students from the table or upload a registration list. <strong>SELECTED</strong>{" "}
+            means company chosen (not confirmed <strong>PLACED</strong>).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {invalidRegNosError ? (
             <div
               role="alert"
-              className="space-y-1 rounded-md border border-danger/35 bg-danger-soft p-3 text-xs text-danger-soft-foreground"
+              className="border-danger/35 bg-danger-soft text-danger-soft-foreground space-y-1 rounded-md border p-3 text-xs"
             >
               <p className="font-semibold">
                 Batch rejected (no changes applied). Invalid registration numbers for this stage:
@@ -472,8 +512,8 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
           ) : null}
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium hover:border-primary">
-              <Upload className="size-4 text-primary" aria-hidden="true" />
+            <label className="border-border bg-surface hover:border-primary inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium">
+              <Upload className="text-primary size-4" aria-hidden="true" />
               <span>Import Excel/CSV reg_nos</span>
               <input
                 type="file"
@@ -482,13 +522,13 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 onChange={(e) => void handleFileUpload(e.target.files?.[0] ?? null)}
               />
             </label>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-muted-foreground text-xs">
               {activeRegNos.length} registration number(s) queued
             </span>
           </div>
 
           {uploadPreview ? (
-            <div className="rounded-md border border-border bg-surface-muted/40 p-3 text-xs space-y-1">
+            <div className="border-border bg-surface-muted/40 space-y-1 rounded-md border p-3 text-xs">
               <p>
                 Preview: <strong>{uploadPreview.validRegNos.length}</strong> valid ·{" "}
                 <strong>{uploadPreview.invalidEntries.length}</strong> invalid ·{" "}
@@ -503,39 +543,100 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
             </div>
           ) : null}
 
+          <div className="bg-primary/5 rounded-lg p-3 text-sm">
+            Selected ({activeRegNos.length}) {activeRegNos.join(", ")}{" "}
+            <button
+              className="text-primary"
+              onClick={() => {
+                setSelectedRegNos([]);
+                setUploadPreview(null);
+              }}
+            >
+              Clear all
+            </button>
+          </div>
+          {candidates?.some((c) => c.blockedReasons.length > 0) && (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">
+                Students blocked from progressing
+              </summary>
+              {candidates
+                .filter((c) => c.blockedReasons.length)
+                .map((c) => (
+                  <p className="py-2" key={c.regNo}>
+                    {c.name} · {c.regNo} — {c.blockedReasons.join(", ")}
+                  </p>
+                ))}
+            </details>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
-              <Label htmlFor="bulk-status">Target status</Label>
-              <select
-                id="bulk-status"
-                value={targetStatus}
-                onChange={(e) =>
-                  setTargetStatus(e.target.value as "SHORTLISTED" | "REJECTED" | "SELECTED")
-                }
-                className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm"
-              >
-                <option value="SHORTLISTED">SHORTLISTED</option>
-                <option value="REJECTED">REJECTED</option>
-                <option value="SELECTED">SELECTED (Not PLACED)</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="bulk-round">Round ID (for SHORTLISTED/REJECTED)</Label>
-              <Input
-                id="bulk-round"
-                inputMode="numeric"
-                placeholder="e.g. 10"
-                value={targetRoundId}
-                onChange={(e) => setTargetRoundId(e.target.value)}
-              />
-            </div>
+            {actions.length ? (
+              <>
+                <Pick
+                  label="Recruitment action"
+                  value={action ? String(actions.indexOf(action)) : ""}
+                  items={actions.map((x, i) => [i, x.label + " (" + x.regNos.length + ")"])}
+                  onChange={(v) => {
+                    const x = actions[Number(v)];
+                    if (v && x) {
+                      setTargetStatus(x.status as typeof targetStatus);
+                      setTargetRoundId(String(x.roundId ?? ""));
+                    }
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  disabled={!action?.regNos.length}
+                  onClick={() => {
+                    setUploadPreview(null);
+                    setSelectedRegNos(action?.regNos ?? []);
+                  }}
+                >
+                  Select eligible ({action?.regNos.length ?? 0})
+                </Button>
+                {!!action?.regNos.length && (
+                  <details className="text-sm">
+                    <summary>Eligible registrations</summary>
+                    {action.regNos.join(", ")}
+                  </details>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <Label htmlFor="bulk-status">Target status</Label>
+                  <select
+                    id="bulk-status"
+                    value={targetStatus}
+                    onChange={(e) =>
+                      setTargetStatus(e.target.value as "SHORTLISTED" | "REJECTED" | "SELECTED")
+                    }
+                    className="border-border bg-surface h-11 w-full rounded-md border px-3 text-sm"
+                  >
+                    <option value="SHORTLISTED">SHORTLISTED</option>
+                    <option value="REJECTED">REJECTED</option>
+                    <option value="SELECTED">SELECTED (Not PLACED)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="bulk-round">Round ID (for SHORTLISTED/REJECTED)</Label>
+                  <Input
+                    id="bulk-round"
+                    inputMode="numeric"
+                    placeholder="e.g. 10"
+                    value={targetRoundId}
+                    onChange={(e) => setTargetRoundId(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
             <div className="flex items-end pb-2">
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={rejectRemaining}
                   onChange={(e) => setRejectRemaining(e.target.checked)}
-                  className="size-4 accent-primary"
+                  className="accent-primary size-4"
                 />
                 <span>Reject remaining in source stage</span>
               </label>
@@ -559,7 +660,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Lock className="size-4 text-primary" aria-hidden="true" />
+            <Lock className="text-primary size-4" aria-hidden="true" />
             Application edit window
           </CardTitle>
           <CardDescription>
@@ -573,7 +674,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 type="checkbox"
                 checked={editAllowedDraft}
                 onChange={(e) => setEditAllowedOverride(e.target.checked)}
-                className="h-4 w-4 rounded border-border"
+                className="border-border h-4 w-4 rounded"
               />
               <span>Allow student application edits</span>
             </label>
@@ -597,7 +698,9 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                 try {
                   await manageMutation.mutateAsync({
                     editAllowed: editAllowedDraft,
-                    editClosesAt: editClosesAtDraft ? new Date(editClosesAtDraft).toISOString() : null,
+                    editClosesAt: editClosesAtDraft
+                      ? new Date(editClosesAtDraft).toISOString()
+                      : null,
                   });
                   toast.success("Edit window updated");
                 } catch (error) {
@@ -616,64 +719,122 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BellRing className="size-4 text-primary" aria-hidden="true" />
+              <BellRing className="text-primary size-4" aria-hidden="true" />
               Request additional info update
             </CardTitle>
-            <CardDescription>
-              Prompt all active applicants to submit an extra field after applying.
-            </CardDescription>
+            <CardDescription>Ask active applicants for more information.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="tpo-upd-label">Field label</Label>
-                <Input
-                  id="tpo-upd-label"
-                  placeholder="e.g. GitHub Repository URL"
-                  value={updateFieldLabel}
-                  onChange={(e) => setUpdateFieldLabel(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="tpo-upd-type">Field type</Label>
-                <select
-                  id="tpo-upd-type"
-                  value={updateFieldType}
-                  onChange={(e) =>
-                    setUpdateFieldType(e.target.value as "text" | "textarea" | "url" | "number")
-                  }
-                  className="h-11 w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--fg)]"
+            {questions.map((q, i) => {
+              const modify = (patch: Partial<ApplicationFieldConfig>) =>
+                setQuestions(questions.map((x, j) => (i === j ? { ...x, ...patch } : x)));
+              return (
+                <div
+                  className="border-border grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
+                  key={i}
                 >
-                  <option value="text">Short text</option>
-                  <option value="textarea">Long text</option>
-                  <option value="url">URL</option>
-                  <option value="number">Number</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end">
+                  <Pick
+                    label="Question type"
+                    empty="Short text"
+                    value={
+                      q.source === "biodata"
+                        ? "bio:" + q.field
+                        : q.type === "text"
+                          ? ""
+                          : (q.type ?? "")
+                    }
+                    items={[
+                      ...(forms?.customTypes ?? ["text", "textarea", "number", "url"])
+                        .filter((t) => t !== "text")
+                        .map((t) => [t, t] as const),
+                      ...(forms?.biodataFields ?? []).map(
+                        (f) => ["bio:" + f.field, "Profile · " + f.label] as const,
+                      ),
+                    ]}
+                    onChange={(v) =>
+                      modify(
+                        v.startsWith("bio:")
+                          ? {
+                              source: "biodata",
+                              field: v.slice(4),
+                              type: undefined,
+                              options: undefined,
+                            }
+                          : {
+                              source: "custom",
+                              field: undefined,
+                              type: (v || "text") as ApplicationFieldConfig["type"],
+                              options: undefined,
+                            },
+                      )
+                    }
+                  />
+                  <label>
+                    Question
+                    <Input value={q.label} onChange={(e) => modify({ label: e.target.value })} />
+                  </label>
+                  {["select", "radio", "multiselect"].includes(q.type ?? "") && (
+                    <label>
+                      Choices, separated by commas
+                      <Input
+                        value={q.options?.join(",") ?? ""}
+                        onChange={(e) => modify({ options: e.target.value.split(",") })}
+                      />
+                    </label>
+                  )}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={q.required}
+                      onChange={(e) => modify({ required: e.target.checked })}
+                    />{" "}
+                    Required
+                  </label>
+                  <Button
+                    variant="outline"
+                    onClick={() => setQuestions(questions.filter((_, j) => i !== j))}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              );
+            })}
+            <div className="flex flex-wrap gap-3">
               <Button
-                type="button"
-                variant="secondary"
+                variant="outline"
+                onClick={() =>
+                  setQuestions([
+                    ...questions,
+                    {
+                      source: "custom",
+                      type: "text",
+                      label: "",
+                      id: "upd_" + crypto.randomUUID().replaceAll("-", ""),
+                      required: true,
+                    },
+                  ])
+                }
+              >
+                Add question
+              </Button>
+              <Button
+                disabled={
+                  !questions.length ||
+                  questions.some((q) => !q.label.trim() || forms?.usedFieldIds.includes(q.id))
+                }
                 loading={requestUpdateMutation.isPending}
                 onClick={async () => {
-                  if (!updateFieldLabel.trim()) {
-                    toast.error("Enter a field label");
-                    return;
-                  }
-                  const newField: ApplicationFieldConfig = {
-                    id: `upd_${updateFieldLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
-                    label: updateFieldLabel.trim(),
-                    source: "custom",
-                    type: updateFieldType,
-                    required: true,
-                  };
                   try {
-                    await requestUpdateMutation.mutateAsync([newField]);
-                    toast.success("Info update requested for applicants");
-                    setUpdateFieldLabel("");
-                  } catch (error) {
-                    toast.error(isApiError(error) ? error.message : "Could not send info update");
+                    await requestUpdateMutation.mutateAsync(
+                      questions.map((q) => ({
+                        ...q,
+                        options: q.options?.map((t) => t.trim()).filter(Boolean),
+                      })),
+                    );
+                    setQuestions([]);
+                    toast.success("Request sent");
+                  } catch (e) {
+                    toast.error(isApiError(e) ? e.message : "Request failed");
                   }
                 }}
               >
@@ -688,7 +849,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Award className="size-4 text-primary" aria-hidden="true" />
+            <Award className="text-primary size-4" aria-hidden="true" />
             Placements &amp; offer outcomes
           </CardTitle>
           <CardDescription>
@@ -697,6 +858,36 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {activeRegNos.map((id) => {
+            const row = offers[id] ?? {};
+            const change = (k: string, v: string) =>
+              updateOffers({ ...offers, [id]: { ...row, [k]: v } });
+            return (
+              <details key={id}>
+                <summary className="cursor-pointer">Offer details · {id}</summary>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {["ctc", "stipend", "location", "notes"].map((k) => (
+                    <label key={k}>
+                      {k.toUpperCase()}
+                      <Input
+                        type={k === "location" || k === "notes" ? "text" : "number"}
+                        value={row[k] ?? ""}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={row.unpaid === "yes"}
+                      onChange={(e) => change("unpaid", e.target.checked ? "yes" : "")}
+                    />{" "}
+                    Unpaid internship
+                  </label>
+                </div>
+              </details>
+            );
+          })}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="tpo-place-ctc">Override CTC in INR/yr (optional)</Label>
@@ -731,6 +922,8 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   const res = await offerDeclinedMutation.mutateAsync(activeRegNos);
                   toast.success(`${res.updatedCount} marked OFFER_DECLINED`);
                   setSelectedRegNos([]);
+                  setUploadPreview(null);
+                  updateOffers({});
                 } catch (error) {
                   toast.error(isApiError(error) ? error.message : "Could not mark offer declined");
                 }
@@ -747,12 +940,23 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   const res = await confirmPlacementsMutation.mutateAsync(
                     activeRegNos.map((regNo) => ({
                       regNo,
-                      ctc: placementCtc.trim() ? Number(placementCtc.trim()) : undefined,
-                      stipend: placementStipend.trim() ? Number(placementStipend.trim()) : undefined,
+                      ctc: offers[regNo]?.unpaid
+                        ? 0
+                        : Number(offers[regNo]?.ctc || placementCtc) || undefined,
+                      stipend: offers[regNo]?.unpaid
+                        ? undefined
+                        : Number(offers[regNo]?.stipend || placementStipend) || undefined,
+                      placementDetails: {
+                        location: offers[regNo]?.location,
+                        notes: offers[regNo]?.notes,
+                        unpaid: !!offers[regNo]?.unpaid,
+                      },
                     })),
                   );
                   toast.success(`${res.confirmedCount} student(s) confirmed as PLACED`);
                   setSelectedRegNos([]);
+                  setUploadPreview(null);
+                  updateOffers({});
                 } catch (error) {
                   toast.error(isApiError(error) ? error.message : "Could not confirm placements");
                 }
@@ -763,20 +967,23 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
           </div>
 
           {(placementsQuery.data?.rows.length ?? 0) > 0 ? (
-            <div className="space-y-2 border-t border-border pt-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="border-border space-y-2 border-t pt-3">
+              <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                 Confirmed placement records
               </p>
               {placementsQuery.data!.rows.map((p) => (
                 <div
                   key={p.placementId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
+                  className="border-border flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
                 >
                   <span className="font-medium">
                     {p.regNo} {p.name ? `· ${p.name}` : ""}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {p.ctc !== null ? formatCtcAsLpa(p.ctc) : "—"} · {formatDate(p.placedAt, true)}
+                  <span className="text-muted-foreground text-xs">
+                    {p.ctc !== null ? formatCtcAsLpa(p.ctc) : "—"} · {formatDate(p.placedAt, true)}{" "}
+                    {p.stipend && " · Stipend ₹" + p.stipend}{" "}
+                    {String(p.placementDetails?.location ?? "")}{" "}
+                    {p.placementDetails?.unpaid === true && "Unpaid"}
                   </span>
                 </div>
               ))}
@@ -789,7 +996,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <FileSpreadsheet className="size-4 text-primary" aria-hidden="true" />
+            <FileSpreadsheet className="text-primary size-4" aria-hidden="true" />
             Server Excel Import (Applicants &amp; Placements)
           </CardTitle>
           <CardDescription>
@@ -841,9 +1048,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
               type="button"
               variant="secondary"
               disabled={!excelImportFile}
-              loading={
-                applicantsImportMutation.isPending || placementsImportMutation.isPending
-              }
+              loading={applicantsImportMutation.isPending || placementsImportMutation.isPending}
               onClick={async () => {
                 if (!excelImportFile) return;
                 try {
@@ -854,7 +1059,9 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                   const res = await mut.mutateAsync({
                     file: excelImportFile,
                     mode: "preview",
+                    rejectRemaining: importKind === "applicants" && rejectOthers,
                   });
+                  showPreview(res);
                   setExcelPreviewToken(res.previewToken ?? null);
                   setExcelPreviewSummary(
                     `Preview ready: ${res.rows?.length ?? 0} row(s), ${
@@ -868,12 +1075,43 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
             >
               Preview workbook
             </Button>
+            {importKind === "applicants" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={rejectOthers}
+                  onChange={(e) => {
+                    reject(e.target.checked);
+                    setExcelPreviewToken(null);
+                    setExcelPreviewSummary(null);
+                  }}
+                />{" "}
+                Reject other students at this stage
+              </label>
+            )}
+            {excelPreviewToken && preview && (
+              <div className="max-h-60 overflow-auto text-sm">
+                {Object.entries(preview.counts ?? {}).map(([k, v]) => (
+                  <b key={k}>
+                    {k} {v} ·{" "}
+                  </b>
+                ))}
+                {preview.rejectedRemaining?.length ? (
+                  <p className="text-danger">
+                    Will also reject {preview.rejectedRemaining.join(", ")}
+                  </p>
+                ) : null}
+                {preview.rows?.map((r) => (
+                  <p key={r.regNo}>
+                    {r.regNo} · {r.status} {r.roundId} {r.ctc} {r.stipend}
+                  </p>
+                ))}
+              </div>
+            )}
             {excelPreviewToken ? (
               <Button
                 type="button"
-                loading={
-                  applicantsImportMutation.isPending || placementsImportMutation.isPending
-                }
+                loading={applicantsImportMutation.isPending || placementsImportMutation.isPending}
                 onClick={async () => {
                   if (!excelImportFile || !excelPreviewToken) return;
                   try {
@@ -884,10 +1122,11 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
                     const res = await mut.mutateAsync({
                       file: excelImportFile,
                       mode: "confirm",
+                      rejectRemaining: importKind === "applicants" && rejectOthers,
                       previewToken: excelPreviewToken,
                     });
                     toast.success(
-                      `Confirmed (${res.updatedCount ?? res.confirmedCount ?? 0} updated)`,
+                      `Confirmed (${Object.values(res.counts ?? {}).reduce((a, b) => a + b, 0)} updated)`,
                     );
                     setExcelPreviewToken(null);
                     setExcelPreviewSummary(null);
@@ -903,7 +1142,7 @@ export function TpoJobDetailView({ jobId }: { jobId: number }) {
           </div>
 
           {excelPreviewSummary ? (
-            <p className="rounded-md bg-surface-muted p-3 text-xs text-foreground">
+            <p className="bg-surface-muted text-foreground rounded-md p-3 text-xs">
               {excelPreviewSummary}
             </p>
           ) : null}

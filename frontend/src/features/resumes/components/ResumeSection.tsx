@@ -26,14 +26,17 @@ export function ResumeSection() {
   const deleteResume = useDeleteResumeWithFileMutation();
 
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File[]>([]);
 
   const handleUpload = async () => {
-    if (!selectedFile || !capabilities.fileManager) return;
+    if (!selectedFile.length || !capabilities.fileManager) return;
     try {
-      await uploadResumes.mutateAsync([selectedFile]);
-      toast.success("Resume uploaded", `${selectedFile.name} is attached to your profile.`);
-      setSelectedFile(null);
+      await uploadResumes.mutateAsync(selectedFile);
+      toast.success(
+        "Resume uploaded",
+        `${selectedFile.map((f) => f.name).join(", ")} is attached to your profile.`,
+      );
+      setSelectedFile([]);
       setUploadOpen(false);
     } catch (error) {
       toast.error("Upload failed", {
@@ -59,9 +62,7 @@ export function ResumeSection() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--fg-muted)]">
-          {capabilities.fileManager
-            ? "PDF format, max 2 MB."
-            : "Document upload is coming soon."}
+          {capabilities.fileManager ? "PDF format, max 2 MB." : "Document upload is coming soon."}
         </p>
         <Button
           type="button"
@@ -115,18 +116,32 @@ export function ResumeSection() {
         open={uploadOpen}
         onOpenChange={(open) => {
           setUploadOpen(open);
-          if (!open) setSelectedFile(null);
+          if (!open) setSelectedFile([]);
         }}
         title="Upload resume"
         description="PDF only, up to 2 MB."
       >
         <div className="space-y-4">
-          <FileDropzone
-            file={selectedFile}
-            onFileChange={setSelectedFile}
-            maxBytes={MAX_RESUME_BYTES}
-            disabled={uploadResumes.isPending}
-          />
+          <div>
+            <FileDropzone
+              file={null}
+              onFileChange={(f) => {
+                if (f) setSelectedFile((prev) => [...prev, f]);
+              }}
+              maxBytes={MAX_RESUME_BYTES}
+              disabled={uploadResumes.isPending}
+            />
+            {selectedFile.map((f, i) => (
+              <button
+                className="text-primary block py-2 text-sm"
+                type="button"
+                key={i}
+                onClick={() => setSelectedFile(selectedFile.filter((_, j) => i !== j))}
+              >
+                {f.name} ×
+              </button>
+            ))}
+          </div>
           <div className="flex justify-end gap-2">
             <Button
               type="button"
@@ -139,7 +154,7 @@ export function ResumeSection() {
             <Button
               type="button"
               onClick={() => void handleUpload()}
-              disabled={!selectedFile}
+              disabled={!selectedFile.length}
               loading={uploadResumes.isPending}
             >
               Upload

@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from database.models import (
     Degrees, Programs, Students, StudentAcademics, StudentSemesterResults,
+    Files, QualificationDocuments, StudentResumes,
     SemesterSetting, StudentPersonal, StudentQualifications, Tpo, Notifications,
     JobPostings, JobApplications, StudentPlacements, ProfileCorrectionRequests,
 )
@@ -17,7 +18,8 @@ from utils.notifications import send_notification
 class StudentServicesTests(UnmanagedTestCase):
     tables = (Degrees, Programs, Students, StudentAcademics, StudentSemesterResults,
               SemesterSetting, StudentPersonal, StudentQualifications, Tpo, Notifications,
-              JobPostings, JobApplications, StudentPlacements, ProfileCorrectionRequests)
+              JobPostings, JobApplications, StudentPlacements, ProfileCorrectionRequests,
+              Files, QualificationDocuments, StudentResumes)
     academic_url = "/api/biodata/academic/"
     settings_url = "/api/tpo/semesters/"
 
@@ -170,7 +172,7 @@ class StudentServicesTests(UnmanagedTestCase):
 
     def test_student_answers_lateral_entry_once(self):
         def missing():
-            return self.student.get("/api/dash/student/").data["profile_completion"]["missing_fields"]
+            return self.student.get("/api/dash/student/").data["academic_performance"]["missing_fields"]
 
         for choice in (True, False):
             StudentAcademics.objects.update(lateral_entry=None)

@@ -1,3 +1,4 @@
+import { Flyer } from "@/components/feedback/Flyer";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AuthShell } from "@/features/auth/components/AuthShell";
@@ -9,8 +10,8 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <AuthShell variant="split">
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-sm bg-surface-muted" />}>
+    <AuthShell variant="glass">
+      <Suspense fallback={<Flyer />}>
         <LoginForm />
       </Suspense>
     </AuthShell>

@@ -114,7 +114,8 @@ export function useProgramsQuery(degreeId?: number | null, enabled = true) {
         params: degreeId ? { degree_id: degreeId } : undefined,
       }),
     staleTime: 300_000,
-    enabled: enabled && capabilities.biodataPrograms && (degreeId === undefined || degreeId !== null),
+    enabled:
+      enabled && capabilities.biodataPrograms && (degreeId === undefined || degreeId !== null),
   });
 }
 
@@ -158,6 +159,7 @@ export function useSavePersonalDetailsMutation() {
         queryClient.invalidateQueries({ queryKey: qk.biodata.personal }),
         queryClient.invalidateQueries({ queryKey: qk.me }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });
@@ -175,6 +177,7 @@ export function useSaveAcademicDetailsMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.biodata.academic }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });
@@ -192,6 +195,7 @@ export function useSaveQualificationMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.biodata.qualifications }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });
@@ -210,6 +214,7 @@ export function useDeleteQualificationMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.biodata.qualifications }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });
@@ -316,6 +321,7 @@ export function useSaveResumeMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });
@@ -334,6 +340,7 @@ export function useDeleteResumeMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.biodata.resumes }),
         queryClient.invalidateQueries({ queryKey: qk.dashboard }),
+        queryClient.invalidateQueries({ queryKey: qk.dash.student }),
       ]);
     },
   });

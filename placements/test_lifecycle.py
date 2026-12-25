@@ -75,6 +75,61 @@ class PlacementFixture(UnmanagedTestCase):
 
 
 class PlacementFlowTests(PlacementFixture):
+    def test_staff_evidence_is_scoped_to_owned_qualification_files(self):
+        from unittest.mock import patch
+        now = timezone.now()
+        q = StudentQualifications.objects.create(
+            reg_no_id=self.reg, qualification_type="CLASS_10", updated_at=now, verified=0,
+        )
+        file = Files.objects.create(file_ref="sample", file_name="test.pdf", uploaded_at=now,
+                                    uploaded_by_student_id=self.reg)
+        url = f"/api/tpo/students/{self.reg}/qualifications/{q.pk}/documents/{file.pk}/"
+        self.assertEqual(self.staff.get(url).status_code, 404)
+        QualificationDocuments.objects.create(qualification=q, file=file)
+        self.assertEqual(self.student.get(url).status_code, 403)
+        self.assertEqual(self.staff.get(url.replace(self.reg, "2412345679")).status_code, 404)
+        with patch("utils.storage.file_exists", return_value=True), patch(
+            "utils.storage.get_file_url", return_value="https://example.org/test.pdf"
+        ):
+            self.assertEqual(self.staff.get(url).data["url"], "https://example.org/test.pdf")
+
+    def test_student_activity_matches_visible_feed_and_published_jobs(self):
+        from utils.notifications import send_notification
+        url = "/api/biodata/activity/"
+        notice = send_notification(title="Notice", message="New", type="ANNOUNCEMENT",
+                                   recipients={"reg_nos": [self.reg]})
+        update = send_notification(title="Update", message="New", recipients={"all": True})
+        send_notification(title="Private", message="Hidden", type="ANNOUNCEMENT",
+                          recipients={"reg_nos": ["2499999999"]})
+        self.assertEqual(self.staff.get(url).status_code, 403)
+        self.assertEqual(self.student.get(url).data, {
+            "notifications": update.pk, "announcements": notice.pk, "jobs": [self.job],
+        })
+        dashboard = self.student.get("/api/dash/student/").data
+        self.assertEqual([row["notification_id"] for row in dashboard["announcements"]], [notice.pk])
+        feed = self.student.get("/api/notifications/", {"type": "ANNOUNCEMENT"}).data
+        self.assertEqual([row["notification_id"] for row in feed["notifications"]], [notice.pk])
+        self.manage("CLOSED")
+        self.assertEqual(self.student.get(url).data["jobs"], [])
+
+    def test_profile_progress_at_halfway(self):
+        url = "/api/biodata/progress/"
+        personal = StudentPersonal.objects.create(
+            reg_no_id=self.reg, gender="Female", phone_no="9876543210",
+        )
+        progress = self.student.get(url).data
+        self.assertEqual((progress["completed"], progress["total"]), (5, 12))
+        personal.personal_email = "student@example.org"
+        personal.save()
+        progress = self.student.get(url).data
+        self.assertEqual(progress["completed"], 6)
+        dashboard = self.student.get("/api/dash/student/").data
+        self.assertEqual(dashboard["student_overview"]["profile_completion"], 50)
+        self.assertEqual(dashboard["profile_completion"]["completed_keys"], progress["completed_keys"])
+        self.assertEqual(dashboard["profile_completion"]["missing_fields"], progress["missing_fields"])
+        self.assertEqual(self.staff.get(url).status_code, 403)
+
+
     def test_only_school_qualifications_are_unique(self):
         url = "/api/biodata/qualifications/"
         for kind in ("OTHER", "DIPLOMA", "CLASS_10", "CLASS_12"):

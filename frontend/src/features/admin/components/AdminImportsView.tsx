@@ -86,7 +86,7 @@ export function AdminImportsView() {
         <PageHeader title="Academic Imports" description="Upload official university results" />
         <ComingSoonState
           title="Academic Excel import is coming soon"
-          description="Bulk academic uploads will be enabled here once the backend import endpoint ships."
+          description="You can still update individual student records."
         />
       </div>
     );
@@ -143,7 +143,9 @@ export function AdminImportsView() {
     {
       key: "row",
       header: "Row",
-      cell: (err) => <span className="font-mono text-xs font-semibold tabular-nums">#{err.row}</span>,
+      cell: (err) => (
+        <span className="font-mono text-xs font-semibold tabular-nums">#{err.row}</span>
+      ),
     },
     {
       key: "regNo",
@@ -158,7 +160,7 @@ export function AdminImportsView() {
     {
       key: "message",
       header: "Error",
-      cell: (err) => <span className="text-sm text-danger">{err.message}</span>,
+      cell: (err) => <span className="text-danger text-sm">{err.message}</span>,
     },
   ];
 
@@ -177,7 +179,7 @@ export function AdminImportsView() {
       key: "previous",
       header: "Current",
       cell: (ch) => (
-        <span className="text-xs text-muted-foreground tabular-nums">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {ch.previous === null ? "—" : String(ch.previous)}
         </span>
       ),
@@ -186,7 +188,7 @@ export function AdminImportsView() {
       key: "next",
       header: "New value",
       cell: (ch) => (
-        <span className="text-xs font-semibold text-foreground tabular-nums">
+        <span className="text-foreground text-xs font-semibold tabular-nums">
           {ch.next === null ? "—" : String(ch.next)}
         </span>
       ),
@@ -217,7 +219,7 @@ export function AdminImportsView() {
       key: "sgpa",
       header: "Semester SGPA",
       cell: (r) => (
-        <span className="text-xs text-muted-foreground tabular-nums">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {r.semesters.length > 0
             ? r.semesters.map((s) => `S${s.semester}: ${s.sgpa}`).join(", ")
             : "Unchanged"}
@@ -228,7 +230,7 @@ export function AdminImportsView() {
       key: "qualifications",
       header: "Qualifications",
       cell: (r) => (
-        <span className="text-xs text-muted-foreground">
+        <span className="text-muted-foreground text-xs">
           {r.qualifications.length > 0
             ? r.qualifications
                 .map(
@@ -248,8 +250,8 @@ export function AdminImportsView() {
       header: "File",
       cell: (item) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold text-foreground">{item.fileName}</p>
-          <p className="text-xs text-muted-foreground">By {item.uploadedBy}</p>
+          <p className="text-foreground truncate font-semibold">{item.fileName}</p>
+          <p className="text-muted-foreground text-xs">By {item.uploadedBy}</p>
         </div>
       ),
     },
@@ -266,7 +268,7 @@ export function AdminImportsView() {
       key: "errors",
       header: "Errors",
       cell: (item) => (
-        <span className="text-xs text-muted-foreground tabular-nums">{item.errorsCount}</span>
+        <span className="text-muted-foreground text-xs tabular-nums">{item.errorsCount}</span>
       ),
     },
     {
@@ -274,7 +276,9 @@ export function AdminImportsView() {
       header: "Status",
       cell: (item) => (
         <StatusBadge
-          status={item.status === "completed" ? "done" : item.status === "partial" ? "pending" : "failed"}
+          status={
+            item.status === "completed" ? "done" : item.status === "partial" ? "pending" : "failed"
+          }
           label={
             item.status === "completed"
               ? "Completed"
@@ -289,7 +293,7 @@ export function AdminImportsView() {
       key: "createdAt",
       header: "Imported at",
       cell: (item) => (
-        <span className="text-xs text-muted-foreground tabular-nums">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {formatDate(item.createdAt, true)}
         </span>
       ),
@@ -300,7 +304,7 @@ export function AdminImportsView() {
     <div className="space-y-6">
       <PageHeader
         title="Academic Excel Import"
-        description="Upload university ERP result sheets. Every import runs a non-committing dry-run check first."
+        description="Upload a results sheet to check it before saving."
         actions={
           <Button type="button" variant="secondary" size="sm" onClick={downloadSampleTemplate}>
             <Download className="h-4 w-4" aria-hidden="true" />
@@ -315,12 +319,10 @@ export function AdminImportsView() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <FileSpreadsheet className="h-5 w-5 text-primary" aria-hidden="true" />
+              <FileSpreadsheet className="text-primary h-5 w-5" aria-hidden="true" />
               <span>Upload Academic Result Sheet</span>
             </CardTitle>
-            <CardDescription>
-              Nothing is saved to student profiles until you review the dry-run summary and confirm.
-            </CardDescription>
+            <CardDescription>Student profiles change only after you confirm.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <FileDropzone
@@ -333,8 +335,8 @@ export function AdminImportsView() {
               label="Upload Excel or CSV file (.xlsx, .xls, .csv — max 5 MB)"
             />
 
-            <div className="rounded-sm border border-border bg-surface-muted/40 p-4">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <div className="border-border bg-surface-muted/40 rounded-sm border p-4">
+              <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                 Supported schema columns
               </p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -363,10 +365,11 @@ export function AdminImportsView() {
 
       {currentStep === 1 && dryRunResult ? (
         <div className="space-y-5">
-          <div className="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning-soft p-3.5 text-sm text-warning-soft-foreground md:hidden">
+          <div className="border-warning/40 bg-warning-soft text-warning-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm md:hidden">
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              Prefer reviewing large multi-column spreadsheet previews on a desktop screen before confirming.
+              Prefer reviewing large multi-column spreadsheet previews on a desktop screen before
+              confirming.
             </span>
           </div>
 
@@ -375,9 +378,7 @@ export function AdminImportsView() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle>Dry-Run Preview: {dryRunResult.fileName}</CardTitle>
-                  <CardDescription>
-                    No database changes have been written yet. Review validation results and confirm below.
-                  </CardDescription>
+                  <CardDescription>Review the results before saving.</CardDescription>
                 </div>
                 <Badge variant={dryRunResult.rowsInvalid > 0 ? "warning" : "success"}>
                   {dryRunResult.rowsInvalid > 0 ? "Warnings / row errors found" : "Ready to commit"}
@@ -386,27 +387,27 @@ export function AdminImportsView() {
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-sm border border-border bg-surface-muted/40 p-3">
-                  <p className="text-xs text-muted-foreground">Total rows</p>
-                  <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
+                <div className="border-border bg-surface-muted/40 rounded-sm border p-3">
+                  <p className="text-muted-foreground text-xs">Total rows</p>
+                  <p className="text-foreground mt-1 text-xl font-bold tabular-nums">
                     {dryRunResult.rowsTotal}
                   </p>
                 </div>
-                <div className="rounded-sm border border-border bg-success-soft/50 p-3">
-                  <p className="text-xs text-muted-foreground">Valid rows</p>
-                  <p className="mt-1 text-xl font-bold text-success tabular-nums">
+                <div className="border-border bg-success-soft/50 rounded-sm border p-3">
+                  <p className="text-muted-foreground text-xs">Valid rows</p>
+                  <p className="text-success mt-1 text-xl font-bold tabular-nums">
                     {dryRunResult.rowsValid}
                   </p>
                 </div>
-                <div className="rounded-sm border border-border bg-danger-soft/50 p-3">
-                  <p className="text-xs text-muted-foreground">Row errors</p>
-                  <p className="mt-1 text-xl font-bold text-danger tabular-nums">
+                <div className="border-border bg-danger-soft/50 rounded-sm border p-3">
+                  <p className="text-muted-foreground text-xs">Row errors</p>
+                  <p className="text-danger mt-1 text-xl font-bold tabular-nums">
                     {dryRunResult.rowsInvalid}
                   </p>
                 </div>
-                <div className="rounded-sm border border-border bg-surface-muted/40 p-3">
-                  <p className="text-xs text-muted-foreground">Field changes</p>
-                  <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
+                <div className="border-border bg-surface-muted/40 rounded-sm border p-3">
+                  <p className="text-muted-foreground text-xs">Field changes</p>
+                  <p className="text-foreground mt-1 text-xl font-bold tabular-nums">
                     {dryRunResult.changes.length}
                   </p>
                 </div>
@@ -414,7 +415,7 @@ export function AdminImportsView() {
 
               {dryRunResult.mappedColumns.length > 0 ? (
                 <div>
-                  <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">
                     Detected columns
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -429,7 +430,7 @@ export function AdminImportsView() {
 
               {dryRunResult.errors.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-danger">
+                  <div className="text-danger flex items-center gap-2 text-sm font-semibold">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Row-level validation errors ({dryRunResult.errors.length})</span>
                   </div>
@@ -451,7 +452,7 @@ export function AdminImportsView() {
 
               {dryRunResult.changes.length > 0 ? (
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-foreground">
+                  <p className="text-foreground text-sm font-semibold">
                     Proposed field diffs ({dryRunResult.changes.length})
                   </p>
                   <ResponsiveTable
@@ -472,7 +473,7 @@ export function AdminImportsView() {
 
               {dryRunResult.previewRows.length > 0 ? (
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-foreground">
+                  <p className="text-foreground text-sm font-semibold">
                     Mapped student records ({dryRunResult.previewRows.length})
                   </p>
                   <ResponsiveTable
@@ -491,7 +492,7 @@ export function AdminImportsView() {
                 </div>
               ) : null}
 
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+              <div className="border-border flex flex-wrap items-center justify-end gap-2 border-t pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -518,8 +519,8 @@ export function AdminImportsView() {
       {currentStep === 2 && commitResult ? (
         <Card className="border-success/40 bg-success-soft/25">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-foreground">
-              <CheckCircle2 className="h-5 w-5 text-success" aria-hidden="true" />
+            <CardTitle className="text-foreground flex items-center gap-2">
+              <CheckCircle2 className="text-success h-5 w-5" aria-hidden="true" />
               <span>Academic Records Committed</span>
             </CardTitle>
             <CardDescription>
@@ -527,9 +528,9 @@ export function AdminImportsView() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-foreground">
-              Updated <strong>{commitResult.rowsUpdated}</strong> of {commitResult.rowsTotal} student
-              records on {formatDate(commitResult.createdAt, true)}.
+            <p className="text-foreground text-sm">
+              Updated <strong>{commitResult.rowsUpdated}</strong> of {commitResult.rowsTotal}{" "}
+              student records on {formatDate(commitResult.createdAt, true)}.
             </p>
             <Button type="button" onClick={resetWizard}>
               Upload another sheet
@@ -540,8 +541,8 @@ export function AdminImportsView() {
 
       <section aria-label="Import history" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-foreground">
-            <History className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2 className="font-display text-foreground flex items-center gap-2 text-lg font-semibold">
+            <History className="text-primary h-5 w-5" aria-hidden="true" />
             <span>Import history</span>
           </h2>
           <Button

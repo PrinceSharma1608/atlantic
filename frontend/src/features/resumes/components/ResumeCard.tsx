@@ -1,4 +1,6 @@
 "use client";
+import { useViewFileMutation } from "@/features/profile/hooks/use-profile";
+import { toast } from "@/components/feedback/toaster";
 
 import { useState } from "react";
 import { Download, FileText, Trash2 } from "lucide-react";
@@ -14,8 +16,9 @@ export interface ResumeCardProps {
   onDelete: (fileId: number) => void;
 }
 
-/** Sprint 02 resume card displaying file metadata, disabled download, and delete confirmation. */
+/** Sprint 02 resume card displaying file metadata, file access, and delete confirmation. */
 export function ResumeCard({ resume, busy = false, onDelete }: ResumeCardProps) {
+  const view = useViewFileMutation();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   return (
@@ -27,7 +30,8 @@ export function ResumeCard({ resume, busy = false, onDelete }: ResumeCardProps) 
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[var(--fg)]">{resume.fileName}</p>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-            {formatFileSize(resume.fileSize)} · Uploaded {formatDate(resume.uploadedAt)}
+            {resume.fileSize == null ? "PDF" : formatFileSize(resume.fileSize)} · Uploaded{" "}
+            {formatDate(resume.uploadedAt)}
           </p>
         </div>
       </div>
@@ -37,11 +41,19 @@ export function ResumeCard({ resume, busy = false, onDelete }: ResumeCardProps) 
           type="button"
           variant="outline"
           size="sm"
-          disabled
-          title="Download coming soon once File Manager launches"
+          loading={view.isPending}
+          onClick={async () => {
+            try {
+              const { url } = await view.mutateAsync(resume.fileId);
+              if (!url || !/^https?:/.test(url)) throw Error();
+              window.open(url, "_blank", "noopener,noreferrer");
+            } catch {
+              toast.error("Resume unavailable");
+            }
+          }}
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Coming soon</span>
+          <span>Open resume</span>
         </Button>
 
         <Button

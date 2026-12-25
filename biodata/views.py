@@ -2,7 +2,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from utils.notifications import student_notifications
+from utils.notifications import student_activity, student_notifications
 from .options import student_options
 
 from rest_framework.exceptions import (
@@ -89,11 +89,28 @@ class StudentAPIView(APIView):
 # 2. PERSONAL DETAILS
 # ==================================================
 
+class ProfileProgress(StudentAPIView):
+    """Resolve the portal's 12 completion checks without loading document lists."""
+    def get(self, request):
+        from .progress import profile_progress, student_with_progress
+
+        student = student_with_progress(self.reg_no)
+        return Response({"name": student.name, "email": student.email, **profile_progress(student)})
+
+
+class StudentActivity(StudentAPIView):
+    def get(self, request):
+        return Response(student_activity(self.reg_no), headers={"Cache-Control": "private, no-store"})
+
+
 class StudentNotifications(StudentAPIView):
     def get(self, request):
         limit = validate_integer(request.query_params.get("limit", 50), "limit", 1, 100)
         offset = validate_integer(request.query_params.get("offset", 0), "offset")
-        return Response(student_notifications(self.reg_no, limit, offset))
+        return Response(student_notifications(
+            self.reg_no, limit, offset,
+            announcements_only=request.query_params.get("type") == "ANNOUNCEMENT",
+        ))
 
 
 class PersonalDetails(StudentAPIView):

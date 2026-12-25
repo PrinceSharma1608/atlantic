@@ -3,16 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Info,
-  Lock,
-  LogOut,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Info, Lock, LogOut, Moon, Sun } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { toast } from "@/components/feedback/toaster";
 import { fadeUp } from "@/components/motion/variants";
@@ -29,15 +20,13 @@ import { isApiError, useLogoutMutation } from "@/features/auth/hooks/use-auth";
 import {
   useAcademicDetailsQuery,
   useBiodataOptionsQuery,
-  useDegreesQuery,
   usePersonalDetailsQuery,
-  useProgramsQuery,
   useQualificationsQuery,
   useResumesQuery,
   useSaveAcademicDetailsMutation,
   useSavePersonalDetailsMutation,
   useSaveQualificationMutation,
-  useSaveResumeMutation,
+  useUploadResumesMutation,
   useUploadFileMutation,
 } from "@/features/onboarding/hooks/use-onboarding";
 import { deriveOnboardingStep } from "@/lib/biodata/completeness";
@@ -45,7 +34,11 @@ import { capabilities } from "@/lib/config/capabilities";
 import { MAX_RESUME_BYTES } from "@/lib/config/constants";
 import { getSemesterCountForDegree } from "@/lib/config/semester-slots";
 import { formatDecimal, toFiniteNumber } from "@/lib/utils/format";
-import { isFieldPopulated, isMaskedIdentityValue, pickNullOnlyPayload } from "@/lib/utils/null-only";
+import {
+  isFieldPopulated,
+  isMaskedIdentityValue,
+  pickNullOnlyPayload,
+} from "@/lib/utils/null-only";
 import {
   aadhaarValidator,
   dobValidator,
@@ -88,6 +81,67 @@ function LockBadge() {
   );
 }
 
+type SchoolDetails = {
+  institutionName?: string;
+  admissionYear?: number;
+  cgpa?: number;
+  cgpaScale?: number;
+  qualificationTitle?: string;
+};
+function SchoolFields({
+  value,
+  set,
+  existing,
+  title = false,
+}: {
+  value: SchoolDetails;
+  set: (v: SchoolDetails) => void;
+  existing?: BiodataQualification;
+  title?: boolean;
+}) {
+  return (
+    <details className="border-border rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">
+        Institution, admission year and grades (optional)
+      </summary>
+      <div className="grid gap-3 pt-3 sm:grid-cols-2">
+        {(
+          [
+            ["qualificationTitle", "Qualification title"],
+            ["institutionName", "Institution"],
+            ["admissionYear", "Admission year"],
+            ["cgpa", "CGPA"],
+            ["cgpaScale", "CGPA scale"],
+          ] as const
+        ).map(([k, label]) => {
+          if (k === "qualificationTitle" && !title) return null;
+          const text = k === "qualificationTitle" || k === "institutionName";
+          return (
+            <label key={k}>
+              {label}
+              <Input
+                type={text ? "text" : "number"}
+                step={k === "admissionYear" ? 1 : "any"}
+                value={existing?.[k] ?? value[k] ?? ""}
+                disabled={existing?.[k] != null}
+                onChange={(e) =>
+                  set({
+                    ...value,
+                    [k]: !e.target.value
+                      ? undefined
+                      : text
+                        ? e.target.value
+                        : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
 interface QualQuickCardProps {
   type: Extract<QualificationType, "CLASS_10" | "CLASS_12">;
   label: string;
@@ -101,6 +155,7 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
   const uploadFile = useUploadFileMutation();
   const saveQualification = useSaveQualificationMutation();
 
+  const [details, saveDetails] = useState<SchoolDetails>({});
   const [boardChoice, setBoardChoice] = useState("");
   const [customBoard, setCustomBoard] = useState("");
   const [passingYear, setPassingYear] = useState("");
@@ -144,6 +199,7 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
     try {
       const uploaded = await uploadFile.mutateAsync(file);
       await saveQualification.mutateAsync({
+        ...details,
         qualificationId: existing?.qualificationId,
         qualificationType: existing ? undefined : type,
         boardOrUniversity: boardLocked ? undefined : effectiveBoard,
@@ -195,11 +251,7 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
                 Board / University
               </Label>
               {boardLocked ? (
-                <Input
-                  id={`${type}-board`}
-                  value={existing?.boardOrUniversity ?? ""}
-                  disabled
-                />
+                <Input id={`${type}-board`} value={existing?.boardOrUniversity ?? ""} disabled />
               ) : (
                 <div className="space-y-1.5">
                   <select
@@ -254,6 +306,7 @@ function QualificationQuickCard({ type, label, existing, onSaved }: QualQuickCar
             </div>
           </div>
 
+          <SchoolFields existing={existing} title value={details} set={saveDetails} />
           <FileDropzone
             file={file}
             onFileChange={setFile}
@@ -292,13 +345,13 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const academicQuery = useAcademicDetailsQuery();
   const qualificationsQuery = useQualificationsQuery();
   const resumesQuery = useResumesQuery();
-  const degreesQuery = useDegreesQuery();
+
   const biodataOptionsQuery = useBiodataOptionsQuery();
 
   const savePersonal = useSavePersonalDetailsMutation();
   const saveAcademic = useSaveAcademicDetailsMutation();
   const uploadFile = useUploadFileMutation();
-  const saveResume = useSaveResumeMutation();
+  const saveResume = useUploadResumesMutation();
   const saveQualification = useSaveQualificationMutation();
 
   const personal = personalQuery.data;
@@ -327,6 +380,12 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
   const [admissionYearDraft, setAdmissionYearDraft] = useState("");
   const [graduationYearDraft, setGraduationYearDraft] = useState("");
+  const [history, updateHistory] = useState({
+    activeBacklogs: "",
+    totalBacklogs: "",
+    educationGapYears: "",
+    lateralEntry: "",
+  });
   const [sgpaDrafts, setSgpaDrafts] = useState<Record<number, string>>({});
   const [academicErrors, setAcademicErrors] = useState<Record<string, string>>({});
 
@@ -334,6 +393,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [otherQualType, setOtherQualType] = useState<QualificationType>("UG");
+  const [otherDetails, setOtherDetails] = useState<SchoolDetails>({});
   const [otherQualTitle, setOtherQualTitle] = useState("");
   const [otherQualBoard, setOtherQualBoard] = useState("");
   const [otherQualYear, setOtherQualYear] = useState("");
@@ -342,9 +402,10 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const [otherQualError, setOtherQualError] = useState<string | null>(null);
 
   const activeDegreeId = academic?.degreeId ?? selectedDegreeId;
-  const programsQuery = useProgramsQuery(activeDegreeId);
-  const degrees = degreesQuery.data ?? [];
-  const programs = programsQuery.data ?? [];
+
+  const degrees = biodataOptionsQuery.data?.degrees ?? [];
+  const programs =
+    biodataOptionsQuery.data?.programs.filter((p) => p.degreeId === activeDegreeId) ?? [];
 
   const derivedStep =
     personal && academic
@@ -361,9 +422,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
 
   // Determine semester count based on chosen or saved degree_code.
   const activeDegreeCode =
-    academic?.degreeCode ??
-    degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ??
-    null;
+    academic?.degreeCode ?? degrees.find((d) => d.degreeId === activeDegreeId)?.degreeCode ?? null;
   const semesterCount = getSemesterCountForDegree(activeDegreeCode);
 
   const savedSemesterMap = new Map<number, number | string | null>();
@@ -376,7 +435,10 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const availableSemSet = Array.isArray(availableSemesters)
     ? new Set(availableSemesters.map((s) => s.semester))
     : null;
-  const visibleSemesters = Array.from({ length: semesterCount }, (_, i) => i + 1).filter(
+  const visibleSemesters = Array.from(
+    { length: Math.max(semesterCount, ...(availableSemSet ?? []), ...savedSemesterMap.keys()) },
+    (_, i) => i + 1,
+  ).filter(
     (sem) =>
       availableSemSet === null ||
       availableSemSet.has(sem) ||
@@ -406,8 +468,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     const genderLocked = Boolean(personal?.gender?.trim());
     const aadhaarLocked =
       isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
-    const panLocked =
-      isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+    const panLocked = isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
     if (!nameLocked) {
       const check = nameValidator.safeParse(nameDraft);
@@ -422,7 +483,9 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
       if (!check.success) nextErrors.phoneNo = check.error.issues[0]?.message ?? "Invalid";
     }
     const effectiveWhatsapp = sameAsPhone
-      ? (phoneLocked ? (personal?.phoneNo ?? "") : phoneDraft.trim())
+      ? phoneLocked
+        ? (personal?.phoneNo ?? "")
+        : phoneDraft.trim()
       : whatsappDraft.trim();
     if (!whatsappLocked && effectiveWhatsapp) {
       const check = indianPhoneValidator.safeParse(effectiveWhatsapp);
@@ -541,6 +604,22 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
       nextErrors.graduationYear = "Graduation year cannot be before admission year";
     }
 
+    const extra: import("@/features/profile/hooks/use-profile").AcademicDetailsSavePayload = {};
+    for (const k of ["activeBacklogs", "totalBacklogs", "educationGapYears"] as const) {
+      if (academic?.[k] == null && history[k] !== "") {
+        const n = Number(history[k]);
+        if (!Number.isInteger(n) || n < 0 || n > 32767)
+          nextErrors.history = "Use non-negative whole numbers.";
+        else extra[k] = n;
+      }
+    }
+    if (academic?.lateralEntry == null && history.lateralEntry)
+      extra.lateralEntry = history.lateralEntry === "yes";
+    if (
+      (academic?.activeBacklogs ?? extra.activeBacklogs ?? 0) >
+      (academic?.totalBacklogs ?? extra.totalBacklogs ?? Infinity)
+    )
+      nextErrors.history = "Active backlogs cannot exceed total backlogs.";
     const newSemesters: Array<{ semester: number; sgpa: number }> = [];
     for (const sem of visibleSemesters) {
       const saved = savedSemesterMap.get(sem);
@@ -569,6 +648,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     setAcademicErrors({});
 
     const payload = {
+      ...extra,
       ...(programLocked || !selectedProgramId ? {} : { programId: selectedProgramId }),
       ...(admLocked ? {} : { admissionYear: Number(admissionYearDraft) }),
       ...(gradLocked ? {} : { graduationYear: Number(graduationYearDraft) }),
@@ -584,6 +664,14 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
     try {
       await saveAcademic.mutateAsync(payload);
       toast.success("Academic details saved");
+      if (!academic?.programId || !academic.admissionYear) {
+        const saved = await academicQuery.refetch({ cancelRefetch: false });
+        if (saved.data?.availableSemesters?.length && !newSemesters.length) {
+          setManualStep(1);
+          toast.info("Your semesters are ready. Enter available grades below.");
+          return;
+        }
+      }
       setManualStep(2);
     } catch (error) {
       if (isApiError(error)) {
@@ -608,8 +696,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
       return;
     }
     try {
-      const uploaded = await uploadFile.mutateAsync(resumeFile);
-      await saveResume.mutateAsync([uploaded.fileId]);
+      await saveResume.mutateAsync([resumeFile]);
       setResumeFile(null);
       toast.success("Resume uploaded");
     } catch (error) {
@@ -637,8 +724,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
   const genderPopulated = Boolean(personal?.gender?.trim());
   const aadhaarPopulated =
     isFieldPopulated(personal?.aadhaarNo) || isMaskedIdentityValue(personal?.aadhaarNo);
-  const panPopulated =
-    isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
+  const panPopulated = isFieldPopulated(personal?.panNo) || isMaskedIdentityValue(personal?.panNo);
 
   const programPopulated = isFieldPopulated(academic?.programId);
   const admPopulated = isFieldPopulated(academic?.admissionYear);
@@ -682,8 +768,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
             Complete your Atlantic profile
           </h1>
           <p className="text-sm text-[var(--fg-muted)]">
-            Your progress saves as you complete each step. Any field saved to your profile locks
-            automatically — contact the placement cell if a correction is needed later.
+            Check your details before saving. You can request corrections later.
           </p>
         </div>
 
@@ -994,7 +1079,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                         <select
                           id="ob-program"
                           value={selectedProgramId ?? ""}
-                          disabled={!selectedDegreeId || programsQuery.isLoading}
+                          disabled={!selectedDegreeId || biodataOptionsQuery.isLoading}
                           onChange={(e) =>
                             setSelectedProgramId(e.target.value ? Number(e.target.value) : null)
                           }
@@ -1022,7 +1107,9 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     <Input
                       id="ob-adm-year"
                       inputMode="numeric"
-                      value={admPopulated ? String(academic?.admissionYear ?? "") : admissionYearDraft}
+                      value={
+                        admPopulated ? String(academic?.admissionYear ?? "") : admissionYearDraft
+                      }
                       disabled={admPopulated}
                       title={admPopulated ? LOCK_TOOLTIP : undefined}
                       placeholder="2024"
@@ -1050,23 +1137,78 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                       onChange={(e) => setGraduationYearDraft(e.target.value)}
                     />
                     {academicErrors.graduationYear ? (
-                      <p className="text-xs text-[var(--danger)]">{academicErrors.graduationYear}</p>
+                      <p className="text-xs text-[var(--danger)]">
+                        {academicErrors.graduationYear}
+                      </p>
                     ) : null}
                   </div>
                 </div>
 
+                <fieldset className="space-y-3">
+                  <legend className="font-semibold">Academic history</legend>
+                  <p className="text-muted-foreground text-sm">
+                    Enter 0 for none. Leave a field blank if you’re unsure.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {(
+                      [
+                        ["activeBacklogs", "Active backlogs"],
+                        ["totalBacklogs", "Total backlogs"],
+                        ["educationGapYears", "Education gap in years"],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <label key={k} className="text-sm">
+                        {label}
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          disabled={academic?.[k] != null}
+                          value={academic?.[k] ?? history[k]}
+                          onChange={(e) => updateHistory({ ...history, [k]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                    <label className="text-sm">
+                      Lateral entry
+                      <select
+                        aria-label="Lateral entry"
+                        className="border-border bg-surface block min-h-11 w-full rounded-md border px-3"
+                        disabled={academic?.lateralEntry != null}
+                        value={
+                          academic?.lateralEntry == null
+                            ? history.lateralEntry
+                            : academic.lateralEntry
+                              ? "yes"
+                              : "no"
+                        }
+                        onChange={(e) =>
+                          updateHistory({ ...history, lateralEntry: e.target.value })
+                        }
+                      >
+                        <option value="">Choose if known</option>
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </label>
+                  </div>
+                  {academicErrors.history && (
+                    <p role="alert" className="text-danger text-sm">
+                      {academicErrors.history}
+                    </p>
+                  )}
+                </fieldset>
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Label>Semester SGPAs (at least one semester required)</Label>
+                    <Label>Semester SGPAs</Label>
                     <span className="text-xs text-[var(--fg-muted)]">
                       0.00 to 10.00 · up to 2 decimals
                     </span>
                   </div>
-                  <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {visibleSemesters.length === 0 ? (
                       <p className="col-span-full text-xs text-[var(--fg-muted)]">
-                        Save your degree, program, and admission year first — enabled semesters for
-                        your batch will appear here automatically.
+                        Save your program and admission year to see available semesters.
                       </p>
                     ) : (
                       visibleSemesters.map((sem) => {
@@ -1090,11 +1232,13 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                             <Input
                               id={`ob-sem-${sem}`}
                               inputMode="decimal"
-                              value={isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")}
+                              value={
+                                isLocked ? formatDecimal(existingSgpa) : (sgpaDrafts[sem] ?? "")
+                              }
                               disabled={isLocked || sem > capabilities.maxSgpaSemester}
                               title={
                                 sem > capabilities.maxSgpaSemester
-                                  ? "Semester 6+ SGPA weights coming soon"
+                                  ? "SGPA entry is closed for this semester."
                                   : isLocked
                                     ? LOCK_TOOLTIP
                                     : undefined
@@ -1226,6 +1370,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                         </div>
                       </div>
                     </div>
+                    <SchoolFields value={otherDetails} set={setOtherDetails} />
                     <FileDropzone
                       file={otherQualFile}
                       onFileChange={setOtherQualFile}
@@ -1256,15 +1401,15 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                           try {
                             const uploaded = await uploadFile.mutateAsync(otherQualFile);
                             await saveQualification.mutateAsync({
+                              ...otherDetails,
                               qualificationType: otherQualType,
                               qualificationTitle: otherQualTitle.trim() || undefined,
                               boardOrUniversity: otherQualBoard.trim() || undefined,
-                              passingYear: otherQualYear.trim()
-                                ? Number(otherQualYear)
-                                : undefined,
+                              passingYear: otherQualYear.trim() ? Number(otherQualYear) : undefined,
                               percentage: otherQualPct.trim() ? Number(otherQualPct) : undefined,
                               fileIds: [uploaded.fileId],
                             });
+                            setOtherDetails({});
                             setOtherQualFile(null);
                             setOtherQualTitle("");
                             setOtherQualBoard("");
@@ -1326,12 +1471,14 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                 </>
               ) : (
                 <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-muted)]/40 p-5">
-                  <Info className="mt-0.5 size-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                  <Info
+                    className="mt-0.5 size-5 shrink-0 text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
                   <div className="space-y-1">
                     <p className="font-semibold">Document upload is coming soon</p>
                     <p className="text-sm text-[var(--fg-muted)]">
-                      Finish adding your Class 10 marksheet, Class 12 marksheet, and resume later
-                      from your profile once File Manager opens.
+                      You can add marksheets and a resume later from Profile.
                     </p>
                   </div>
                 </div>
@@ -1346,8 +1493,6 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
                     type="button"
                     variant="ghost"
                     onClick={() => {
-                      document.cookie =
-                        "atlantic_onboarding_deferred=1; path=/; max-age=86400; SameSite=Lax";
                       /* eslint-disable-next-line @next/next/no-location-assign-relative-destination */
                       window.location.assign("/home");
                     }}
@@ -1376,7 +1521,7 @@ export function OnboardingWizard({ initialUser }: OnboardingWizardProps) {
         open={exitConfirmOpen}
         onOpenChange={setExitConfirmOpen}
         title="Sign out now?"
-        description="Any fields you already saved remain on your profile. You will resume at your first incomplete step on next login."
+        description="Your saved details will stay on your profile. At 50% completion, you can finish later from Profile."
         confirmLabel="Sign out"
         onConfirm={async () => {
           await logout.mutateAsync();

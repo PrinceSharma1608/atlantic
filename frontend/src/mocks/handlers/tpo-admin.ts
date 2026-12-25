@@ -119,7 +119,10 @@ export function createTpoAdminHandlers(baseUrl: string) {
 
       if (raw.status === "REJECTED") {
         if (!raw.remark || !raw.remark.trim()) {
-          return HttpResponse.json({ remark: "Remark is required when rejecting" }, { status: 400 });
+          return HttpResponse.json(
+            { remark: "Remark is required when rejecting" },
+            { status: 400 },
+          );
         }
         if (raw.changes || raw.cgpa_verified !== undefined) {
           return HttpResponse.json(
@@ -195,7 +198,8 @@ export function createTpoAdminHandlers(baseUrl: string) {
       }
 
       return HttpResponse.json({
-        message: raw.status === "REJECTED" ? "Correction request rejected" : "Student profile updated",
+        message:
+          raw.status === "REJECTED" ? "Correction request rejected" : "Student profile updated",
         reg_no: regNo,
         request_id: raw.request_id ?? null,
         status: raw.status ?? "RESOLVED",
@@ -251,10 +255,7 @@ export function createTpoAdminHandlers(baseUrl: string) {
         if (typeof filters.max_cgpa === "number" && (row.cgpa ?? 10) > filters.max_cgpa) {
           return false;
         }
-        if (
-          typeof filters.placed === "boolean" &&
-          row.is_placed !== filters.placed
-        ) {
+        if (typeof filters.placed === "boolean" && row.is_placed !== filters.placed) {
           return false;
         }
         return true;
@@ -289,10 +290,7 @@ export function createTpoAdminHandlers(baseUrl: string) {
       } | null;
 
       if (!raw?.title?.trim() || !raw?.message?.trim()) {
-        return HttpResponse.json(
-          { message: "Title and message are required" },
-          { status: 400 },
-        );
+        return HttpResponse.json({ message: "Title and message are required" }, { status: 400 });
       }
 
       const db = getMockDb();
@@ -484,7 +482,11 @@ export function createTpoAdminHandlers(baseUrl: string) {
           },
         ],
         monthly_placements: [
-          { month: "2026-12", placed_students: placedUnique, confirmed_offers: db.jobPlacements.length },
+          {
+            month: "2026-12",
+            placed_students: placedUnique,
+            confirmed_offers: db.jobPlacements.length,
+          },
         ],
         multiple_offer_statistics: {
           total_confirmed_offers: db.jobPlacements.length,
@@ -770,7 +772,9 @@ export function createTpoAdminHandlers(baseUrl: string) {
       if (auth.error) return auth.error;
       const url = new URL(request.url);
       const programId = Number(url.searchParams.get("program_id") ?? 1);
-      const batchYear = url.searchParams.get("batch_year") ? Number(url.searchParams.get("batch_year")) : 2024;
+      const batchYear = url.searchParams.get("batch_year")
+        ? Number(url.searchParams.get("batch_year"))
+        : 2024;
       return HttpResponse.json({
         program_id: programId,
         max_semesters: 8,
@@ -792,14 +796,53 @@ export function createTpoAdminHandlers(baseUrl: string) {
       if (auth.error) return auth.error;
       return HttpResponse.json({
         biodata_fields: [
-          { id: "reg_no", label: "Registration Number", source: "biodata", field: "reg_no", type: "text" },
+          {
+            id: "reg_no",
+            label: "Registration Number",
+            source: "biodata",
+            field: "reg_no",
+            type: "text",
+          },
           { id: "name", label: "Full Name", source: "biodata", field: "name", type: "text" },
           { id: "cgpa", label: "CGPA", source: "biodata", field: "cgpa", type: "number" },
-          { id: "program_id", label: "Program", source: "biodata", field: "program_id", type: "number" },
+          {
+            id: "program_id",
+            label: "Program",
+            source: "biodata",
+            field: "program_id",
+            type: "number",
+          },
         ],
-        custom_types: ["text", "textarea", "number", "email", "tel", "url", "date", "select", "multiselect", "radio", "checkbox", "boolean"],
-        placement_rules: ["ALLOW_ALL", "UNPLACED_ONLY", "PACKAGE_MULTIPLIER", "PACKAGE_INCREMENT", "MINIMUM_PACKAGE"],
-        application_statuses: ["APPLIED", "SHORTLISTED", "REJECTED", "SELECTED", "WITHDRAWN", "PLACED", "OFFER_DECLINED"],
+        custom_types: [
+          "text",
+          "textarea",
+          "number",
+          "email",
+          "tel",
+          "url",
+          "date",
+          "select",
+          "multiselect",
+          "radio",
+          "checkbox",
+          "boolean",
+        ],
+        placement_rules: [
+          "ALLOW_ALL",
+          "UNPLACED_ONLY",
+          "PACKAGE_MULTIPLIER",
+          "PACKAGE_INCREMENT",
+          "MINIMUM_PACKAGE",
+        ],
+        application_statuses: [
+          "APPLIED",
+          "SHORTLISTED",
+          "REJECTED",
+          "SELECTED",
+          "WITHDRAWN",
+          "PLACED",
+          "OFFER_DECLINED",
+        ],
         used_field_ids: [],
       });
     }),
@@ -810,11 +853,28 @@ export function createTpoAdminHandlers(baseUrl: string) {
       if (auth.error) return auth.error;
       return HttpResponse.json({
         columns: [
-          "reg_no", "name", "email", "batch", "graduation_year", "degree",
-          "program", "specialization", "cgpa", "active_backlogs", "total_backlogs",
-          "placement_status", "company_name", "job_title", "job_type", "ctc", "placed_at",
+          "reg_no",
+          "name",
+          "email",
+          "batch",
+          "graduation_year",
+          "degree",
+          "program",
+          "specialization",
+          "cgpa",
+          "active_backlogs",
+          "total_backlogs",
+          "placement_status",
+          "company_name",
+          "job_title",
+          "job_type",
+          "ctc",
+          "placed_at",
         ],
-        student: { group_by: ["none", "degree", "program", "batch"], placement_status: ["ALL", "PLACED", "UNPLACED"] },
+        student: {
+          group_by: ["none", "degree", "program", "batch"],
+          placement_status: ["ALL", "PLACED", "UNPLACED"],
+        },
         company: { group_by: ["company_name"], placement_status: ["ALL", "PLACED"] },
       });
     }),

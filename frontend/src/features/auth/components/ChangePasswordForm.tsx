@@ -1,4 +1,5 @@
 "use client";
+import { Flyer } from "@/components/feedback/Flyer";
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -54,6 +55,7 @@ export function ChangePasswordForm() {
 
   const {
     register,
+    reset,
     handleSubmit,
     setError,
     formState: { errors },
@@ -68,21 +70,26 @@ export function ChangePasswordForm() {
     setFormError(null);
     setSuccessMessage(null);
 
-    if (!isChallengeMode && !values.currentPassword?.trim()) {
+    if (!isChallengeMode && !values.currentPassword) {
       setError("currentPassword", { message: "Enter your current password" });
+      return;
+    }
+    if (!isChallengeMode && values.currentPassword === values.newPassword) {
+      setError("newPassword", { message: "Choose a different password." });
       return;
     }
 
     try {
-      const result = isChallengeMode && challenge
-        ? await changePassword.mutateAsync({
-            passwordChangeToken: challenge.token,
-            newPassword: values.newPassword,
-          })
-        : await changePassword.mutateAsync({
-            currentPassword: values.currentPassword ?? "",
-            newPassword: values.newPassword,
-          });
+      const result =
+        isChallengeMode && challenge
+          ? await changePassword.mutateAsync({
+              passwordChangeToken: challenge.token,
+              newPassword: values.newPassword,
+            })
+          : await changePassword.mutateAsync({
+              currentPassword: values.currentPassword ?? "",
+              newPassword: values.newPassword,
+            });
 
       if (isChallengeMode && result.roleSelectionRequired) {
         router.replace("/select-role");
@@ -97,12 +104,12 @@ export function ChangePasswordForm() {
         return;
       }
 
+      reset();
       setSuccessMessage(result.message || "Password updated successfully.");
       if (result.user) {
-        const fallbackRoute = result.user.role === "tpo" ? "/admin/dashboard" : "/home";
+        const fallbackRoute = resolvePostLoginRoute(result.user);
         setTimeout(() => {
           router.replace(fallbackRoute);
-          router.refresh();
         }, 800);
       }
     } catch (error) {
@@ -121,24 +128,17 @@ export function ChangePasswordForm() {
   };
 
   if (!hydrated || (!isChallengeMode && sessionLoading)) {
-    return (
-      <div className="space-y-4">
-        <div className="h-7 w-48 animate-pulse rounded bg-muted" />
-        <div className="h-28 w-full animate-pulse rounded bg-muted" />
-      </div>
-    );
+    return <Flyer />;
   }
 
   if (!isChallengeMode && !isSignedInMode) {
     return (
       <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-5">
-        <div className="flex items-start gap-3 rounded-lg border border-border bg-surface-muted p-4">
-          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <div className="border-border bg-surface-muted flex items-start gap-3 rounded-lg border p-4">
+          <KeyRound className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1 text-sm">
-            <p className="font-semibold text-foreground">Log in required</p>
-            <p className="text-muted-foreground">
-              Your first-login challenge has expired or you are not signed in. Please log in to continue.
-            </p>
+            <p className="text-foreground font-semibold">Log in required</p>
+            <p className="text-muted-foreground">Log in again to change your password.</p>
           </div>
         </div>
         <Button asChild className="w-full">
@@ -151,20 +151,20 @@ export function ChangePasswordForm() {
   return (
     <motion.div variants={fadeUp} initial="hidden" animate="show" className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">
           {isChallengeMode ? "Set your password" : "Change password"}
         </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <p className="text-muted-foreground mt-1.5 text-sm">
           {isChallengeMode
-            ? "First-time login requires setting a personal password before accessing MUJ ATLANTIC."
-            : "Update your account password. Your active session will refresh automatically."}
+            ? "Choose a password to finish signing in."
+            : "Use at least 10 characters, including uppercase and lowercase letters and a number."}
         </p>
       </div>
 
       {formError ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-md border border-danger/40 bg-danger-soft p-3.5 text-sm text-danger-soft-foreground"
+          className="border-danger/40 bg-danger-soft text-danger-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm"
         >
           <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
@@ -179,7 +179,7 @@ export function ChangePasswordForm() {
       {successMessage ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-md border border-success/40 bg-success-soft p-3.5 text-sm text-success-soft-foreground"
+          className="border-success/40 bg-success-soft text-success-soft-foreground flex items-start gap-2.5 rounded-md border p-3.5 text-sm"
         >
           <CheckCircle2 className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           <span>{successMessage}</span>
@@ -214,7 +214,12 @@ export function ChangePasswordForm() {
           {...register("confirmPassword")}
         />
 
-        <Button type="submit" className="w-full" disabled={changePassword.isPending}>
+        <Button
+          type="submit"
+          className="w-full"
+          loading={changePassword.isPending}
+          disabled={Boolean(successMessage)}
+        >
           {changePassword.isPending
             ? "Saving password…"
             : isChallengeMode
@@ -226,8 +231,8 @@ export function ChangePasswordForm() {
       {!isChallengeMode ? (
         <div className="text-center text-sm">
           <Link
-            href={sessionUser?.role === "tpo" ? "/admin/dashboard" : "/home"}
-            className="font-medium text-primary hover:underline"
+            href={sessionUser ? resolvePostLoginRoute(sessionUser) : "/login"}
+            className="text-primary font-medium hover:underline"
           >
             Back to portal
           </Link>

@@ -15,6 +15,7 @@ export interface CompletenessInput {
   qualifications?: BiodataQualification[];
   resumes?: ResumeFile[];
   fileManagerReady: boolean;
+  completedKeys?: string[];
 }
 
 /**
@@ -22,6 +23,7 @@ export interface CompletenessInput {
  * Excluded (optional): `whatsappNo`, `aadhaarNo`, `panNo`.
  */
 export function computeProfileCompleteness({
+  completedKeys,
   personal,
   academic,
   qualifications = [],
@@ -118,6 +120,9 @@ export function computeProfileCompleteness({
     );
   }
 
+  if (completedKeys) {
+    for (const item of items) item.done = completedKeys.includes(item.key);
+  }
   const totalCount = items.length;
   const completedCount = items.filter((item) => item.done).length;
   const percent = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
@@ -138,10 +143,10 @@ export function deriveOnboardingStep(input: CompletenessInput): 0 | 1 | 2 | "com
 
   const personalReady = Boolean(
     personal?.name?.trim() &&
-      personal.personalEmail?.trim() &&
-      personal.phoneNo?.trim() &&
-      personal.dateOfBirth?.trim() &&
-      personal.gender?.trim(),
+    personal.personalEmail?.trim() &&
+    personal.phoneNo?.trim() &&
+    personal.dateOfBirth?.trim() &&
+    personal.gender?.trim(),
   );
   if (!personalReady) return 0;
 
@@ -150,10 +155,10 @@ export function deriveOnboardingStep(input: CompletenessInput): 0 | 1 | 2 | "com
   );
   const academicReady = Boolean(
     academic &&
-      isFieldPopulated(academic.programId) &&
-      isFieldPopulated(academic.admissionYear) &&
-      isFieldPopulated(academic.graduationYear) &&
-      hasSgpa,
+    isFieldPopulated(academic.programId) &&
+    isFieldPopulated(academic.admissionYear) &&
+    isFieldPopulated(academic.graduationYear) &&
+    hasSgpa,
   );
   if (!academicReady) return 1;
 
